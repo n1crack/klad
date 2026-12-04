@@ -1,6 +1,3 @@
-import { createApp } from 'vue'
-import { createElement } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
 import type { ChartView, EdgeStyle, KladApi, LayoutSettings, NodeData, Theme } from '@klad/core'
 import {
   BLOCK_FILL_SEED,
@@ -12,6 +9,7 @@ import {
   EDGE_WIDTH_STEP,
   effectiveTheme,
   EXAMPLES,
+  formatCount,
   departmentOf,
   rememberDepartment,
   highlightWidthFor,
@@ -44,11 +42,11 @@ import {
   type ThemeMode,
 } from './theme.js'
 import { startAnalytics } from './analytics.js'
+import { DATA_STATE, mountDataStateSwitch } from './worst-case.js'
 import { generateCode, type ConfigSnapshot, type Stack as CodeStack } from './codegen.js'
 import { highlight } from './highlight.js'
 import { mountVanilla, type VanillaDemoHandle } from './vanilla-demo.js'
-import VueDemo from './VueDemo.vue'
-import { ReactDemo, type ReactDemoHandle } from './ReactDemo.js'
+import type { StackHandle, StackProps } from './mount-frameworks.js'
 import './style.css'
 
 type Stack = 'vanilla' | 'vue' | 'react'
@@ -1573,7 +1571,7 @@ selectionHint.textContent = 'Click · ⌘/Ctrl-click · Shift-drag box · Alt-dr
 function syncSelectionPanel(): void {
   const ids = currentApi?.getSelection() ?? []
   clearSelectionButton.disabled = ids.length === 0
-  selectionCount.textContent = ids.length === 0 ? 'Nothing selected' : `${ids.length} selected`
+  selectionCount.textContent = ids.length === 0 ? 'Nothing selected' : `${formatCount(ids.length)} selected`
   const example = findExample(exampleSelect.value)
   // The first few names, then a count: a panel that grows with the selection
   // would push the chart off the screen exactly when the selection got
@@ -1809,7 +1807,7 @@ const editRemove = sidebarButton('Remove', () => {
   const gone = api.remove(selected)
   if (gone) for (const id of selected) editRemoved.add(id)
   editLog.textContent = gone
-    ? `Removed ${selected.length === 1 ? selected[0]! : `${selected.length} people`}, and everyone under them.`
+    ? `Removed ${selected.length === 1 ? selected[0]! : `${formatCount(selected.length)} people`}, and everyone under them.`
     : 'Refused.'
   syncEditState()
 })
@@ -1825,9 +1823,9 @@ function syncEditState(): void {
   const pending = api.changes().length
   // What the button will DO, and how much of it — "Saved" read as a state and
   // left you wondering what the number beside it had meant.
-  editSave.textContent = api.isDirty()
-    ? `Send ${pending} change${pending === 1 ? '' : 's'}`
-    : 'Nothing to send'
+  setEditSaveLabel(
+    api.isDirty() ? `Send ${formatCount(pending)} change${pending === 1 ? '' : 's'}` : 'Nothing to send',
+  )
 }
 
 const editUndo = sidebarButton('Undo', () => {
@@ -1853,6 +1851,10 @@ const editSave = sidebarButton('Nothing to send', () => {
   api.markSaved()
   syncEditState()
 })
+// Its label carries a count, and the button after it is the one you would
+// reach for next — so it is held at its widest instead of growing per change.
+const setEditSaveLabel = reserveWidth(editSave, ['Nothing to send', `Send ${formatCount(888)} changes`])
+setEditSaveLabel('Nothing to send')
 
 const editPoll = sidebarButton('New data from the server', () => {
   const api = currentApi
@@ -1924,6 +1926,13 @@ filterInput.setAttribute('aria-label', 'Filter the chart')
 
 const filterCount = document.createElement('span')
 filterCount.className = 'panel-note'
+// Sits between the filter box and the Find controls, so its width is fixed at
+// the longest thing it says; otherwise typing slides Find, Prev and Next along.
+const setFilterCount = reserveWidth(filterCount, [
+  'The whole tree.',
+  'Nothing matched.',
+  `${formatCount(88_888)} matches lit, and the way to each.`,
+])
 
 /**
  * The find bar, beside the filter box on purpose.
@@ -2024,12 +2033,13 @@ filterInput.oninput = () => {
   // for the four. `filter` hands back exactly the ones that matched, which is
   // the difference `highlight` can then draw.
   currentApi?.highlight(matched.length === 0 ? null : matched)
-  filterCount.textContent =
+  setFilterCount(
     query === ''
       ? 'The whole tree.'
       : matched.length === 0
         ? 'Nothing matched.'
-        : `${matched.length} ${matched.length === 1 ? 'match' : 'matches'} lit, and the way to each.`
+        : `${formatCount(matched.length)} ${matched.length === 1 ? 'match' : 'matches'} lit, and the way to each.`,
+  )
 }
 
 /** Shows the filter box for the example that asked for it. */
@@ -2037,7 +2047,7 @@ function syncFilterControl(example: Example): void {
   filterField.remove()
   if (example.filterControl !== true) return
   filterInput.value = ''
-  filterCount.textContent = 'The whole tree.'
+  setFilterCount('The whole tree.')
   findInput.value = ''
   findTotal = 0
   findAt = 0
@@ -2510,13 +2520,42 @@ codeBlock.append(codeText)
  * whole. So the button turns wrapping OFF.
  */
 const WRAP_KEY = '@klad/playground-wrap'
+/**
+ * Makes `element` as wide as the longest text it will ever show, and returns
+ * the function that changes what it shows.
+ *
+ * A control whose width comes from its CURRENT text moves things the moment it
+ * is used — "Copy" grows into "Copied" under the pointer, a filter count
+ * getting longer pushes the Find box and its buttons along the bar while you
+ * type. Every text in `widest` sits in the same grid cell, hidden, holding the
+ * width open; the live text sits on top of them. `visibility: hidden` rather
+ * than `display: none` so they keep their size, and it also keeps them out of
+ * the accessible name.
+ */
+function reserveWidth(element: HTMLElement, widest: readonly string[]): (text: string) => void {
+  element.classList.add('reserve-width')
+  const sizers = widest.map((text) => {
+    const sizer = document.createElement('span')
+    sizer.textContent = text
+    sizer.dataset.sizer = ''
+    sizer.setAttribute('aria-hidden', 'true')
+    return sizer
+  })
+  const live = document.createElement('span')
+  element.replaceChildren(...sizers, live)
+  return (text) => {
+    live.textContent = text
+  }
+}
+
 const codeWrap = document.createElement('button')
 codeWrap.type = 'button'
 codeWrap.className = 'code-wrap-toggle'
+const setCodeWrapLabel = reserveWidth(codeWrap, ['Wrap', 'No wrap'])
 
 function setCodeWrap(on: boolean, remember = true): void {
   codeBlock.classList.toggle('is-nowrap', !on)
-  codeWrap.textContent = on ? 'No wrap' : 'Wrap'
+  setCodeWrapLabel(on ? 'No wrap' : 'Wrap')
   codeWrap.setAttribute('aria-pressed', String(!on))
   if (remember) {
     try {
@@ -2532,7 +2571,8 @@ codeWrap.onclick = () => setCodeWrap(codeBlock.classList.contains('is-nowrap'))
 const codeCopy = document.createElement('button')
 codeCopy.type = 'button'
 codeCopy.className = 'code-copy'
-codeCopy.textContent = 'Copy'
+const setCopyLabel = reserveWidth(codeCopy, ['Copy', 'Copied', 'Press ⌘C'])
+setCopyLabel('Copy')
 codeCopy.title = 'Copy the snippet'
 codeFrame.append(codeBlock, codeCopy)
 
@@ -2549,11 +2589,11 @@ codeCopy.onclick = () => {
   )
 }
 
-function flashCopy(message: string): void {
-  codeCopy.textContent = message
+function flashCopy(message: 'Copied' | 'Press ⌘C'): void {
+  setCopyLabel(message)
   if (copyResetHandle !== null) clearTimeout(copyResetHandle)
   copyResetHandle = window.setTimeout(() => {
-    codeCopy.textContent = 'Copy'
+    setCopyLabel('Copy')
     copyResetHandle = null
   }, 1400)
 }
@@ -2630,6 +2670,7 @@ codeDrawer.append(codeStackRow, codeOptionsRow, codeFrame)
 const codeToggle = document.createElement('button')
 codeToggle.type = 'button'
 codeToggle.className = 'btn code-toggle'
+const setCodeToggleLabel = reserveWidth(codeToggle, ['Show code', 'Hide code'])
 
 let codeOpen = false
 const CODE_KEY = '@klad/playground-code'
@@ -2637,7 +2678,7 @@ const CODE_KEY = '@klad/playground-code'
 function setCodeOpen(open: boolean, remember = true): void {
   codeOpen = open
   codeDrawer.hidden = !open
-  codeToggle.textContent = open ? 'Hide code' : 'Show code'
+  setCodeToggleLabel(open ? 'Hide code' : 'Show code')
   codeToggle.setAttribute('aria-expanded', String(open))
   if (remember) {
     try {
@@ -2919,6 +2960,8 @@ watchStoredTheme((next) => {
 // --- mounting ---
 
 let teardown: (() => void) | null = null
+/** Bumped on every mount, so a framework chunk that arrives late can tell it is stale. */
+let mountGeneration = 0
 
 function findExample(id: string): Example {
   return EXAMPLES.find((example) => example.id === id) ?? EXAMPLES[0]!
@@ -2930,6 +2973,7 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
   // otherwise listeners and canvases from the old demo leak.
   teardown?.()
   teardown = null
+  mountGeneration++
   currentApi = null
   // The picker belongs to the chart that is going away, and so does the hook
   // that lets a tick reach it.
@@ -3035,8 +3079,12 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
     currentSetLayoutOptions = (settings, fit) => chart.setLayoutOptions(settings, fit)
     currentSetMode = (next) => chart.setMode(next)
     teardown = () => chart.destroy()
-  } else if (stack === 'vue') {
-    const app = createApp(VueDemo, {
+  } else {
+    // Vue and React are loaded on first use (see mount-frameworks.ts). Until
+    // the chunk arrives the controls have nothing to drive, and they are all
+    // called optionally, so a change made in that moment is simply not sent
+    // — the chart mounts with the very values it would have carried.
+    const props: StackProps = {
       example,
       layout,
       mode,
@@ -3048,55 +3096,33 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
         // `pinChildren`, which is what puts it on the chart.
         setWorkingSetHook((keep) => api.refresh(keep === undefined ? undefined : { keep }))
       },
-    })
-    // VueDemo exposes `setMinimap`/`setMinimapPosition`/`setEdgeRadius`/
-    // `setNodeFill`/`setBlockFill`/`setRingStroke`/`setRingEnabled` via
-    // `defineExpose`; `app.mount()` returns exactly that exposed public
-    // instance for the root component.
-    const instance = app.mount(chartRoot) as unknown as {
-      setMinimap: (on: boolean) => void
-      setMinimapPosition: (position: MinimapPosition) => void
-      setMinimapSilhouette: (colour: string) => void
-      setTheme: (partial: Partial<Theme>) => void
-      setRingEnabled: (enabled: boolean) => void
-      setLayoutOptions: (settings: LayoutSettings, fit: boolean) => void
-      setMode: (mode: ThemeMode) => void
     }
-    currentSetMinimap = (on) => instance.setMinimap(on)
-    currentSetMinimapPosition = (position) => instance.setMinimapPosition(position)
-    currentSetMinimapSilhouette = (colour) => instance.setMinimapSilhouette(colour)
-    currentSetTheme = (partial) => instance.setTheme(partial)
-    currentSetRingEnabled = (enabled) => instance.setRingEnabled(enabled)
-    currentSetLayoutOptions = (settings, fit) => instance.setLayoutOptions(settings, fit)
-    currentSetMode = (next) => instance.setMode(next)
-    teardown = () => app.unmount()
-  } else {
-    const root: Root = createRoot(chartRoot)
-    const reactHandle: { current: ReactDemoHandle | null } = { current: null }
-    root.render(
-      createElement(ReactDemo, {
-        example,
-        layout,
-        mode,
-        onDrop: reportDrop,
-        onCentreChange: reportCentre,
-        onReady: (api: KladApi) => {
-          currentApi = api
-          // A tick in the picker changes the working set; `refresh()` re-reads
-          // `pinChildren`, which is what puts it on the chart.
-          setWorkingSetHook((keep) => api.refresh(keep === undefined ? undefined : { keep }))
-        },
-        ref: reactHandle,
-      }),
-    )
-    currentSetMinimap = (on) => reactHandle.current?.setMinimap(on)
-    currentSetMinimapPosition = (position) => reactHandle.current?.setMinimapPosition(position)
-    currentSetMinimapSilhouette = (colour) => reactHandle.current?.setMinimapSilhouette(colour)
-    currentSetTheme = (partial) => reactHandle.current?.setTheme(partial)
-    currentSetRingEnabled = (enabled) => reactHandle.current?.setRingEnabled(enabled)
-    currentSetLayoutOptions = (settings, fit) => reactHandle.current?.setLayoutOptions(settings, fit)
-    currentSetMode = (next) => reactHandle.current?.setMode(next)
-    teardown = () => root.unmount()
+    const generation = mountGeneration
+    let handle: StackHandle | null = null
+    let gone = false
+    teardown = () => {
+      gone = true
+      handle?.unmount()
+    }
+    void (
+      stack === 'vue'
+        ? import('./mount-vue.js').then((module) => module.mountVue)
+        : import('./mount-react.js').then((module) => module.mountReact)
+    ).then((mount) => {
+      // Switched away (or to another example) while the chunk was loading:
+      // mounting now would put a second chart into a container that is no
+      // longer on the page, or worse, the one that replaced it.
+      if (gone || generation !== mountGeneration) return
+      handle = mount(chartRoot, props)
+      const live = handle
+      currentSetMinimap = (on) => live.setMinimap(on)
+      currentSetMinimapPosition = (position) => live.setMinimapPosition(position)
+      currentSetMinimapSilhouette = (colour) => live.setMinimapSilhouette(colour)
+      currentSetTheme = (partial) => live.setTheme(partial)
+      currentSetRingEnabled = (enabled) => live.setRingEnabled(enabled)
+      currentSetLayoutOptions = (settings, fit) => live.setLayoutOptions(settings, fit)
+      currentSetMode = (nextMode) => live.setMode(nextMode)
+    })
   }
 
   // The floating panels, onto `surface` — beside `chartRoot`, never inside it.
@@ -3132,6 +3158,8 @@ function syncUrl(): void {
   // Kept, or a reload inside the iframe comes back as the whole playground in
   // a 420px box.
   if (EMBEDDED) params.set('embed', '1')
+  // Dev-only: the data-under-test switch (see worst-case.ts) survives a reload.
+  if (DATA_STATE !== 'demo') params.set('data', DATA_STATE)
   if (stackSelect.value !== 'vanilla') params.set('stack', stackSelect.value)
   const layout = layoutSelect.value
   if (layout !== defaultLayoutOf(findExample(example))) params.set('layout', layout)
@@ -3180,6 +3208,38 @@ window.addEventListener('keydown', (event) => {
  * example that has since been renamed should still open the playground, not a
  * blank page with a complaint on it.
  */
+/**
+ * A card line cut short with an ellipsis says its full value on hover.
+ *
+ * Only lines that ARE cut get a tooltip — a tooltip on every card would be
+ * noise over a chart you are moving the pointer across — and it is worked out
+ * at the moment of hovering rather than at render, because the overlay pools
+ * its elements: a line long on one node is short on the next node the same
+ * element is reused for. One listener for all three stacks, since the cards
+ * share their markup. A title the card set on purpose is left alone.
+ */
+document.addEventListener('pointerover', (event) => {
+  const line = event.target
+  if (!(line instanceof HTMLElement) || line.childElementCount > 0) return
+  if (line.closest('.klad-overlay-node') === null) return
+  const cut = line.scrollWidth > line.clientWidth + 1
+  if (cut) {
+    line.title = line.textContent ?? ''
+    line.dataset.cutTitle = ''
+  } else if (line.dataset.cutTitle !== undefined) {
+    line.removeAttribute('title')
+    delete line.dataset.cutTitle
+  }
+})
+
+mountDataStateSwitch()
+
+// Dev-only handle on the live chart, for measuring from a browser console or a
+// test script (`__kladApi()?.setTheme({ … })`). Absent from production builds.
+if (import.meta.env.DEV) {
+  Object.assign(window, { __kladApi: () => currentApi })
+}
+
 const startParams = new URLSearchParams(window.location.search)
 const startExample = findExample(startParams.get('example') ?? '')
 const startStack = startParams.get('stack')

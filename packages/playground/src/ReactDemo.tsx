@@ -22,6 +22,7 @@ import {
   DEPARTMENT_COLOR,
   EDGE_RADIUS_DEFAULT,
   initials,
+  formatCount,
   minimapDefaultOn,
   minimapDefaultPosition,
   accordionProgress,
@@ -175,7 +176,7 @@ function renderSlot(context: NodeContext): ReactNode {
         <span className="slot-role">{String(item.title ?? '')}</span>
         <span className="slot-name">{String(item.name ?? '')}</span>
       </div>
-      <span className="slot-more">{headcountOf(item) > 0 ? headcountOf(item) : ''}</span>
+      <span className="slot-more">{headcountOf(item) > 0 ? formatCount(headcountOf(item)) : ''}</span>
     </div>
   )
 }
@@ -237,12 +238,12 @@ function renderBounds(context: NodeContext): ReactNode {
   const item = context.item
   return (
     <div className="bounds-card">
-      <span className="bounds-lft">{context.lft}</span>
+      <span className="bounds-lft">{formatCount(context.lft)}</span>
       <div className="bounds-body">
         <strong>{String(item.name ?? '')}</strong>
-        <small>{context.descendants === 0 ? 'leaf' : `${context.descendants} below`}</small>
+        <small>{context.descendants === 0 ? 'leaf' : `${formatCount(context.descendants)} below`}</small>
       </div>
-      <span className="bounds-rgt">{context.rgt}</span>
+      <span className="bounds-rgt">{formatCount(context.rgt)}</span>
       <ToggleButton {...context} />
     </div>
   )
@@ -252,8 +253,8 @@ function renderCounts(context: NodeContext): ReactNode {
   const item = context.item
   const style = { '--accent': departmentColor(item) } as CSSProperties
   const cells: [kind: string, value: string, title: string][] = [
-    ['direct', String(context.directChildren), 'Direct reports'],
-    ['total', String(context.descendants), 'Everyone below, at any depth'],
+    ['direct', formatCount(context.directChildren), 'Direct reports'],
+    ['total', formatCount(context.descendants), 'Everyone below, at any depth'],
     ['depth', `L${context.depth}`, 'Levels below the root'],
     ['height', `↓${context.height}`, 'How deep this subtree runs'],
   ]
@@ -352,7 +353,8 @@ function renderAccordion(context: NodeContext, onSlide: () => void): ReactNode {
       {/* Driven by the same eased number the node's height is, so the text
           fades in as the room for it appears rather than popping at one end. */}
       <div className={`accordion-body${progress > 0 ? ' is-open' : ''}`} style={{ opacity: progress }}>
-        {String(item.department ?? '—')} · {context.directChildren} direct · {context.descendants} total
+        {String(item.department ?? '—')} · {formatCount(context.directChildren)} direct ·{' '}
+        {formatCount(context.descendants)} total
       </div>
     </div>
   )

@@ -9,6 +9,7 @@ import {
   accordionProgress,
   EDGE_RADIUS_DEFAULT,
   initials,
+  formatCount,
   minimapDefaultOn,
   minimapDefaultPosition,
   minimapOptionFor,
@@ -350,7 +351,7 @@ function handleNodeClick({ id }: { id: string }): void {
           <span class="slot-role">{{ String(item.title ?? '') }}</span>
           <span class="slot-name">{{ String(item.name ?? '') }}</span>
         </div>
-        <span class="slot-more">{{ headcountOf(item) > 0 ? headcountOf(item) : '' }}</span>
+        <span class="slot-more">{{ headcountOf(item) > 0 ? formatCount(headcountOf(item)) : '' }}</span>
       </div>
 
       <div
@@ -416,12 +417,12 @@ function handleNodeClick({ id }: { id: string }): void {
       <!-- Nested-set bounds on the borders they describe — see `renderBounds`
            in vanilla-demo.ts. The placement is the explanation. -->
       <div v-else-if="content === 'bounds'" class="bounds-card">
-        <span class="bounds-lft">{{ lft }}</span>
+        <span class="bounds-lft">{{ formatCount(lft) }}</span>
         <div class="bounds-body">
           <strong>{{ String(item.name ?? '') }}</strong>
-          <small>{{ descendants === 0 ? 'leaf' : `${descendants} below` }}</small>
+          <small>{{ descendants === 0 ? 'leaf' : `${formatCount(descendants)} below` }}</small>
         </div>
-        <span class="bounds-rgt">{{ rgt }}</span>
+        <span class="bounds-rgt">{{ formatCount(rgt) }}</span>
         <button v-if="hasChildren" type="button" class="toggle-btn" @click="toggle">
           {{ open ? '−' : '+' }}
         </button>
@@ -435,8 +436,10 @@ function handleNodeClick({ id }: { id: string }): void {
         <strong>{{ String(item.name ?? '') }}</strong>
         <small>{{ String(item.title ?? '') }}</small>
         <div class="counts-row">
-          <span class="count count-direct" title="Direct reports">{{ directChildren }}</span>
-          <span class="count count-total" title="Everyone below, at any depth">{{ descendants }}</span>
+          <span class="count count-direct" title="Direct reports">{{ formatCount(directChildren) }}</span>
+          <span class="count count-total" title="Everyone below, at any depth">{{
+            formatCount(descendants)
+          }}</span>
           <span class="count count-depth" title="Levels below the root">L{{ depth }}</span>
           <span class="count count-height" title="How deep this subtree runs">↓{{ height }}</span>
         </div>
@@ -493,7 +496,8 @@ function handleNodeClick({ id }: { id: string }): void {
           :class="{ 'is-open': accordionProgress(item) > 0 }"
           :style="{ opacity: accordionProgress(item) }"
         >
-          {{ String(item.department ?? '—') }} · {{ directChildren }} direct · {{ descendants }} total
+          {{ String(item.department ?? '—') }} · {{ formatCount(directChildren) }} direct ·
+          {{ formatCount(descendants) }} total
         </div>
       </div>
 

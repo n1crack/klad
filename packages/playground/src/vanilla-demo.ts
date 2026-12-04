@@ -7,6 +7,7 @@ import {
   slotBranchColour,
   EDGE_RADIUS_DEFAULT,
   initials,
+  formatCount,
   minimapDefaultOn,
   minimapDefaultPosition,
   minimapOptionFor,
@@ -245,7 +246,7 @@ function renderSlot(element: HTMLElement, context: NodeContext): void {
   card.classList.toggle('has-children', context.hasChildren)
   card.classList.toggle('is-open', context.open)
   card.classList.toggle('is-root', context.depth === 0)
-  card.querySelector('.slot-more')!.textContent = String(item.headcount ?? '')
+  card.querySelector('.slot-more')!.textContent = formatCount(Number(item.headcount ?? 0))
   card.querySelector('.slot-icon')!.textContent = DEPARTMENT_GLYPH[department]
   card.querySelector('.slot-kind')!.textContent = department
   card.querySelector('.slot-role')!.textContent = String(item.title ?? '')
@@ -349,14 +350,14 @@ function renderBounds(element: HTMLElement, context: NodeContext): void {
     element.append(card)
   }
   const item = context.item
-  card.querySelector('.bounds-lft')!.textContent = String(context.lft)
-  card.querySelector('.bounds-rgt')!.textContent = String(context.rgt)
+  card.querySelector('.bounds-lft')!.textContent = formatCount(context.lft)
+  card.querySelector('.bounds-rgt')!.textContent = formatCount(context.rgt)
   card.querySelector('strong')!.textContent = String(item.name ?? '')
   // `rgt - lft` is `2 * descendants + 1`, so the pair carries the subtree size
   // as well as the position. Worth saying on the card, since it is the part
   // people do not expect.
   card.querySelector('small')!.textContent =
-    context.descendants === 0 ? 'leaf' : `${context.descendants} below`
+    context.descendants === 0 ? 'leaf' : `${formatCount(context.descendants)} below`
   syncToggleButton(card, context)
 }
 
@@ -380,8 +381,8 @@ function renderCounts(element: HTMLElement, context: NodeContext): void {
 
   const row = card.querySelector<HTMLDivElement>('.counts-row')!
   const cells: [kind: string, value: string, title: string][] = [
-    ['direct', String(context.directChildren), 'Direct reports'],
-    ['total', String(context.descendants), 'Everyone below, at any depth'],
+    ['direct', formatCount(context.directChildren), 'Direct reports'],
+    ['total', formatCount(context.descendants), 'Everyone below, at any depth'],
     ['depth', 'L' + String(context.depth), 'Levels below the root'],
     ['height', '↓' + String(context.height), 'How deep this subtree runs'],
   ]
@@ -494,9 +495,9 @@ function renderAccordion(element: HTMLElement, context: NodeContext): void {
   body.textContent =
     String(item.department ?? '—') +
     ' · ' +
-    String(context.directChildren) +
+    formatCount(context.directChildren) +
     ' direct · ' +
-    String(context.descendants) +
+    formatCount(context.descendants) +
     ' total'
   // Driven by the same eased number the node's height is, so the text fades
   // in as the room for it appears rather than popping at one end. Hidden

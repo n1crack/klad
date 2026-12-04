@@ -11,6 +11,12 @@
  */
 :root {
   color-scheme: light dark;
+  /* The two curves the shell moves on. Strong ease-out for anything that
+     answers a press — it moves the instant the finger lands — and the iOS
+     sheet curve for the one drawer. The built-in keywords are too soft to
+     read as a response. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   font-family:
     system-ui,
     -apple-system,
@@ -67,6 +73,51 @@
   }
 }
 
+/*
+ * The platform layer: what separates an app on a phone from a website in a
+ * phone's browser. Each line is here for one reason:
+ * - no translucent tap flash — every control here has its own pressed state,
+ *   and the browser's flash fights it;
+ * - no font inflation when the phone turns to landscape;
+ * - no rubber band or pull-to-refresh on the ROOT scroller, which is where iOS
+ *   applies it (the same rule on `body` below covers the rest).
+ */
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+/* Controls answer a tap at once: no wait to see whether it was the first half
+   of a double-tap zoom. Inside the chart the host's own `touch-action: none`
+   still wins — touch-action is the intersection of the element's ancestors. */
+button,
+a,
+select,
+[role='button'],
+[role='tab'],
+[role='radio'],
+label {
+  touch-action: manipulation;
+}
+
+/* A long press on a control is a slow tap, not a request to select its label.
+   Controls only: the descriptions, the code and the cards' names are content,
+   and somebody will want to copy them. */
+button,
+[role='button'],
+[role='tab'],
+[role='radio'],
+.segment,
+.option-row,
+.rail-tab {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 160ms var(--ease-out);
+}
+
 body {
   margin: 0;
   display: flex;
@@ -90,6 +141,12 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
+  /* Painted edge to edge (`viewport-fit=cover` in index.html), so the content
+     steps in from the notch in landscape and from the home indicator at the
+     bottom. The header takes the top inset itself, so its own background
+     runs up under the status bar. */
+  box-sizing: border-box;
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
 
 /* Laid out like the documentation site's own header — brand on the left, a
@@ -101,6 +158,7 @@ body {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.7rem 1.25rem;
+  padding-top: calc(0.7rem + env(safe-area-inset-top, 0px));
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -144,6 +202,7 @@ body {
   background: var(--surface);
   color: canvastext;
   cursor: pointer;
+  transition: transform 160ms var(--ease-out);
 }
 
 .app-controls-toggle[aria-expanded='true'] {
@@ -192,7 +251,8 @@ body {
   transition:
     color 120ms ease,
     background 120ms ease,
-    border-color 120ms ease;
+    border-color 120ms ease,
+    transform 160ms var(--ease-out);
 }
 
 .app-theme-toggle svg {
@@ -201,10 +261,12 @@ body {
   display: block;
 }
 
-.app-theme-toggle:hover {
-  color: var(--accent);
-  border-color: var(--border);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface) 92%);
+@media (hover: hover) and (pointer: fine) {
+  .app-theme-toggle:hover {
+    color: var(--accent);
+    border-color: var(--border);
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface) 92%);
+  }
 }
 
 .app-theme-toggle:focus-visible {
@@ -230,13 +292,16 @@ body {
   transition:
     color 120ms ease,
     background 120ms ease,
-    border-color 120ms ease;
+    border-color 120ms ease,
+    transform 160ms var(--ease-out);
 }
 
-.app-back:hover {
-  color: var(--accent);
-  border-color: var(--border);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface) 92%);
+@media (hover: hover) and (pointer: fine) {
+  .app-back:hover {
+    color: var(--accent);
+    border-color: var(--border);
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface) 92%);
+  }
 }
 
 .app-back:focus-visible {
@@ -358,9 +423,11 @@ body {
   }
 }
 
-.rail-tab:hover {
-  color: canvastext;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .rail-tab:hover {
+    color: canvastext;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
 }
 
 .rail-tab.is-on {
@@ -499,7 +566,7 @@ body {
     left: 0;
     right: 0;
     flex: none;
-    max-height: min(70vh, 30rem);
+    max-height: min(70dvh, 30rem);
     border-right: none;
     border-bottom: 1px solid var(--border);
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
@@ -508,14 +575,19 @@ body {
        by script (they are the same elements at every width). */
     transform: translateY(-102%);
     visibility: hidden;
+    /* Closing: quicker than opening — the system answering, not the user
+       deciding. */
     transition:
-      transform 180ms ease,
-      visibility 180ms;
+      transform 200ms var(--ease-out),
+      visibility 200ms;
   }
 
   .layout.is-controls-open .sidebar {
     transform: none;
     visibility: visible;
+    transition:
+      transform 300ms var(--ease-drawer),
+      visibility 300ms;
   }
 
   .app-controls-toggle {
@@ -537,7 +609,7 @@ body {
   }
 
   .code-block {
-    max-height: 40vh;
+    max-height: 40dvh;
   }
 
   .sidebar-group-body .btn {
@@ -577,6 +649,7 @@ body {
 
   .app-header {
     padding: 0.55rem 0.7rem;
+    padding-top: calc(0.55rem + env(safe-area-inset-top, 0px));
   }
 
   /* Two lines of header on a 360px screen leaves the chart barely any room,
@@ -623,6 +696,18 @@ body {
  * this stays one design rather than becoming a second, chunkier one.
  */
 @media (pointer: coarse) {
+  /* Under 16px, iOS zooms the page into a field as it takes focus and leaves
+     it zoomed after. The cause, fixed here — not zoom switched off for
+     everybody, which is what `maximum-scale=1` would do. */
+  /* Element plus class, so it outranks the class rules that size these
+     fields for a mouse (`.select`, `.dropdown-select`, …) wherever they sit
+     in the file. `:is()` takes its most specific argument. */
+  input:is(*, .select, .overflow-panel-search),
+  select:is(*, .select, .dropdown-select),
+  textarea {
+    font-size: 16px;
+  }
+
   .toggle-btn {
     width: 1.9rem;
     height: 1.9rem;
@@ -751,11 +836,14 @@ body {
   cursor: pointer;
   transition:
     background 120ms ease,
-    color 120ms ease;
+    color 120ms ease,
+    transform 160ms var(--ease-out);
 }
 
-.segment:hover {
-  color: canvastext;
+@media (hover: hover) and (pointer: fine) {
+  .segment:hover {
+    color: canvastext;
+  }
 }
 
 .segment:has(:checked) {
@@ -797,9 +885,11 @@ body {
     border-color 120ms ease;
 }
 
-.option-row:hover {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  color: canvastext;
+@media (hover: hover) and (pointer: fine) {
+  .option-row:hover {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    color: canvastext;
+  }
 }
 
 .option-row:has(:checked) {
@@ -838,8 +928,10 @@ body {
     box-shadow 120ms ease;
 }
 
-.select:hover {
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .select:hover {
+    border-color: var(--accent);
+  }
 }
 
 .select:focus-visible {
@@ -860,16 +952,24 @@ body {
     background 120ms ease,
     border-color 120ms ease,
     box-shadow 120ms ease,
-    transform 80ms ease;
+    transform 160ms var(--ease-out);
 }
 
-.btn:hover {
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface) 90%);
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover {
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface) 90%);
+    border-color: var(--accent);
+  }
 }
 
 .btn:active {
-  transform: translateY(1px);
+  transform: scale(0.97);
+}
+
+/* Press feedback for every other pressable in the shell, and the toggle on the
+   demo cards. Subtle — a confirmation that the press landed, not a bounce. */
+:is(.app-theme-toggle, .app-controls-toggle, .app-back, .rail-tab, .segment, .toggle-btn):active {
+  transform: scale(0.97);
 }
 
 .btn:focus-visible {
@@ -895,9 +995,11 @@ body {
   color: var(--accent-contrast);
 }
 
-.btn-export:hover {
-  background: color-mix(in srgb, var(--accent) 88%, canvastext 12%);
-  border-color: color-mix(in srgb, var(--accent) 88%, canvastext 12%);
+@media (hover: hover) and (pointer: fine) {
+  .btn-export:hover {
+    background: color-mix(in srgb, var(--accent) 88%, canvastext 12%);
+    border-color: color-mix(in srgb, var(--accent) 88%, canvastext 12%);
+  }
 }
 
 /* Canvas background picker — same field/value rhythm as the edge-radius
@@ -919,8 +1021,10 @@ body {
     box-shadow 120ms ease;
 }
 
-.color-input:hover {
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .color-input:hover {
+    border-color: var(--accent);
+  }
 }
 
 .color-input:focus-visible {
@@ -990,8 +1094,10 @@ body {
   cursor: pointer;
 }
 
-.code-stack:hover {
-  color: canvastext;
+@media (hover: hover) and (pointer: fine) {
+  .code-stack:hover {
+    color: canvastext;
+  }
 }
 
 .code-stack.is-on {
@@ -1100,8 +1206,10 @@ body {
   cursor: pointer;
 }
 
-.code-wrap-toggle:hover {
-  color: var(--text);
+@media (hover: hover) and (pointer: fine) {
+  .code-wrap-toggle:hover {
+    color: var(--text);
+  }
 }
 
 .code-block.is-nowrap {
@@ -1170,14 +1278,29 @@ body {
     border-color 120ms ease;
 }
 
-.code-frame:hover .code-copy,
 .code-copy:focus-visible {
   opacity: 1;
 }
 
-.code-copy:hover {
-  color: var(--accent);
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .code-frame:hover .code-copy {
+    opacity: 1;
+  }
+}
+
+/* With no hover there is nothing to bring it up to full strength, so a touch
+   screen gets it there from the start. */
+@media (hover: none) {
+  .code-copy {
+    opacity: 1;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .code-copy:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
 }
 
 .code-copy:focus-visible {
@@ -1471,8 +1594,10 @@ button.overflow-panel-row {
   white-space: pre;
 }
 
-.overflow-panel-row:hover {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .overflow-panel-row:hover {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+  }
 }
 
 .overflow-panel-row span {
@@ -1538,6 +1663,7 @@ button.overflow-panel-row {
   color: canvastext;
   cursor: pointer;
   font-size: 0.9rem;
+  transition: transform 160ms var(--ease-out);
 }
 
 /* Avatar card: circular initials monogram + name + role. */
@@ -1703,8 +1829,19 @@ button.overflow-panel-row {
  * by two lists that have to be kept in step.
  */
 .slot-card {
-  --slot-hub: color-mix(in srgb, canvastext 55%, canvas 45%);
+  /* The card's own paper: white on the light surface, a step up from the
+     surface in the dark — never the bluish node fill, which read as navy
+     against the neutral grey around it. */
+  --slot-paper: light-dark(#ffffff, #26272c);
+  /* The root's ink: the one card with no branch — see `.is-hub` below. In the
+     dark it is a raised neutral rather than an inverted white slab, which was
+     the brightest thing on the screen by far. */
+  --slot-hub: light-dark(#25262b, #3a3b42);
   --accent: var(--slot-hub);
+  /* Light: a shadow in the branch's own colour, so a card belongs to its
+     connectors before you read it. Dark: a coloured shadow on a dark surface
+     is a muddy glow, so there the shadow is simply a shadow. */
+  --slot-shadow: light-dark(color-mix(in srgb, var(--accent) 26%, transparent), rgba(0, 0, 0, 0.5));
   box-sizing: border-box;
   width: 100%;
   height: 100%;
@@ -1712,146 +1849,104 @@ button.overflow-panel-row {
   align-items: center;
   gap: 0.55rem;
   padding: 0 0.9rem 0 0.45rem;
-  /* Fully rounded ends: half the card's own height, whatever that is. */
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
-  background: var(--surface-raised);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--accent) 4%, transparent),
+      color-mix(in srgb, var(--accent) 4%, transparent)
+    ),
+    var(--slot-paper);
   color: var(--text);
-  /* NOT `overflow: hidden`: the ports sit half outside the box, and clipping
-     them left two half-discs looking sliced off. The wash does its own
-     clipping instead (it is the only child that needs it). */
+  box-shadow:
+    0 1px 2px var(--slot-shadow),
+    0 6px 16px -8px var(--slot-shadow);
+  /* Not `overflow: hidden`: the ports sit half outside the card. The wash
+     clips itself instead (it is the only child that needs it). */
   position: relative;
   isolation: isolate;
-  /*
-   * The inner line, as an OUTLINE on the card rather than a second box inside
-   * it. A separate element — border or inset shadow — is a second rectangle
-   * for the compositor to round, and the card is SCALED by the camera, so each
-   * of its four sides lands on a different fraction of a device pixel: the
-   * line ends up sitting visibly closer to one corner than the other. An
-   * outline is one shape, offset inwards, and it follows the border radius on
-   * its own.
-   *
-   * Under the pointer it travels OUT to the edge and goes as it arrives, so
-   * the card opens up rather than gaining another ring. Nothing moves, nothing
-   * grows.
-   */
-  outline: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
-  outline-offset: -3px;
   transition:
-    border-color 160ms ease,
-    outline-offset 200ms ease,
-    outline-color 200ms ease;
+    border-color 180ms ease,
+    box-shadow 220ms var(--ease-out),
+    background-color 180ms ease;
 }
 
-.slot-card:hover {
-  outline-offset: 0px;
-  outline-color: transparent;
-}
+/* Hover adds, never takes away: the edge firms up in the branch's colour, a
+   thin halo of the same colour settles round it and the card lifts a little.
+   It used to strip the colour wash off, which made the card under the pointer
+   look like the one thing on the chart NOT belonging to its branch. */
+@media (hover: hover) and (pointer: fine) {
+  .slot-card:hover {
+    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent),
+      0 2px 4px var(--slot-shadow),
+      0 10px 22px -10px var(--slot-shadow);
+  }
 
-/*
- * The inner frame: a second hairline set in from the edge, with a gap between
- * the two — the detail that makes a slot read as machined rather than drawn.
- *
- * Under the pointer it travels OUT to the edge and goes as it arrives, so the
- * card opens up instead of gaining another ring. Nothing moves and nothing
- * grows: the only thing that happens is this line leaving.
- */
-/*
- * How much of each mask cell the wash still fills: half a turn is a solid
- * sheet, nothing is bare card. Declared with `@property` because a plain custom
- * property is a string to the animation engine and would jump; typed as a
- * percentage it interpolates, and `steps()` then breaks that interpolation into
- * the handful of stages the effect wants.
- */
-@property --slot-cover {
-  syntax: '<percentage>';
-  inherits: true;
-  initial-value: 50%;
+  .slot-card:hover .slot-wash {
+    opacity: 1;
+  }
 }
 
 /*
- * The wash: the branch's colour poured in from the leading edge and gone by the
- * middle. Its own element rather than a background layer on the card, because
- * it is masked — and the mask is the effect.
- *
- * Hovering does not slide it away or fade it evenly: the mask is a grid of
- * small cells that erode where they stand, so the sheet breaks up in place,
- * going out patch by patch and coming back the same way. `steps()` is doing
- * that work — a smooth interpolation reads as a dissolve, and the ask was for
- * something that cracks.
+ * The wash: the branch's colour laid behind the leading end of the card,
+ * fading out across the text. Faint at rest; full under the pointer.
  */
 .slot-wash {
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  /* The same stadium the card is. Without it the wash paints its own square
-     box and its corners stand outside the card's rounded ends. */
+  /* The same stadium the card is, or its corners stand outside the ends. */
   border-radius: 999px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, transparent), transparent 60%);
-  --slot-cover: 50%;
-  -webkit-mask-image: repeating-conic-gradient(#000 0% var(--slot-cover), transparent 0% 50%);
-  mask-image: repeating-conic-gradient(#000 0% var(--slot-cover), transparent 0% 50%);
-  -webkit-mask-size: 6px 6px;
-  mask-size: 6px 6px;
-  transition:
-    --slot-cover 260ms steps(5, end),
-    opacity 260ms steps(5, end);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 55%);
+  opacity: 0.75;
+  transition: opacity 200ms ease;
 }
 
-/* Under the pointer the cells erode to nothing, piece by piece; leaving puts
-   them back the same way, because the transition runs both directions. */
-.slot-card:hover .slot-wash {
-  --slot-cover: 0%;
-  opacity: 0;
-}
-
-/* Everything the viewer actually reads sits above the wash. */
 .slot-card .slot-icon,
 .slot-card .slot-text {
   z-index: 1;
 }
 
-/* The icon tile: a rounded square in the branch's colour, holding one glyph.
-   Square rather than round so it reads as a chip on the slot rather than as a
-   second port. */
+/* The department glyph, on a tile of the branch's colour. Square-ish rather
+   than round so it reads as a chip on the slot rather than as a second port. */
 .slot-card .slot-icon {
   flex: none;
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 0.6rem;
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface-sunken));
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 0.65rem;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 22%, var(--slot-paper)),
+    color-mix(in srgb, var(--accent) 8%, var(--slot-paper))
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
   color: var(--accent);
-  font-size: 0.8rem;
+  font-size: 0.82rem;
   line-height: 1;
 }
 
+/* Three lines in falling volume — but the NAME is the loudest: it is what a
+   reader scans a chart for. The department sits over it as a small tag in the
+   branch's colour, the role under it, quiet. Reordered here rather than in
+   three stacks' markup, which all emit kind, role, name. */
 .slot-card .slot-text {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.02rem;
+  gap: 0.06rem;
 }
 
-/* Falling volume, top to bottom: the kind of thing, what it does, what it is
-   called. The middle line is the only coloured text on the card — it is the one
-   that says which branch you are looking at. */
 .slot-card .slot-kind {
+  order: 0;
   font-size: 0.5rem;
-  letter-spacing: 0.05em;
+  font-weight: 650;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.slot-card .slot-role {
-  font-size: 0.56rem;
-  font-weight: 500;
   color: var(--accent);
   white-space: nowrap;
   overflow: hidden;
@@ -1859,74 +1954,65 @@ button.overflow-panel-row {
 }
 
 .slot-card .slot-name {
-  font-size: 0.68rem;
-  font-weight: 600;
+  order: 1;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/*
- * The ports: the two points a connector actually attaches to — the top-centre
- * and bottom-centre of the box, which is where `edgeAnchors` puts them for a
- * top-to-bottom chart. Drawn on the card rather than by the chart because they
- * belong to this design, and placed to the pixel so a line appears to arrive AT
- * something instead of just stopping.
- */
+.slot-card .slot-role {
+  order: 2;
+  font-size: 0.56rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The ports: where a connector arrives (top) and leaves (bottom), capped
+   with a dot in the branch's colour so the line visibly plugs INTO the card. */
 .slot-card::before,
 .slot-card::after {
   content: '';
   position: absolute;
-  /* `border-box`, because this stylesheet sets it per selector rather than on
-     `*`: without it the port's own border is added to its width, and the
-     negative margin that centres it then lands it a border to the right of the
-     connector it is supposed to cap. */
+  /* `border-box`: without it the port's own border is added to its width, and
+     the negative margin that centres it then lands it a border to the right
+     of the connector it is supposed to cap. */
   box-sizing: border-box;
   left: 50%;
   z-index: 2;
-  width: 0.38rem;
-  height: 0.38rem;
-  margin-left: -0.19rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-left: -0.2rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 75%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--accent) 85%, transparent);
-  transition: box-shadow 160ms ease;
+  background: var(--slot-paper);
+  border: 1.5px solid var(--accent);
+  transition: box-shadow 160ms var(--ease-out);
 }
 
-/*
- * `-0.19rem` is half the port, and the `- 1px` is the card's own border: an
- * absolutely positioned child is placed against the PADDING box, which sits
- * inside that border, so without it every port hangs a border's width into the
- * card and the connector arrives a pixel above its centre. Visible the moment
- * the chart is zoomed in, which is where a port is worth drawing at all.
- */
 .slot-card::before {
-  top: calc(-0.19rem - 1px);
+  top: calc(-0.2rem - 1px);
 }
 
-/* The root has nothing above it, and a port is a claim that something attaches
-   there. On every other card the inbound port is capping a real connector. */
+/* The root has no connector arriving, so no inbound port. */
 .slot-card.is-root::before {
   display: none;
 }
 
-/* A port with no connector at it is worse than no port, so the outbound one is
-   drawn only when there is something hanging off it. */
+/* The outbound port, drawn only when something hangs off it. */
 .slot-card::after {
   display: none;
-  bottom: calc(-0.19rem - 1px);
+  bottom: calc(-0.2rem - 1px);
 }
 
 .slot-card.has-children.is-open::after {
   display: block;
 }
 
-/*
- * A branch that is SHUT says so on the card itself: a ring at the trailing end,
- * where the connectors would have left. The chart's own "more inside" mark is
- * turned off for this example (`hiddenMark: false`) — a stub hanging into empty
- * space is the wrong gesture for a design whose nodes have ports.
- */
 .slot-more {
   position: absolute;
   right: 0.7rem;
@@ -1938,67 +2024,94 @@ button.overflow-panel-row {
   width: 1rem;
   height: 1rem;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  /* Tinted rather than solid: a row of saturated discs was the loudest thing
+     on a calm card, louder than the name. */
+  background: color-mix(in srgb, var(--accent) 14%, var(--slot-paper));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--accent);
-  font-size: 0.62rem;
-  font-weight: 600;
+  font-size: 0.58rem;
+  font-weight: 700;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .slot-card.has-children:not(.is-open) .slot-more {
   display: grid;
 }
 
-/* The root has no branch — it is the thing the branches hang off rather than
-   one of them, exactly as the engine treats it — so it takes the neutral ink
-   and no wash. */
+/*
+ * The root belongs to no branch — exactly as the engine treats it — so instead
+ * of a colour it gets the ink: a solid card that every branch hangs from. It
+ * is the one thing on the chart that is not a member of a group, and it looks
+ * like it.
+ */
 .slot-card.is-hub {
-  border-color: color-mix(in srgb, canvastext 25%, transparent);
+  --slot-shadow: light-dark(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.5));
+  border-color: light-dark(transparent, rgba(255, 255, 255, 0.1));
+  background: var(--slot-hub);
+  color: #ffffff;
 }
 
 .slot-card.is-hub .slot-wash {
   display: none;
 }
 
-/*
- * Hover: the hairline inside the edge thickens and the border comes up to full
- * strength. No lift — a card that jumps a pixel under the pointer moves the
- * thing you are pointing at — and no bloom: the halo on the connectors is the
- * loud part of this design, and two loud parts is one too many.
- */
-.slot-card:hover {
-  border-color: var(--accent);
+.slot-card.is-hub .slot-kind,
+.slot-card.is-hub .slot-role {
+  color: rgba(255, 255, 255, 0.62);
 }
 
-.slot-card:hover::before,
-.slot-card:hover::after {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+.slot-card.is-hub .slot-icon {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  color: #ffffff;
 }
 
-/*
- * While the layout is moving, the card does not react to the pointer at all.
- *
- * A toggle slides every node under a pointer that has not gone anywhere, so
- * the browser fires `:hover` on one card after another as they pass — and a
- * run of cards each starting their own wash-crumble is a strobe. The chart
- * marks the overlay while it animates (`data-klad-moving`); this simply
- * declines the invitation.
- */
-.klad-overlay[data-klad-moving] .slot-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  outline-offset: -3px;
-  outline-color: color-mix(in srgb, var(--accent) 26%, transparent);
+.slot-card.is-hub::after {
+  background: var(--slot-hub);
+  border-color: rgba(255, 255, 255, 0.8);
 }
 
-.klad-overlay[data-klad-moving] .slot-card:hover .slot-wash {
-  --slot-cover: 50%;
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .slot-card.is-hub:hover {
+    border-color: light-dark(transparent, rgba(255, 255, 255, 0.18));
+    box-shadow:
+      0 0 0 3px light-dark(rgba(37, 38, 43, 0.1), rgba(255, 255, 255, 0.06)),
+      0 2px 4px var(--slot-shadow),
+      0 10px 22px -10px var(--slot-shadow);
+  }
 }
 
-.klad-overlay[data-klad-moving] .slot-card:hover::before,
-.klad-overlay[data-klad-moving] .slot-card:hover::after {
-  box-shadow: none;
+@media (hover: hover) and (pointer: fine) {
+  .slot-card:hover::before,
+  .slot-card:hover::after {
+    box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+}
+
+/* While the chart is moving under a still pointer, the card under it is not
+   being hovered on purpose: hold it at rest rather than flickering every card
+   the pan sweeps past. */
+@media (hover: hover) and (pointer: fine) {
+  .klad-overlay[data-klad-moving] .slot-card:hover {
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    box-shadow:
+      0 1px 2px var(--slot-shadow),
+      0 6px 16px -8px var(--slot-shadow);
+  }
+
+  .klad-overlay[data-klad-moving] .slot-card.is-hub:hover {
+    border-color: light-dark(transparent, rgba(255, 255, 255, 0.1));
+  }
+
+  .klad-overlay[data-klad-moving] .slot-card:hover .slot-wash {
+    opacity: 0.75;
+  }
+
+  .klad-overlay[data-klad-moving] .slot-card:hover::before,
+  .klad-overlay[data-klad-moving] .slot-card:hover::after {
+    box-shadow: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2302,6 +2415,102 @@ button.overflow-panel-row {
   border: 1px solid color-mix(in srgb, canvastext 18%, canvas 82%);
 }
 
+/* A control held at the width of the longest text it shows (see
+   `reserveWidth` in main.ts), so it never resizes or pushes its neighbours as
+   that text changes. The sizers share the live text's cell, invisibly. */
+.reserve-width {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.reserve-width > span {
+  grid-area: 1 / 1;
+}
+
+.reserve-width > [data-sizer] {
+  visibility: hidden;
+}
+
+/* A note reads from its start; only a button centres its label. */
+.panel-note.reserve-width {
+  justify-items: start;
+  /* Clamped by a narrow panel (see the phone rules), the reserved width gives
+     way and the live text is cut with an ellipsis like any other note. */
+  grid-template-columns: minmax(0, max-content);
+}
+
+.panel-note.reserve-width > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------------------
+ * What real data does to the cards. Every rule here was found by putting the
+ * worst realistic values through them (`?data=worst` in dev, see
+ * worst-case.ts) — long and unspaced names, right-to-left scripts, missing
+ * fields, four-digit counts — and is shared by all three stacks because the
+ * markup is.
+ * ------------------------------------------------------------------------ */
+
+/* Each line of a card takes its direction from its own text, so an Arabic name
+   reads right to left and is cut at ITS end rather than its beginning. */
+.klad-overlay-node :is(strong, small, .slot-kind, .slot-role, .slot-name, .monogram-name, .file-name) {
+  unicode-bidi: plaintext;
+}
+
+/* A person with no name on file (a vacancy, an import with gaps) keeps a
+   readable first line instead of an empty one that promotes the title into
+   its place. Content rather than a renderer change, so the three stacks agree. */
+.klad-overlay-node :is(strong, .slot-name, .monogram-name):empty::before {
+  content: 'No name';
+  font-style: italic;
+  font-weight: 500;
+  opacity: 0.6;
+}
+
+/* The corner toggle is absolutely placed, so the line beside it has to leave it
+   room — a long title otherwise runs underneath the button. */
+.card:has(> .toggle-btn) > small,
+.counts-card:has(> .toggle-btn) > .counts-row {
+  margin-right: 1.4rem;
+}
+
+/* The nested-set numbers sit at the top of their edges, where the toggle in the
+   bottom corner cannot cover the right-hand one. Both of them, so the pair
+   still reads as brackets. */
+.bounds-lft,
+.bounds-rgt {
+  align-self: flex-start;
+}
+
+/* The "more inside" badge floats over the slot's right end; the text column
+   stops short of it while it is showing. The badge grows with its number,
+   since a manager can have more than nine reports. */
+.slot-card.has-children:not(.is-open) .slot-text {
+  padding-right: 1.15rem;
+}
+
+.slot-more {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 1rem;
+  padding: 0 0.2rem;
+}
+
+/* Four chips and the toggle share one line, and a four-digit subtree count
+   ("1,283") needs the room the chips' generous padding was taking. Tighter
+   chips keep the last one whole instead of clipping it at the row's edge. */
+.counts-row {
+  gap: 0.22rem;
+}
+
+.counts-row .count {
+  min-width: 1.4rem;
+  padding: 0.1rem 0.3rem;
+}
+
 /* ---------------------------------------------------------------------------
  * Dropdown card: a real form control on a pooled overlay element.
  * ------------------------------------------------------------------------ */
@@ -2501,8 +2710,10 @@ button.overflow-panel-row {
   cursor: pointer;
 }
 
-.action-btn:hover {
-  background: color-mix(in srgb, canvastext 8%, canvas 92%);
+@media (hover: hover) and (pointer: fine) {
+  .action-btn:hover {
+    background: color-mix(in srgb, canvastext 8%, canvas 92%);
+  }
 }
 
 .action-btn.is-on {
@@ -2618,9 +2829,11 @@ button.overflow-panel-row {
   cursor: not-allowed;
 }
 
-.btn:disabled:hover {
-  background: var(--surface);
-  border-color: var(--border-strong);
+@media (hover: hover) and (pointer: fine) {
+  .btn:disabled:hover {
+    background: var(--surface);
+    border-color: var(--border-strong);
+  }
 }
 
 /* The selection panel's own two lines: what the gestures are, and who is
@@ -2671,9 +2884,11 @@ button.overflow-panel-row {
   cursor: pointer;
 }
 
-.panel-crumb:hover {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .panel-crumb:hover {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
 }
 
 .panel-crumb:last-child {
@@ -2722,8 +2937,10 @@ button.overflow-panel-row {
   user-select: none;
 }
 
-.surface.is-file .file-row:hover {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .surface.is-file .file-row:hover {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+  }
 }
 
 .surface.is-file .file-chevron {
@@ -2766,8 +2983,10 @@ button.overflow-panel-row {
   visibility: hidden;
 }
 
-.surface.is-file .file-chevron:hover:not(:disabled) {
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .surface.is-file .file-chevron:hover:not(:disabled) {
+    color: var(--accent);
+  }
 }
 
 .surface.is-file .file-icon {
@@ -2827,9 +3046,11 @@ button.overflow-panel-row {
   white-space: nowrap;
 }
 
-.centre-step:hover:not(:disabled) {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .centre-step:hover:not(:disabled) {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
 }
 
 .centre-step.is-current {
@@ -3002,9 +3223,11 @@ button.overflow-panel-row {
     transform 140ms ease;
 }
 
-.embed-link:hover {
-  background: var(--surface-raised);
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .embed-link:hover {
+    background: var(--surface-raised);
+    transform: translateY(-1px);
+  }
 }
 
 /* Top-right instead of the top-left every other panel takes: the corner a

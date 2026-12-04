@@ -2,7 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- `viewport-fit=cover` paints under the notch and the home indicator; the
+         stylesheet pads the content back out with `env(safe-area-inset-*)`.
+         `interactive-widget=resizes-content` lets the on-screen keyboard shrink
+         the layout on Android, so a field near the bottom is not hidden under it. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <title>Klad Playground</title>
     <meta
       name="description"
@@ -12,7 +19,11 @@
     <!-- Rewritten with this build's `base` (see vite.config.ts), so it resolves
          both at a site root and under `<docs base>/playground/`. -->
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
-    <meta name="theme-color" content="#2563eb" />
+    <!-- The status bar takes the colour of the header it sits on, per scheme.
+         theme.ts rewrites both once the page has a mode of its own, since the
+         toggle can pick a mode the OS did not. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121212" />
 
     <!-- Absolute, because a crawler reading a shared link has no page to
          resolve a relative path against. The site is the docs site: same

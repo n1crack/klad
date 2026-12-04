@@ -15,11 +15,19 @@ const GA_ID = 'G-3MEVPBV06E'
 
 export function startAnalytics(): void {
   if (!import.meta.env.PROD) return
+  // Not inside the docs site's own frames: the page around an embed already
+  // counts the visit, and the tag (heavier than the playground itself) would
+  // be downloading alongside the chart the frame is there to show — on a slow
+  // connection, the reason the homepage demo was blank for longer.
+  if (new URLSearchParams(window.location.search).get('embed') === '1') return
 
   const loader = document.createElement('script')
   loader.async = true
   loader.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`
-  document.head.append(loader)
+  // After the page has loaded, so the tag never competes with the chart's own
+  // code for the connection. The queue below still catches the page view.
+  if (document.readyState === 'complete') document.head.append(loader)
+  else window.addEventListener('load', () => document.head.append(loader), { once: true })
 
   // The queue is what `gtag` writes to, and it has to exist before the tag
   // above finishes loading — the whole point of the shim is that calls made

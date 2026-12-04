@@ -229,4 +229,13 @@ export function applyTheme(mode: ThemeMode): void {
   for (const [name, value] of Object.entries(SHELL_TOKENS[mode])) {
     root.style.setProperty(name, value)
   }
+  // The browser chrome and status bar follow `theme-color`, which index.html
+  // sets per OS scheme. An explicit choice can disagree with the OS, so both
+  // tags are pointed at the colour the header is actually painted in now.
+  if (document.body !== null) {
+    const header = getComputedStyle(document.body).backgroundColor
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+      meta.content = header
+    }
+  }
 }

@@ -7,6 +7,7 @@ import {
   type Theme,
 } from '@klad/core'
 import { baseTheme, chartTokens, silhouetteColour, type ThemeMode } from './theme.js'
+import { DATA_STATE, HUGE_ORG, forDataState } from './worst-case.js'
 
 export type { LayoutName, MinimapPosition } from '@klad/core'
 
@@ -178,6 +179,7 @@ export function themeFor(
     // sidebar re-reads its own position from `effectiveTheme` on every example
     // switch, so the two never disagree about what is on screen.
     ...example.options.theme,
+    ...example.modeTheme?.[mode],
   }
 }
 
@@ -194,7 +196,13 @@ export function effectiveTheme(
   mode: ThemeMode,
   applied: Partial<Theme>,
 ): Theme {
-  return { ...baseTheme(mode), ...LAYOUT_PRESETS[layout]!.theme, ...example.options.theme, ...applied }
+  return {
+    ...baseTheme(mode),
+    ...LAYOUT_PRESETS[layout]!.theme,
+    ...example.options.theme,
+    ...example.modeTheme?.[mode],
+    ...applied,
+  }
 }
 
 /**
@@ -209,7 +217,12 @@ export function modeThemeFor(
   layout: LayoutName,
   mode: ThemeMode,
 ): NonNullable<Options['theme']> {
-  return { ...chartTokens(mode), ...LAYOUT_PRESETS[layout]!.theme, ...example.options.theme }
+  return {
+    ...chartTokens(mode),
+    ...LAYOUT_PRESETS[layout]!.theme,
+    ...example.options.theme,
+    ...example.modeTheme?.[mode],
+  }
 }
 
 /** Options for the minimap-corner `<select>`, in on-screen order. */
@@ -268,16 +281,20 @@ export const DEPARTMENT_COLOR: Record<Department, string> = {
  * that picked its accent from anywhere else would be a second, disagreeing
  * answer to "which branch is this".
  */
-export const SLOT_PALETTE = ['#6366f1', '#06b6d4', '#f43f5e', '#f59e0b', '#22c55e', '#a855f7'] as const
+// Neighbours are far apart on the wheel — the first two are the two branches a
+// visitor sees open, so they are the pair that has to read as two at a glance:
+// a cool violet against a warm coral, rather than two blues.
+export const SLOT_PALETTE = ['#7c6cf2', '#f2715a', '#14b8a6', '#e0a30b', '#3b8beb', '#e0559f'] as const
 
 /**
  * The nodes the showcase starts with open — the root, both of its children,
- * and one node at the end of the second branch.
+ * and the innermost node of the first branch, so its reports fall in the
+ * middle of the chart rather than off one edge of it.
  *
  * Ids, not names: `buildOrg` numbers people from one and ids from zero, so
- * `n7` is Person 8. See `buildOrg` below.
+ * `n4` is Person 5. See `buildOrg` below.
  */
-const SLOT_OPEN_AT_START = new Set(['ceo', 'n0', 'n1', 'n7'])
+const SLOT_OPEN_AT_START = new Set(['ceo', 'n0', 'n1', 'n4'])
 
 /**
  * Which of `SLOT_PALETTE` a node belongs to: the index of the ROOT-LEVEL
@@ -285,19 +302,51 @@ const SLOT_OPEN_AT_START = new Set(['ceo', 'n0', 'n1', 'n7'])
  * colours. The root itself has no branch and takes `null`.
  */
 export function slotBranchColour(data: NodeItem[], id: string): string | null {
-  const parentOf = new Map(data.map((item) => [String(item.id), item.parentId]))
-  const roots = data.filter((item) => item.parentId === undefined).map((item) => String(item.id))
-  const topLevel = data
-    .filter((item) => item.parentId !== undefined && roots.includes(String(item.parentId)))
-    .map((item) => String(item.id))
-  let at: string | undefined = id
-  while (at !== undefined && !topLevel.includes(at)) {
-    if (roots.includes(at)) return null
-    at = parentOf.get(at) === undefined ? undefined : String(parentOf.get(at))
+  let colours = BRANCH_COLOURS.get(data)
+  if (colours === undefined) {
+    colours = branchColours(data)
+    BRANCH_COLOURS.set(data, colours)
   }
-  if (at === undefined) return null
-  const slot = topLevel.indexOf(at)
-  return SLOT_PALETTE[slot % SLOT_PALETTE.length]!
+  return colours.get(id) ?? null
+}
+
+/**
+ * Every node's colour, worked out once per data array. A card asks on every
+ * render — every frame of a pan, for every card on screen — and walking the
+ * whole tree to answer each time made the showcase's own cards the slowest
+ * thing in it on a large org.
+ */
+const BRANCH_COLOURS = new WeakMap<NodeItem[], Map<string, string>>()
+
+function branchColours(data: NodeItem[]): Map<string, string> {
+  const parentOf = new Map(
+    data.map((item) => [String(item.id), item.parentId === undefined ? undefined : String(item.parentId)]),
+  )
+  const roots = new Set(data.filter((item) => item.parentId === undefined).map((item) => String(item.id)))
+  const slotOf = new Map<string, number>()
+  for (const item of data) {
+    if (item.parentId !== undefined && roots.has(String(item.parentId)))
+      slotOf.set(String(item.id), slotOf.size)
+  }
+  const colours = new Map<string, string>()
+  const resolve = (id: string, seen: Set<string>): string | undefined => {
+    const known = colours.get(id)
+    if (known !== undefined) return known
+    const slot = slotOf.get(id)
+    let colour: string | undefined
+    if (slot !== undefined) colour = SLOT_PALETTE[slot % SLOT_PALETTE.length]!
+    else {
+      const parent = parentOf.get(id)
+      // A root has no branch, and a cycle or a dangling parent has none either.
+      if (parent === undefined || roots.has(id) || seen.has(parent)) return undefined
+      seen.add(id)
+      colour = resolve(parent, seen)
+    }
+    if (colour !== undefined) colours.set(id, colour)
+    return colour
+  }
+  for (const id of parentOf.keys()) resolve(id, new Set())
+  return colours
 }
 
 /**
@@ -316,15 +365,45 @@ export const DEPARTMENT_GLYPH: Record<Department, string> = {
   Support: '☂',
 }
 
-/** "Person 3" -> "P3", "CEO" -> "CE". No network imagery needed — initials are the avatar. */
+/** Generational and honorific suffixes, which are words of a name but never its initial. */
+const NAME_SUFFIXES = new Set(['jr', 'jr.', 'sr', 'sr.', 'ii', 'iii', 'iv', 'v', 'phd', 'md', 'esq', 'esq.'])
+
+/** Splits text into user-perceived characters, so an emoji or an accented letter stays whole. */
+const graphemes = (() => {
+  const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter() : null
+  return (text: string): string[] =>
+    segmenter === null ? Array.from(text) : Array.from(segmenter.segment(text), (part) => part.segment)
+})()
+
+/** Scripts with no letter case and no spaces between given and family name. */
+const UNSPACED_SCRIPT = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+/**
+ * "Person 3" -> "P3", "CEO" -> "CE". No network imagery needed — initials are the avatar.
+ *
+ * Built from whole graphemes, never UTF-16 units — `"🦊 Fox"[0]` is half a
+ * surrogate pair and paints as `�` — and only from words that start with a
+ * letter, so an emoji, an email's punctuation or a suffix like "III" never
+ * ends up in the circle. A name in a script without spaces (王秀英) gives its
+ * first character alone rather than two characters of one word.
+ */
 export function initials(name: string): string {
-  const parts = name
+  const words = name
     .trim()
     .split(/\s+/)
-    .filter((part) => part.length > 0)
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase()
-  return (parts[0]![0]! + parts[parts.length - 1]![0]!).toUpperCase()
+    .filter((word) => /^\p{L}/u.test(word) && !NAME_SUFFIXES.has(word.toLowerCase()))
+  if (words.length === 0) return '?'
+  const first = graphemes(words[0]!)
+  if (UNSPACED_SCRIPT.test(words[0]!)) return first[0]!
+  if (words.length === 1) return first.slice(0, 2).join('').toLocaleUpperCase()
+  return (first[0]! + graphemes(words[words.length - 1]!)[0]!).toLocaleUpperCase()
+}
+
+const COUNT_FORMAT = new Intl.NumberFormat()
+
+/** A count as the viewer's locale writes it: `1,284`, not `1284`. */
+export function formatCount(value: number): string {
+  return COUNT_FORMAT.format(value)
 }
 
 /**
@@ -461,6 +540,13 @@ export interface Example {
   data: NodeItem[]
   /** Merged over the demo's own defaults (nodeSize, label, renderNode/slot). */
   options: Partial<Options>
+  /**
+   * Theme tokens that differ by light/dark, layered over `options.theme` —
+   * for an example whose cards draw their own surface, so the box the canvas
+   * paints where a card is not (zoomed out, or mid-zoom) is the same colour
+   * the card is in that mode.
+   */
+  modeTheme?: Record<ThemeMode, Partial<Theme>>
   /** Which node-content treatment to render; see {@link NodeContentKind}. */
   content: NodeContentKind
   /**
@@ -569,7 +655,7 @@ export interface Example {
  * its own node — `slotBranchColour` walks to the branch root to find which
  * colour the chart is painting that branch in.
  */
-export const SHARED_DATA = buildOrg(28)
+export const SHARED_DATA = forDataState(buildOrg(DATA_STATE === 'huge' ? HUGE_ORG : 28))
 
 /**
  * Which department everybody is in, for the Editing example's `canMove`.
@@ -614,7 +700,7 @@ export function departmentOf(id: string): Department | null {
 
 /** Big enough that finding somebody by eye is not an option, which is the
  * situation a filter is for. */
-const FILTER_DATA = buildOrg(600)
+const FILTER_DATA = forDataState(buildOrg(DATA_STATE === 'huge' ? HUGE_ORG : 600))
 
 /**
  * The accordion example's two node heights, and how far a given card is
@@ -1289,7 +1375,7 @@ export const EXAMPLES: Example[] = [
         // A literal colour, not a `color-mix` on `currentColor`: this string
         // is handed to a canvas, which has no element to resolve either
         // against. Mid-grey at low alpha, so it sits under both surfaces.
-        gridDot: 'rgba(128, 132, 148, 0.3)',
+        gridDot: 'rgba(128, 132, 148, 0.22)',
         gridSpacing: 26,
         gridDotSize: 1,
         // The connectors are the point of this example, so they are given the
@@ -1309,9 +1395,9 @@ export const EXAMPLES: Example[] = [
         // dark surface and vanishes on the light one, and an example that
         // only works in one mode is not a showcase. What this example does
         // add is the weight and the halo.
-        edgeHighlightWidth: 3,
+        edgeHighlightWidth: 2.5,
         // Enough halo to say "this one", not enough to bloom over the diagram.
-        edgeHighlightGlow: 3,
+        edgeHighlightGlow: 2,
         // The lit path keeps its branch's colour and takes only the weight and
         // the halo — recolouring it would throw away the one thing the
         // connectors are saying at the moment the viewer asks about it.
@@ -1336,8 +1422,17 @@ export const EXAMPLES: Example[] = [
         // a third colour arriving on a card that has two.
         highlightFill: 'transparent',
         highlightStroke: 'transparent',
+        // Zoomed out past the cards, the chart is the shape of the
+        // organisation and nothing else: rounded boxes on coloured
+        // connectors. A name squeezed into a box a third of a card wide comes
+        // out as "Pers…" on every one of them — noise, at exactly the zoom
+        // where the eye wants the overall shape.
+        labelColour: 'transparent',
       },
     },
+    // The cards' own paper (`--slot-paper` in style.css), so a box the canvas
+    // paints in place of a card is the card's colour, not the stock node fill.
+    modeTheme: { light: { nodeFill: '#ffffff' }, dark: { nodeFill: '#26272c' } },
     content: 'slot',
     hoverTrail: true,
   },
@@ -1664,7 +1759,7 @@ export const EXAMPLES: Example[] = [
         palette: [...SLOT_PALETTE],
         // The same paper as the org-chart showcase, for the same reason: a
         // grid on the canvas cannot lag the diagram on a pan.
-        gridDot: 'rgba(128, 132, 148, 0.3)',
+        gridDot: 'rgba(128, 132, 148, 0.22)',
         gridSpacing: 26,
         gridDotSize: 1,
         // Every spoke in the colour of the node it reaches, and a hover lights
