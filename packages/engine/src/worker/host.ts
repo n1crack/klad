@@ -41,6 +41,8 @@ export interface ChartHost {
   /** Which connectors flow, SOURCE-indexed by the child — see
    * `ChartEngine.setEdgeFlow`. */
   setEdgeFlow(flow: Uint8Array | null): void
+  /** Extra links — see `ChartEngine.setLinks`. */
+  setLinks(links: Int32Array | null): void
   /** Removes the nodes a capped level pushed out of view — see
    * `ChartEngine.setOverflow`. */
   setOverflow(hide: Uint8Array | null): void
@@ -395,6 +397,10 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
     setEdgeFlow(flow) {
       engine?.setEdgeFlow(flow)
       post({ t: 'edgeFlow', flow })
+    },
+    setLinks(links) {
+      engine?.setLinks(links)
+      post({ t: 'links', links })
     },
     setOverflow(hide) {
       engine?.setOverflow(hide)

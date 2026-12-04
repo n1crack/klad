@@ -293,6 +293,23 @@ consumer imports moves.
 - **A chart that fits opens centred** instead of hanging from a root pinned to
   the top of an otherwise empty frame.
 
+## 1.14 — next: links across the tree
+
+A tree gives every node one parent, and most organisations have a second line
+somewhere — a dotted-line report, someone on loan to another team.
+[`links`](/api/options#links-across-the-tree) draws those as dashed curves
+over the chart, without taking any part in where a node sits. An end inside a
+collapsed branch is drawn to the branch, so the relationship stays visible
+whatever is open.
+
+It is the first step towards 2.0 rather than a substitute for it: the line is
+drawn, but nothing about the layout changes to make room for it.
+
+Alongside it, a node held still across a relayout — the parent of a lifted
+cap, the target of a drop, the node whose children just loaded — now stays
+still the whole way through, rather than trailing a frame behind the
+animation.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways

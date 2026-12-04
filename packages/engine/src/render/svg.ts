@@ -2,7 +2,13 @@ import type { Bounds } from '../types.js'
 import type { EdgeStyle, RenderContext2D } from './renderer.js'
 import type { Theme } from './theme.js'
 import { resolveTheme } from './theme.js'
-import { bezierControls, edgeAnchors, edgeStyleDrawsConnectors, hiddenStub } from './edge-geometry.js'
+import {
+  bezierControls,
+  edgeAnchors,
+  edgeStyleDrawsConnectors,
+  hiddenStub,
+  linkCurve,
+} from './edge-geometry.js'
 import { computeNodeFills, inkOn } from './palette.js'
 import { HIDDEN_DOT_PX, HIDDEN_STUB_PX } from './canvas2d.js'
 import {
@@ -75,6 +81,8 @@ export interface ExportData {
   branchDepth: Int32Array | null
   /** Mirrors `Frame.branchShift`. */
   branchShift?: Float32Array | null
+  /** Mirrors `Frame.links`. */
+  links?: Int32Array | null
 }
 
 export interface SvgExportOptions {
@@ -699,6 +707,20 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     }
   }
 
+  // Extra links, between the shapes and the labels as on the canvas — see
+  // `Frame.links`. One path for all of them, since they share one look.
+  let linkPath = ''
+  const links = data.links
+  if (links != null) {
+    for (let l = 0; l + 1 < links.length; l += 2) {
+      const c = linkCurve(boxes, sectors, links[l]!, links[l + 1]!)
+      linkPath +=
+        `M${fmt(c.sx + offsetX)} ${fmt(c.sy + offsetY)}` +
+        `Q${fmt(c.qx + offsetX)} ${fmt(c.qy + offsetY)} ${fmt(c.ex + offsetX)} ${fmt(c.ey + offsetY)}`
+    }
+  }
+  const linkPart = linkPath.length > 0 ? `<path class="k" d="${linkPath}"/>` : ''
+
   const labelParts: string[] = []
   if (sectors !== null) {
     // Same placement function the canvas uses, so a label that is drawn on
@@ -789,6 +811,12 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     `.hd{stroke:none;opacity:0.75}` +
     `.e{fill:none;stroke:${css(theme.edgeStroke)};stroke-width:${css(theme.edgeWidth)};` +
     `stroke-linecap:round;stroke-linejoin:round}` +
+    // Only when there is a link to style: a chart without any should export
+    // exactly as it did before links existed.
+    (linkPart.length > 0
+      ? `.k{fill:none;stroke:${css(theme.linkStroke)};stroke-width:${css(theme.linkWidth)};` +
+        `stroke-dasharray:${theme.linkDash.length > 0 ? theme.linkDash.map((d) => css(d)).join(' ') : 'none'}}`
+      : '') +
     `.l{fill:${css(theme.labelColour)};font:${css(theme.labelFont)};dominant-baseline:middle}`
 
   return (
@@ -797,6 +825,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     `<style>${style}</style>` +
     edgeParts.join('') +
     nodeParts.join('') +
+    linkPart +
     labelParts.join('') +
     `</svg>`
   )

@@ -23,6 +23,7 @@ import {
   overlayEnabled,
   pan,
   pruneToVisible,
+  resolveLinks,
   resolveTheme,
   subtreeOf,
   screenToWorld,
@@ -206,6 +207,17 @@ export interface NodePlace {
    * thought: it has a real parent like any other child, and asking its parent
    * a question is usually how you decide what it should look like. */
   parent: NodeData | null
+}
+
+/**
+ * A line between two nodes that is not a parent-child edge — see
+ * `Options.links`. Directional only in that it bows to the left of
+ * `from -> to`, so two links between the same pair in opposite directions
+ * draw as two arcs.
+ */
+export interface Link {
+  from: string
+  to: string
 }
 
 export interface Options {
@@ -480,6 +492,29 @@ export interface Options {
    * mid-travel in a still is just an odd-looking gap.
    */
   edgeFlow?: (parent: NodeData, child: NodeData) => boolean
+  /**
+   * Lines between nodes that the tree's own shape does not draw — a
+   * dotted-line report, a matrix relationship, a dependency across branches.
+   *
+   * ```ts
+   * links: [{ from: 'ana', to: 'raj' }]
+   * ```
+   *
+   * They take no part in the layout: every node is still placed by its one
+   * parent, and a link is a curve laid over the result, dashed by default so
+   * it does not read as one of the tree's connectors. Colour, weight and dash
+   * are theme tokens (`linkStroke`, `linkWidth`, `linkDash`).
+   *
+   * An end that is not on screen — inside a collapsed branch, behind a
+   * `maxChildren` cap, outside a filter — is drawn to its nearest visible
+   * ancestor, so the link still says which branch the node is in. A link
+   * whose two ends land on the same node is not drawn, and neither is one
+   * naming an id that is not in the tree; with `loadChildren` that includes
+   * a node that has not been fetched yet, and it appears once it is.
+   *
+   * Drawn in SVG and PNG exports too.
+   */
+  links?: readonly Link[]
   dragAndDrop?: boolean
   /**
    * Your rule on whether a move is allowed. `true` to permit it; omitted,
@@ -1595,6 +1630,20 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     return false
   }
 
+  /** `Options.links` as SOURCE-index pairs for the CURRENT tree, or `null`
+   * when there are none. Ids not in the tree are skipped — see the option. */
+  const linkSourcePairs = (): Int32Array | null => {
+    const links = currentOptions.links
+    if (links === undefined || links.length === 0) return null
+    const pairs: number[] = []
+    for (const link of links) {
+      const from = tree.idToIndex.get(link.from)
+      const to = tree.idToIndex.get(link.to)
+      if (from !== undefined && to !== undefined && from !== to) pairs.push(from, to)
+    }
+    return pairs.length === 0 ? null : Int32Array.from(pairs)
+  }
+
   /** `edgeFlow` for the CURRENT tree, or `null` when nothing flows. */
   const edgeFlowMask = (): Uint8Array | null => {
     const decide = currentOptions.edgeFlow
@@ -2043,6 +2092,8 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // way the pruning masks would.
     edgeFlow = edgeFlowMask()
     chartHost.setEdgeFlow(edgeFlow)
+    // Same reasoning: links change nothing about the layout.
+    chartHost.setLinks(linkSourcePairs())
     // The THIRD thing in this function subject to that same hazard, and the
     // one that was quietly carrying a stale index: `isolatedIndex`. Held by
     // id and resolved here, so an edit that renumbers the tree does not leave
@@ -3646,7 +3697,14 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       branchOf: branches?.branchOf ?? null,
       branchDepth: branches?.branchDepth ?? null,
       branchShift: branches?.branchShift ?? null,
+      links: exportLinks(visible.fromSource),
     }
+  }
+
+  /** `Options.links` resolved against an export's own pruned tree. */
+  const exportLinks = (fromSource: Int32Array): Int32Array | null => {
+    const pairs = linkSourcePairs()
+    return pairs === null ? null : resolveLinks(pairs, tree.parent, fromSource)
   }
 
   // `overlay` and `a11y` both call into `api`, so they are created after it —
@@ -5902,6 +5960,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         // raster export draws them like any other connector.
         edgeFlow: null,
         edgeFlowSeconds: 0,
+        links: data.links ?? null,
       }
       renderer.draw(frame)
       return surface.convertToBlob({ type: opts.format === 'jpeg' ? 'image/jpeg' : 'image/png' })

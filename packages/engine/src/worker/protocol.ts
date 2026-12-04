@@ -200,6 +200,8 @@ export type MainToWorkerMessage =
   /** Which connectors flow, SOURCE-indexed by the child — see
    * `ChartEngine.setEdgeFlow`. `null` for none. */
   | { t: 'edgeFlow'; flow: Uint8Array | null }
+  /** Extra links, SOURCE-indexed pairs — see `ChartEngine.setLinks`. */
+  | { t: 'links'; links: Int32Array | null }
   /** Removes the nodes a capped level pushed out of view — see
    * `ChartEngine.setOverflow`. */
   | { t: 'overflow'; hide: Uint8Array | null }

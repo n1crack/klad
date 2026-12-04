@@ -1,6 +1,7 @@
 import {
   DEFAULT_THEME,
   type LayoutName,
+  type Link,
   type MinimapPosition,
   type NodePlace,
   type Options,
@@ -793,6 +794,29 @@ export function rememberDepartment(id: string, department: Department): void {
 export function departmentOf(id: string): Department | null {
   return ORG_DEPARTMENT.get(id) ?? null
 }
+
+/**
+ * The Dotted lines example's links: the first few people below the department
+ * heads, each also answering to the head of the NEXT department along. Worked
+ * out from the data rather than written as ids, so it holds whatever size the
+ * org is built at — and an id the data does not have is skipped by the chart
+ * anyway, which is what keeps the empty data state quiet.
+ */
+const DOTTED_LINES: Link[] = (() => {
+  const heads = SHARED_DATA.filter((item) => item.parentId === 'ceo')
+  const links: Link[] = []
+  const used = new Set<unknown>()
+  for (const item of SHARED_DATA) {
+    if (links.length === 3) break
+    if (item.parentId === undefined || item.parentId === 'ceo' || used.has(item.department)) continue
+    const own = heads.findIndex((head) => head.department === item.department)
+    const other = heads[(own + 1) % heads.length]
+    if (own === -1 || other === undefined || other.department === item.department) continue
+    used.add(item.department)
+    links.push({ from: String(item.id), to: String(other.id) })
+  }
+  return links
+})()
 
 /** Big enough that finding somebody by eye is not an option, which is the
  * situation a filter is for. */
@@ -1720,6 +1744,15 @@ export const EXAMPLES: Example[] = [
       edgeFlow: "(parent, child) => child.department === 'Design' || child.department === 'Product'",
     },
     content: 'status',
+  },
+  {
+    id: 'links',
+    name: 'Dotted lines',
+    description:
+      'The dashed curves are links \u2014 a second line between two people that the tree itself does not draw: here, people who also answer to the head of another division. They take no part in the layout; every card still sits under its one manager. Collapse a department and its links are drawn to the department instead, so the relationship stays on screen whatever is open.',
+    data: SHARED_DATA,
+    options: { nodeSize: { w: 200, h: 72 }, links: DOTTED_LINES },
+    content: 'card',
   },
   {
     id: 'drag-drop',

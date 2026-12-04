@@ -14,7 +14,7 @@ import { isSectorVisible } from './render/sector.js'
 import type { ExportData } from './render/svg.js'
 import type { EngineOptions, WireTree } from './worker/protocol.js'
 import { wireTreeToTree } from './worker/protocol.js'
-import { pruneToVisible } from './visible.js'
+import { pruneToVisible, resolveLinks } from './visible.js'
 import { edgeStyleForLayout, isPolarLayout, resolveLayout } from './layout/index.js'
 import { hitTestSector } from './layout/sunburst.js'
 import { applyOrientation } from './layout/orientation.js'
@@ -140,6 +140,15 @@ export interface ChartEngine {
    * next frame that needs it.
    */
   setEdgeFlow(flow: Uint8Array | null): void
+  /**
+   * Extra links between nodes that are not tree edges, as
+   * `[from0, to0, from1, to1, ...]` in SOURCE indices, or `null` for none.
+   * Resolved against what is on screen on every relayout — see
+   * `resolveLinks` — so an end inside a collapsed branch follows it.
+   *
+   * Does not relayout: links take no part in where a node sits.
+   */
+  setLinks(links: Int32Array | null): void
   /**
    * Removes the nodes in `hide` — 1 to go, SOURCE-indexed — or `null` for
    * none. See the field of the same name: the tree still contains them, only
@@ -1487,6 +1496,12 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   /** The same thing in the PRUNED space the renderer works in, rebuilt with
    * the layout because a pruned index means nothing across one. */
   let edgeFlowPruned: Uint8Array | null = null
+  /** Extra links, SOURCE-indexed pairs — see `setLinks`. */
+  let linksSource: Int32Array | null = null
+  /** `linksSource` resolved against the pruned tree, and the
+   * `prunedFromSource` it was resolved against; rebuilt when either changes. */
+  let linksPruned: Int32Array | null = null
+  let linksPrunedFor: Int32Array | null = null
   /**
    * SOURCE-indexed: 1 for a node a capped level has pushed out of view.
    *
@@ -1794,6 +1809,16 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     }
     edgeFlowPruned = any ? mask : new Uint8Array(0)
     return any ? mask : null
+  }
+
+  /** `linksSource` in the pruned space, or `null` when there are none. */
+  const linkPairs = (): Int32Array | null => {
+    if (linksSource === null) return null
+    if (linksPruned === null || linksPrunedFor !== prunedFromSource) {
+      linksPruned = resolveLinks(linksSource, sourceTree.parent, prunedFromSource)
+      linksPrunedFor = prunedFromSource
+    }
+    return linksPruned
   }
 
   const relayout = (now: number): void => {
@@ -2552,6 +2577,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       // looks like — which is what keeps a frame a pure function of its
       // inputs without this layer needing to know about dashes.
       edgeFlowSeconds: now / 1000,
+      links: linkPairs(),
     })
 
     // Reports only the genuinely on-screen set (see the `ChartEngine.render`
@@ -2775,6 +2801,11 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       // Only the projection is stale, not the layout — nothing about where a
       // node sits depends on whether its edge is dashed.
       edgeFlowPruned = null
+    },
+    setLinks(links) {
+      // Copied for the same reason `setFilter` copies its mask.
+      linksSource = links === null || links.length === 0 ? null : Int32Array.from(links)
+      linksPruned = null
     },
     setFilter(keep) {
       // Copied rather than aliased, like every other caller-owned buffer here:

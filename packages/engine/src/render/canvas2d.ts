@@ -2,7 +2,14 @@ import type { TextMeasurer } from '../text/measure.js'
 import type { DrawCallStats, Frame, Renderer, RenderContext2D, RenderSurface } from './renderer.js'
 import type { Theme } from './theme.js'
 import { easeOutCubic } from '../viewport.js'
-import { bezierControls, edgeAnchors, hiddenStub, HIDDEN_DOT_PX, HIDDEN_STUB_PX } from './edge-geometry.js'
+import {
+  bezierControls,
+  edgeAnchors,
+  hiddenStub,
+  HIDDEN_DOT_PX,
+  HIDDEN_STUB_PX,
+  linkCurve,
+} from './edge-geometry.js'
 import { computeNodeFills, inkOn, lift } from './palette.js'
 import {
   isSectorVisible,
@@ -913,6 +920,32 @@ export function createCanvas2DRenderer(
       calls.nodes++
 
       if (i === frame.dragIndex || revealAlpha < 1) ctx.globalAlpha = 1
+    }
+
+    // Extra links — see `Frame.links`. Over the node shapes rather than under
+    // them: a sunburst's sectors tile the whole disc, so a link drawn first
+    // would be painted out end to end. Under the labels, so a link crossing a
+    // card does not strike through its name. Few enough to draw whole, with
+    // no culling: they come from the host one by one, not from the tree.
+    const links = frame.links
+    if (links != null && links.length > 0) {
+      ctx.beginPath()
+      for (let l = 0; l + 1 < links.length; l += 2) {
+        const c = linkCurve(boxes, frame.sectors, links[l]!, links[l + 1]!)
+        ctx.moveTo(c.sx * k + camera.x, c.sy * k + camera.y)
+        ctx.quadraticCurveTo(
+          c.qx * k + camera.x,
+          c.qy * k + camera.y,
+          c.ex * k + camera.x,
+          c.ey * k + camera.y,
+        )
+      }
+      ctx.setLineDash(theme.linkDash)
+      ctx.strokeStyle = theme.linkStroke
+      ctx.lineWidth = theme.linkWidth
+      ctx.stroke()
+      ctx.setLineDash(EMPTY_DASH)
+      calls.edgeStrokes += 1
     }
 
     // "There is more inside this." Drawn between the nodes and the labels, so

@@ -69,6 +69,7 @@ what each shape is for.
 | `history`           | `number \| false`                             | `100`   | How many edits `undo` can walk back. `false` turns it off, for an app with its own undo stack. See [Undo, redo](/api/chart#undo-redo-and-what-to-save).                                                             |
 | `keyboardEditing`   | `boolean`                                     | `false` | Reorder, indent, outdent and delete the focused node from the keyboard. See [Without a pointer](/api/chart#without-a-pointer).                                                                                      |
 | `edgeFlow`          | `(parent, child) => boolean`                  | —       | Which connectors are drawn as a travelling dash. **Keeps the chart redrawing** — see [Edges that flow](#edges-that-flow).                                                                                           |
+| `links`             | `{ from: string; to: string }[]`              | —       | Lines between nodes that are not parent and child — a dotted-line report, a matrix relationship. Drawn over the layout, never part of it. See [Links across the tree](#links-across-the-tree).                      |
 | `selection`         | `boolean`                                     | `false` | Selecting nodes with the pointer — click, ctrl/cmd-click, shift-click, shift-drag for a box, alt-drag for a lasso. `select()` and `selectionChange` work either way; this is only about the pointer.                |
 | `keyboard`          | `boolean`                                     | `true`  | Camera control from the keyboard, and the tab stop that makes the chart reachable at all — see [Navigating](/guide/navigating#keyboard).                                                                            |
 | `animate`           | `boolean`                                     | `true`  | Every animation this layer starts on its own: the expand/collapse transition, camera eases, kinetic panning. `prefers-reduced-motion: reduce` forces it off regardless.                                             |
@@ -158,6 +159,48 @@ Read the media query and drop the predicate.
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 createKlad(el, { data, ...(still ? {} : { edgeFlow: isLive }) })
 ```
+
+## Links across the tree
+
+```ts
+createKlad(el, {
+  data,
+  links: [
+    { from: 'ana', to: 'raj' }, // Ana also reports to Raj
+    { from: 'design', to: 'platform' },
+  ],
+})
+```
+
+A tree gives every node one parent, and most organisations have a second line
+somewhere: a dotted-line report, someone on loan to another team, a project
+that draws from two departments. `links` draws those as curves laid over the
+chart, dashed so they do not read as part of the tree.
+
+**They take no part in the layout.** Every node is still placed by its one
+parent; a link only says that two of them are related. That is what keeps this
+an option rather than a different kind of chart — a graph where a node has two
+parents that both decide where it goes is the subject of
+[2.0](/roadmap).
+
+**An end that is not on screen moves to its branch.** Collapse the team a link
+leads into, and the link is drawn to the team; open it again and it goes back
+to the person. The same holds for a node behind a `maxChildren` cap or outside
+a filter. A link whose two ends fold into the same node is not drawn, and
+neither is one with an end outside an [isolated](/api/chart) branch.
+
+**An id that is not in the tree is skipped**, quietly. With `loadChildren`
+that includes a node that has not been fetched yet: the link appears once its
+branch has been opened.
+
+Each link bows to the left of `from → to`, so two links between the same pair
+of nodes, one each way, draw as two arcs rather than one line. Colour, weight
+and dash are [theme](/api/theme) tokens — `linkStroke`, `linkWidth`,
+`linkDash` — and an empty `linkDash` draws them solid. Links are drawn over
+the node shapes and under their labels; over your own [cards](/guide/node-content),
+they run underneath, from edge to edge. SVG and PNG exports include them.
+
+Change them with `update()` like any other option.
 
 ## Where a node sits
 

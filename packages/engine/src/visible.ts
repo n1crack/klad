@@ -135,3 +135,39 @@ export function pruneToVisible(
 
   return { tree: tree2, toSource, fromSource }
 }
+
+/**
+ * Turns extra links between SOURCE nodes into pairs of VISIBLE indices, for
+ * drawing — see `Options.links` in core.
+ *
+ * `links` is `[from0, to0, from1, to1, ...]` in source indices. An end that is
+ * not visible — inside a collapsed branch, behind a cap, outside a filter —
+ * moves up to its nearest visible ancestor, so the relationship still points
+ * at the branch that holds the node rather than vanishing. A link whose two
+ * ends land on the same node says nothing and is dropped; so is one with an
+ * end that has no visible ancestor at all, which is what an isolated branch
+ * makes of everything outside it.
+ */
+export function resolveLinks(
+  links: Int32Array,
+  sourceParent: Int32Array,
+  fromSource: Int32Array,
+): Int32Array {
+  const visibleOf = (source: number): number => {
+    let at = source
+    while (at !== -1) {
+      const shown = fromSource[at] ?? -1
+      if (shown !== -1) return shown
+      at = sourceParent[at] ?? -1
+    }
+    return -1
+  }
+  const out: number[] = []
+  for (let i = 0; i + 1 < links.length; i += 2) {
+    const a = visibleOf(links[i]!)
+    const b = visibleOf(links[i + 1]!)
+    if (a === -1 || b === -1 || a === b) continue
+    out.push(a, b)
+  }
+  return Int32Array.from(out)
+}

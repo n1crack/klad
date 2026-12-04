@@ -170,6 +170,17 @@ export interface Theme {
   edgeFlowWidth: number
   edgeFlowDash: number[]
   edgeFlowSpeed: number
+  /**
+   * An extra link between two nodes that is not a tree edge — see
+   * `Options.links`. Dashed by default because it is a different KIND of
+   * line from a connector: a dotted-line report, a matrix relationship,
+   * something the tree's own shape does not say. `linkWidth` and `linkDash`
+   * are in screen pixels, unscaled by zoom, like `edgeFlowDash`; an empty
+   * `linkDash` draws them solid.
+   */
+  linkStroke: string
+  linkWidth: number
+  linkDash: number[]
   /** Alpha applied to a node while it is being dragged. */
   dragGhostAlpha: number
   /**
@@ -326,6 +337,9 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   edgeFlowStroke: '#2563eb',
   edgeFlowWidth: 2,
   edgeFlowDash: [6, 6],
+  linkStroke: '#64748b',
+  linkWidth: 1.5,
+  linkDash: [5, 4],
   edgeFlowSpeed: 24,
   dragGhostAlpha: 0.6,
   palette: DEFAULT_PALETTE,
@@ -396,6 +410,7 @@ export const DARK_THEME: Readonly<Theme> = Object.freeze({
   dropRefusedStroke: '#f87171',
   // Lifted like the rest: the default blue disappears into a dark connector.
   edgeFlowStroke: '#60a5fa',
+  linkStroke: '#94a3b8',
 })
 
 /** Assigns `value` into `target[key]` only when it is not `undefined`. */

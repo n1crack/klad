@@ -360,6 +360,14 @@ export interface Frame {
    * still.
    */
   edgeFlowSeconds: number
+  /**
+   * Extra links between nodes that are not tree edges — see `Options.links` —
+   * as `[from0, to0, from1, to1, ...]` in node indices, already resolved to
+   * what is on screen by `resolveLinks`. `null` or empty for none. Drawn over
+   * the node shapes and under the labels, each as one curve from
+   * `linkCurve`.
+   */
+  links?: Int32Array | null
 }
 
 export interface DrawCallStats {

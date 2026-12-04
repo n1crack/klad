@@ -37,6 +37,7 @@ export type {
   KladEvents,
   LayoutName,
   LayoutSettings,
+  Link,
   LodThresholds,
   MinimapOptions,
   MinimapPosition,

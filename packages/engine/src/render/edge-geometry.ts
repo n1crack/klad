@@ -214,3 +214,71 @@ export function edgeBBox(a: EdgeAnchors): { x: number; y: number; w: number; h: 
   const y1 = a.py > a.cy ? a.py : a.cy
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
+
+/**
+ * How far an extra link bows away from the straight line between its ends,
+ * as a fraction of that line's length. Enough that a link running along a row
+ * of cards reads as a curve laid over the tree rather than as one of its own
+ * connectors, which are all straight runs.
+ */
+export const LINK_BOW = 0.2
+
+/**
+ * An extra link — see `Options.links` in core — as one quadratic curve, in
+ * world units: start, control, end.
+ *
+ * Bowed to the left of `from -> to`, so two links running opposite ways
+ * between the same pair of nodes come out as two arcs rather than one line.
+ * On a rectangle each end is moved out to where the curve crosses the box's
+ * edge, aimed at the control point, so it leaves the node at the angle it is
+ * already travelling. On a sector (a sunburst, where the boxes are only
+ * bounds) each end sits on the sector's middle, since the bounding box of an
+ * arc says nothing about where the arc is.
+ *
+ * `sectors` uses `Frame.sectors`' layout; `null` for rectangular layouts.
+ */
+export function linkCurve(
+  boxes: Float64Array,
+  sectors: Float64Array | null,
+  from: number,
+  to: number,
+): { sx: number; sy: number; qx: number; qy: number; ex: number; ey: number } {
+  const centre = (i: number): { x: number; y: number } => {
+    if (sectors !== null) {
+      const s = i * 6
+      const r0 = sectors[s + 2]!
+      const r1 = sectors[s + 3]!
+      const a0 = sectors[s + 4]!
+      const a1 = sectors[s + 5]!
+      // The hub is a full disc and has no middle other than its centre.
+      const full = a1 - a0 >= Math.PI * 2 - 1e-9 && r0 <= 0
+      const r = full ? 0 : (r0 + r1) / 2
+      const a = (a0 + a1) / 2
+      return { x: sectors[s]! + Math.cos(a) * r, y: sectors[s + 1]! + Math.sin(a) * r }
+    }
+    const b = i * 4
+    return { x: boxes[b]! + boxes[b + 2]! / 2, y: boxes[b + 1]! + boxes[b + 3]! / 2 }
+  }
+  const a = centre(from)
+  const b = centre(to)
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  // Left of the direction of travel: (dy, -dx) rotated from (dx, dy).
+  const qx = (a.x + b.x) / 2 + dy * LINK_BOW
+  const qy = (a.y + b.y) / 2 - dx * LINK_BOW
+  if (sectors !== null) return { sx: a.x, sy: a.y, qx, qy, ex: b.x, ey: b.y }
+  const toEdge = (c: { x: number; y: number }, i: number): { x: number; y: number } => {
+    const b4 = i * 4
+    const hw = boxes[b4 + 2]! / 2
+    const hh = boxes[b4 + 3]! / 2
+    const ux = qx - c.x
+    const uy = qy - c.y
+    const tx = ux === 0 ? Infinity : hw / Math.abs(ux)
+    const ty = uy === 0 ? Infinity : hh / Math.abs(uy)
+    const t = Math.min(tx, ty, 1)
+    return { x: c.x + ux * t, y: c.y + uy * t }
+  }
+  const s = toEdge(a, from)
+  const e = toEdge(b, to)
+  return { sx: s.x, sy: s.y, qx, qy, ex: e.x, ey: e.y }
+}

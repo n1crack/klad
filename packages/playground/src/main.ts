@@ -1088,6 +1088,13 @@ const THEME_CONTROLS: { caption: string; controls: ThemeControl[] }[] = [
         // standing still is what a reduced-motion reader should get.
         (edgeFlowSpeed) => ({ edgeFlowSpeed }),
       ),
+      // Same reasoning as the flow tokens: inert unless an example has links.
+      colourControl(
+        'Link colour',
+        'link-colour',
+        (theme) => theme.linkStroke,
+        (linkStroke) => ({ linkStroke }),
+      ),
     ],
   },
   {

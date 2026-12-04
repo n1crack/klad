@@ -6668,3 +6668,56 @@ describe('lockPan and the opening view', () => {
     chart.destroy()
   })
 })
+
+describe('links', () => {
+  // Solid and in a colour nothing else in the chart uses, so a pixel of it on
+  // the canvas can only be a link.
+  const theme = { linkStroke: '#ff00ff', linkDash: [], linkWidth: 3 }
+  const magentaOnCanvas = (): boolean => {
+    const canvas = document.querySelector('canvas') as HTMLCanvasElement
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    for (let p = 0; p < data.length; p += 4) {
+      if (data[p]! > 200 && data[p + 1]! < 60 && data[p + 2]! > 200 && data[p + 3]! > 200) return true
+    }
+    return false
+  }
+  const linkPaths = (svg: string): number => svg.match(/<path class="k"/g)?.length ?? 0
+
+  it('draws a link on the canvas and in the SVG export', async () => {
+    const chart = make({ links: [{ from: 'd', to: 'c' }], theme })
+    await settle()
+    await nextFrame()
+    expect(magentaOnCanvas()).toBe(true)
+    expect(linkPaths(chart.api.toSVG())).toBe(1)
+    chart.destroy()
+  })
+
+  it('keeps the link when an end is folded away, drawn to its branch', async () => {
+    const chart = make({ links: [{ from: 'd', to: 'c' }], theme })
+    await settle()
+    chart.api.collapse('b')
+    await settleTransition()
+    await nextFrame()
+    expect(magentaOnCanvas()).toBe(true)
+    expect(linkPaths(chart.api.toSVG())).toBe(1)
+    chart.destroy()
+  })
+
+  it('draws nothing for an unknown id, and stops drawing when the option is cleared', async () => {
+    const chart = make({ links: [{ from: 'd', to: 'nobody' }], theme })
+    await settle()
+    await nextFrame()
+    expect(magentaOnCanvas()).toBe(false)
+
+    chart.update(DATA, { links: [{ from: 'd', to: 'c' }] })
+    await settle()
+    await nextFrame()
+    expect(magentaOnCanvas()).toBe(true)
+
+    chart.update(DATA, { links: [] })
+    await settle()
+    await nextFrame()
+    expect(magentaOnCanvas()).toBe(false)
+    chart.destroy()
+  })
+})
