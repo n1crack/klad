@@ -116,7 +116,8 @@ export interface Theme {
    * a search hit findable on a chart whose nodes are all one colour.
    *
    * `false` keeps the node's own fill and shifts its lightness by
-   * `highlightLift` instead. The same argument as `edgeHighlightRecolours`,
+   * `highlightLift` instead — and keeps its outline: a sunburst sector keeps
+   * its `surface` hairline rather than taking `highlightStroke`. The same argument as `edgeHighlightRecolours`,
    * and it matters most on a sunburst: a sector's colour IS which branch it
    * belongs to, so flooding it with one flat accent answers "which one is the
    * pointer on" by deleting the answer to "what is it".
@@ -196,6 +197,18 @@ export interface Theme {
    * purpose: "not one of the named branches" is exactly what it means, and a
    * ninth hue would say something the palette can't back up. */
   paletteOther: string
+  /**
+   * How far, in degrees round the hue circle, a top-level branch's children
+   * may move from the branch's own palette colour — each takes a hue spread
+   * evenly across that range by its place among its siblings, and passes it
+   * down to its own descendants. `0` (the default) keeps one hue per branch.
+   *
+   * For a tree where one branch holds most of the nodes, which otherwise
+   * fills most of a sunburst with one colour. Kept modest — 20 to 30 — the
+   * children stay recognisably the branch's colour; past about 40 a branch's
+   * edge starts to resemble its neighbour's. See `computeNodeFills`.
+   */
+  paletteDrift: number
   /**
    * Fill for a root — a sunburst's centre hub, the top of a file list. Neutral
    * rather than a palette slot: the root is what the branches hang off, not one
@@ -309,6 +322,7 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   dragGhostAlpha: 0.6,
   palette: DEFAULT_PALETTE,
   paletteOther: '#9c9c96',
+  paletteDrift: 0,
   hubFill: '#f0efec',
   surface: '#ffffff',
   sectorGap: 1.5,
@@ -359,6 +373,7 @@ export const DARK_THEME: Readonly<Theme> = Object.freeze({
   // The same eight hues, stepped for a dark surface — see `DARK_PALETTE`.
   palette: DARK_PALETTE,
   paletteOther: '#6b6b66',
+  paletteDrift: 0,
   hubFill: '#2a3140',
   // Must match the host's own panel colour, not merely "some dark" — this is
   // what a sunburst's sector gaps are drawn in, and a gap in the wrong dark

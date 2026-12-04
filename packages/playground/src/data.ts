@@ -1323,6 +1323,11 @@ export const LAYOUT_PRESETS: Record<LayoutName, LayoutPreset> = {
       maxRings: 3,
     },
     content: 'none',
+    // One folder is most of this disk, and at one hue per branch it painted
+    // most of the wheel one blue. A drift gives that folder's sub-folders
+    // their own hues within its family — cyan to indigo — so the biggest part
+    // of the picture is the most detailed one, not the flattest.
+    theme: { paletteDrift: 32 },
     blurb: 'Nested arc segments, coloured by branch. Click a segment to drill into it.',
   },
 }

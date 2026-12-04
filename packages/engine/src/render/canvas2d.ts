@@ -157,7 +157,11 @@ export function createCanvas2DRenderer(
    * with no explicit invalidation to forget.
    */
   let fillCache: { branchOf: Int32Array; theme: Theme; fills: readonly string[] } | null = null
-  const branchFills = (branchOf: Int32Array, branchDepth: Int32Array): readonly string[] => {
+  const branchFills = (
+    branchOf: Int32Array,
+    branchDepth: Int32Array,
+    branchShift: Float32Array | null,
+  ): readonly string[] => {
     if (fillCache !== null && fillCache.branchOf === branchOf && fillCache.theme === theme) {
       return fillCache.fills
     }
@@ -168,6 +172,8 @@ export function createCanvas2DRenderer(
       theme.palette,
       theme.paletteOther,
       theme.hubFill,
+      branchShift,
+      theme.paletteDrift,
     )
     fillCache = { branchOf, theme, fills }
     return fills
@@ -496,7 +502,7 @@ export function createCanvas2DRenderer(
     // in the colour of the node it leads to.
     const fills =
       frame.branchOf !== null && frame.branchDepth !== null && frame.tier !== 'block'
-        ? branchFills(frame.branchOf, frame.branchDepth)
+        ? branchFills(frame.branchOf, frame.branchDepth, frame.branchShift ?? null)
         : null
     // Nodes may opt out of the branch colours the connectors are using — see
     // `Theme.nodeBranchColours`. `fills` stays whole for the edge passes.
@@ -846,8 +852,13 @@ export function createCanvas2DRenderer(
           // around every segment, which at three rings deep is more ink than
           // data. Skipped entirely at `sectorGap: 0`, for a host that wants
           // one continuous disc.
+          //
+          // A lit sector keeps the hairline too when `nodeHighlightRecolours`
+          // is off: that setting says the pointer is answered by the sector
+          // getting brighter, and an amber outline round it was the accent
+          // colour coming back in by the edge.
           if (theme.sectorGap > 0) {
-            ctx.strokeStyle = lit ? theme.highlightStroke : theme.surface
+            ctx.strokeStyle = lit && theme.nodeHighlightRecolours ? theme.highlightStroke : theme.surface
             ctx.lineWidth = theme.sectorGap
             ctx.stroke()
           }
@@ -1022,10 +1033,16 @@ export function createCanvas2DRenderer(
           if (revealAlpha < 1) ctx.globalAlpha = revealAlpha
           ctx.translate(sectors[s]! * k + camera.x + place.x, sectors[s + 1]! * k + camera.y + place.y)
           if (place.angle !== 0) ctx.rotate(place.angle)
-          ctx.fillStyle =
-            frame.highlight !== null && frame.highlight[i] === 1
+          // Ink chosen against what is actually behind the text. A lit sector
+          // under `nodeHighlightRecolours: false` is its own fill LIFTED, not
+          // the accent — on a dark theme that lift turns a mid blue pale, and
+          // the light ink picked for the unlit blue all but vanished on it.
+          const lit = frame.highlight !== null && frame.highlight[i] === 1
+          ctx.fillStyle = !lit
+            ? inkOn(fillFor(i), theme.labelColour, theme.labelColourInverse)
+            : theme.nodeHighlightRecolours
               ? theme.labelColour
-              : inkOn(fillFor(i), theme.labelColour, theme.labelColourInverse)
+              : inkOn(lift(fillFor(i), theme.highlightLift), theme.labelColour, theme.labelColourInverse)
           ctx.fillText(text, 0, 0)
           ctx.restore()
           calls.labels++

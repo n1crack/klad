@@ -302,3 +302,64 @@ export function computeSubtreeStats(tree: Tree): SubtreeStats {
 
   return { directChildren, descendants, height, lft, rgt, leaves }
 }
+
+/**
+ * The branch structure the branch-coloured layouts paint from (see
+ * `render/palette.ts`), in one place for the engine and for core's export,
+ * which computes it on the main thread where the worker's copy is out of
+ * reach.
+ *
+ * - `branchOf`: each node's TOP-LEVEL ancestor — a child of a root, which is
+ *   its own — or -1 for a root.
+ * - `branchDepth`: how far below that ancestor it sits; 0 for the ancestor.
+ * - `branchShift`: where in its branch's hue range a node sits, for
+ *   `Theme.paletteDrift` to spread the branch's hue across. The children of a
+ *   top-level ancestor are spread from -1 (first) to 1 (last); each level
+ *   below spreads ITS children around their parent's value by half the span
+ *   the level above used, so a sub-folder's own contents are told apart too
+ *   while staying near its hue. An only child takes its parent's value; roots
+ *   and the ancestors themselves are 0. Bounded by ±2 however deep.
+ *
+ * Two preorder passes; `order` puts every parent before its children, so
+ * each lookup is already filled in.
+ */
+export function branchStructure(tree: Tree): {
+  branchOf: Int32Array
+  branchDepth: Int32Array
+  branchShift: Float32Array
+} {
+  const n = tree.count
+  const { parent, order, childStart, childIndex } = tree
+  const of = new Int32Array(n)
+  const bd = new Int32Array(n)
+  for (let k = 0; k < n; k++) {
+    const i = order[k]!
+    const p = parent[i]!
+    if (p === -1) {
+      of[i] = -1
+      bd[i] = 0
+    } else if (of[p] === -1) {
+      of[i] = i // a child of a root: this node IS a branch
+      bd[i] = 0
+    } else {
+      of[i] = of[p]!
+      bd[i] = bd[p]! + 1
+    }
+  }
+  const shift = new Float32Array(n)
+  for (let k = 0; k < n; k++) {
+    const p = order[k]!
+    // Only nodes at or below a top-level ancestor hand out shifts; a root's
+    // children are the ancestors, and they stay on the palette's own hue.
+    if (of[p] === -1) continue
+    const from = childStart[p]!
+    const count = childStart[p + 1]! - from
+    // ±1 for the ancestor's children, ±0.5 a level down, and so on.
+    const span = 1 / 2 ** bd[p]!
+    for (let j = 0; j < count; j++) {
+      const local = count === 1 ? 0 : (j / (count - 1)) * 2 - 1
+      shift[childIndex[from + j]!] = shift[p]! + local * span
+    }
+  }
+  return { branchOf: of, branchDepth: bd, branchShift: shift }
+}

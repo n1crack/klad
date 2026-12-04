@@ -174,3 +174,33 @@ describe('lift', () => {
     expect(lift('var(--x)', -0.2)).toBe('var(--x)')
   })
 })
+
+describe('computeNodeFills with a drift', () => {
+  // root, one branch, and three children of it at shifts -1, 0, 1.
+  const branchOf = Int32Array.from([-1, 1, 1, 1, 1])
+  const branchDepth = Int32Array.from([0, 0, 1, 1, 1])
+  const shift = Float32Array.from([0, 0, -1, 0, 1])
+
+  it('is the old colouring when the drift is zero', () => {
+    const plain = computeNodeFills(5, branchOf, branchDepth, DEFAULT_PALETTE, OTHER, HUB)
+    expect(computeNodeFills(5, branchOf, branchDepth, DEFAULT_PALETTE, OTHER, HUB, shift, 0)).toEqual(plain)
+  })
+
+  it('gives siblings different hues, and leaves the middle one and the branch alone', () => {
+    const plain = computeNodeFills(5, branchOf, branchDepth, DEFAULT_PALETTE, OTHER, HUB)
+    const drifted = computeNodeFills(5, branchOf, branchDepth, DEFAULT_PALETTE, OTHER, HUB, shift, 30)
+    expect(drifted[1]).toBe(plain[1])
+    expect(drifted[3]).toBe(plain[3])
+    expect(drifted[2]).not.toBe(plain[2])
+    expect(drifted[4]).not.toBe(plain[4])
+    expect(drifted[2]).not.toBe(drifted[4])
+  })
+
+  it('keeps the lightness of the depth ramp: a hue turn is not a lighter or darker step', () => {
+    const drifted = computeNodeFills(5, branchOf, branchDepth, DEFAULT_PALETTE, OTHER, HUB, shift, 30)
+    const middle = luminance(drifted[3]!)
+    // Luminance is not OKLab L, so allow for the difference between them.
+    expect(Math.abs(luminance(drifted[2]!) - middle)).toBeLessThan(0.08)
+    expect(Math.abs(luminance(drifted[4]!) - middle)).toBeLessThan(0.08)
+  })
+})

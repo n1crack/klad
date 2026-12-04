@@ -13,7 +13,7 @@ export const VERSION = '1.12.0'
 
 export type { NodeData, Warning, WarningCode, Size, Bounds } from './types.js'
 export type { Tree, SubtreeStats } from './tree.js'
-export { normalize, subtreeOf, wouldCreateCycle, computeSubtreeStats } from './tree.js'
+export { normalize, subtreeOf, wouldCreateCycle, computeSubtreeStats, branchStructure } from './tree.js'
 
 export type { LayoutFn, LayoutOptions, LayoutResult } from './layout/types.js'
 export { layout } from './layout/tidy.js'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalize, subtreeOf, wouldCreateCycle, computeSubtreeStats } from './tree.js'
+import { normalize, subtreeOf, wouldCreateCycle, computeSubtreeStats, branchStructure } from './tree.js'
 import type { NodeData } from './types.js'
 
 describe('normalize', () => {
@@ -348,5 +348,61 @@ describe('computeSubtreeStats', () => {
       depth: 0,
     })
     expect(at('n49999').descendants).toBe(0)
+  })
+})
+
+describe('branchStructure', () => {
+  const t = normalize([
+    { id: 'root' },
+    { id: 'A', parentId: 'root' },
+    { id: 'a1', parentId: 'A' },
+    { id: 'a2', parentId: 'A' },
+    { id: 'a3', parentId: 'A' },
+    { id: 'x', parentId: 'a3' },
+    { id: 'B', parentId: 'root' },
+    { id: 'b1', parentId: 'B' },
+  ])
+  const at = (id: string): number => t.idToIndex.get(id)!
+  const { branchOf, branchDepth, branchShift } = branchStructure(t)
+
+  it('names each node by its top-level ancestor and its depth below it', () => {
+    expect(branchOf[at('root')]).toBe(-1)
+    expect(branchOf[at('A')]).toBe(at('A'))
+    expect(branchOf[at('x')]).toBe(at('A'))
+    expect(branchOf[at('b1')]).toBe(at('B'))
+    expect(branchDepth[at('A')]).toBe(0)
+    expect(branchDepth[at('a3')]).toBe(1)
+    expect(branchDepth[at('x')]).toBe(2)
+  })
+
+  it('spreads the children of a branch from -1 to 1, and passes it down', () => {
+    expect(branchShift[at('a1')]).toBe(-1)
+    expect(branchShift[at('a2')]).toBe(0)
+    expect(branchShift[at('a3')]).toBe(1)
+    // An only child keeps its parent's place.
+    expect(branchShift[at('x')]).toBe(1)
+  })
+
+  it('spreads a level further down around its parent, by half the span', () => {
+    const deep = normalize([
+      { id: 'r' },
+      { id: 'A', parentId: 'r' },
+      { id: 'a1', parentId: 'A' },
+      { id: 'a2', parentId: 'A' },
+      { id: 'p', parentId: 'a2' },
+      { id: 'q', parentId: 'a2' },
+    ])
+    const id = (key: string): number => deep.idToIndex.get(key)!
+    const { branchShift: s } = branchStructure(deep)
+    expect(s[id('a2')]).toBe(1)
+    expect(s[id('p')]).toBe(0.5)
+    expect(s[id('q')]).toBe(1.5)
+  })
+
+  it('leaves roots, branches and only children unshifted', () => {
+    expect(branchShift[at('root')]).toBe(0)
+    expect(branchShift[at('A')]).toBe(0)
+    expect(branchShift[at('B')]).toBe(0)
+    expect(branchShift[at('b1')]).toBe(0)
   })
 })

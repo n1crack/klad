@@ -73,6 +73,8 @@ export interface ExportData {
    * palette colours nodes from, or `null` for a layout that doesn't. */
   branchOf: Int32Array | null
   branchDepth: Int32Array | null
+  /** Mirrors `Frame.branchShift`. */
+  branchShift?: Float32Array | null
 }
 
 export interface SvgExportOptions {
@@ -527,7 +529,16 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
   const sectors = data.sectors
   const fills =
     data.branchOf !== null && data.branchDepth !== null
-      ? computeNodeFills(n, data.branchOf, data.branchDepth, theme.palette, theme.paletteOther, theme.hubFill)
+      ? computeNodeFills(
+          n,
+          data.branchOf,
+          data.branchDepth,
+          theme.palette,
+          theme.paletteOther,
+          theme.hubFill,
+          data.branchShift ?? null,
+          theme.paletteDrift,
+        )
       : null
 
   /** Strips the two characters that could break out of an attribute or a

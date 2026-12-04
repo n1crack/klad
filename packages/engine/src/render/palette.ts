@@ -159,6 +159,26 @@ function oklabToRgb(L: number, a: number, b: number): [number, number, number] {
   ]
 }
 
+/**
+ * How finely a sub-branch's hue shift is cached: `branchShift` runs from -1 to
+ * 1 and is rounded to this many steps either side. Far below what an eye can
+ * tell apart, and it keeps the colour cache bounded however wide the tree is.
+ */
+const SHIFT_STEPS = 16
+
+/** `base` turned `degrees` round the OKLab hue circle, lightness and chroma kept. */
+function rotateHue(base: string, degrees: number): string {
+  if (degrees === 0) return base
+  const rgb = parseHex(base)
+  if (rgb === null) return base
+  const [L, a, b] = rgbToOklab(rgb[0], rgb[1], rgb[2])
+  const t = (degrees * Math.PI) / 180
+  const cos = Math.cos(t)
+  const sin = Math.sin(t)
+  const [r, g, bl] = oklabToRgb(L, a * cos - b * sin, a * sin + b * cos)
+  return toHex(r, g, bl)
+}
+
 // --- public helpers -------------------------------------------------------
 
 /**
@@ -247,6 +267,17 @@ export function inkOn(fill: string, dark: string, light: string): string {
  * branch is always slot 1 and the palette's opening colours land on the
  * branches a viewer reads first. Past the last slot, branches share
  * `otherColour` rather than wrapping — see this module's docblock.
+ *
+ * `branchShift` and `drift` (`Theme.paletteDrift`) loosen "one hue per branch"
+ * by a controlled amount. One branch that holds most of the tree — a `src`
+ * folder that is sixty per cent of the disk — otherwise paints most of a
+ * wheel in a single colour, its sub-folders told apart only by the hairlines
+ * between them. With a drift, each child of a top-level branch takes a hue
+ * up to `drift` degrees either side of the branch's own, spread evenly across
+ * its siblings in order (`branchShift`, from the engine), and each level below
+ * spreads again around its parent's hue, half as widely each time. The branch still reads as
+ * one family — a blue folder's children are blues, cyan to indigo — but the
+ * family has members. Zero, the default, is exactly the old behaviour.
  */
 export function computeNodeFills(
   count: number,
@@ -255,6 +286,8 @@ export function computeNodeFills(
   palette: readonly string[],
   otherColour: string,
   hubColour: string,
+  branchShift: Float32Array | null = null,
+  drift = 0,
 ): string[] {
   const fills: string[] = Array.from({ length: count })
   const slotOfBranch = new Map<number, number>()
@@ -281,10 +314,17 @@ export function computeNodeFills(
       continue
     }
     const d = branchDepth[i]!
-    const key = slot * (DEPTH_CAP + 1) + (d > DEPTH_CAP ? DEPTH_CAP : d)
+    // `branchShift` is bounded by ±2 (see `branchStructure`); clamped all the
+    // same, so a caller's own array cannot grow the cache without limit.
+    const raw = drift === 0 || branchShift === null ? 0 : branchShift[i]!
+    const shift = Math.round(Math.max(-2, Math.min(2, raw)) * SHIFT_STEPS)
+    const key =
+      (slot * (DEPTH_CAP + 1) + (d > DEPTH_CAP ? DEPTH_CAP : d)) * (SHIFT_STEPS * 4 + 1) +
+      shift +
+      SHIFT_STEPS * 2
     let colour = cache.get(key)
     if (colour === undefined) {
-      colour = depthStep(palette[slot]!, d)
+      colour = depthStep(rotateHue(palette[slot]!, (drift * shift) / SHIFT_STEPS), d)
       cache.set(key, colour)
     }
     fills[i] = colour

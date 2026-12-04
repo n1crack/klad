@@ -225,6 +225,9 @@ export interface Frame {
    */
   branchOf: Int32Array | null
   branchDepth: Int32Array | null
+  /** Each node's place among the children of its top-level branch, -1..1 —
+   * see `Theme.paletteDrift`. Absent or `null` means no drift. */
+  branchShift?: Float32Array | null
   /**
    * True for `lr`/`rl`. Connectors elbow along the tree's growth axis, which is
    * horizontal for those orientations and vertical otherwise — splitting on the

@@ -16,6 +16,7 @@ import {
   easeInOutCubic,
   fit as fitCamera,
   interpolate,
+  branchStructure,
   computeSubtreeStats,
   normalize,
   lodFor,
@@ -3617,28 +3618,10 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       ? result.bounds
       : applyOrientation(result.boxes, result.bounds, tidyLayout ? orientation : 'tb', rtl)
 
-    let branchOf: Int32Array | null = null
-    let branchDepth: Int32Array | null = null
-    if (currentOptions.colourBranches ?? layoutName === 'sunburst') {
-      const of = new Int32Array(n)
-      const bd = new Int32Array(n)
-      for (let k = 0; k < n; k++) {
-        const i = visible.tree.order[k]!
-        const p = visible.tree.parent[i]!
-        if (p === -1) {
-          of[i] = -1
-          bd[i] = 0
-        } else if (of[p] === -1) {
-          of[i] = i
-          bd[i] = 0
-        } else {
-          of[i] = of[p]!
-          bd[i] = bd[p]! + 1
-        }
-      }
-      branchOf = of
-      branchDepth = bd
-    }
+    // The engine's own derivation, so an export paints the colours the
+    // canvas does — drift included (see `Theme.paletteDrift`).
+    const branches =
+      (currentOptions.colourBranches ?? layoutName === 'sunburst') ? branchStructure(visible.tree) : null
 
     return {
       boxes: result.boxes,
@@ -3660,8 +3643,9 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // are drawn — either pruned away, or (on a wheel) parked at zero extent
       // past the last ring.
       hasHidden: hiddenMarks(visible, result.sectors ?? null),
-      branchOf,
-      branchDepth,
+      branchOf: branches?.branchOf ?? null,
+      branchDepth: branches?.branchDepth ?? null,
+      branchShift: branches?.branchShift ?? null,
     }
   }
 
@@ -5880,6 +5864,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         hasHidden: data.hasHidden,
         branchOf: data.branchOf,
         branchDepth: data.branchDepth,
+        branchShift: data.branchShift ?? null,
         horizontal: data.horizontal,
         rtl: data.rtl,
         // Neither highlight nor selection: an export is a picture of the

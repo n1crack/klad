@@ -22,7 +22,7 @@ import { buildQuadTree, type QuadTree } from './spatial/quadtree.js'
 import { visibleRect, easeOutCubic, easeInOutCubic } from './viewport.js'
 import { DEFAULT_LOD, lodFor } from './render/lod.js'
 import { decimateByCell, gridSizeFor } from './render/decimate.js'
-import type { Tree } from './tree.js'
+import { branchStructure, type Tree } from './tree.js'
 
 // `performance.now()` is available in browsers, Web Workers, and Node (this
 // engine runs in all three), but this package's tsconfig sets `types: []`
@@ -1537,6 +1537,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
    * relayout, never per frame, and independent of the theme. */
   let branchOf: Int32Array | null = null
   let branchDepth: Int32Array | null = null
+  let branchShift: Float32Array | null = null
   // Copy, not the module singleton itself — EMPTY_BOUNDS has no readonly fields,
   // and every engine returning the same object would let one engine's mutation
   // (or a caller's) corrupt every other engine's `bounds` before the first relayout.
@@ -1892,29 +1893,12 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     if (!colourBranches) {
       branchOf = null
       branchDepth = null
+      branchShift = null
     } else {
-      // A node's branch is its top-level ancestor, and its ramp position is
-      // how deep it sits below that ancestor. One preorder pass; `order` puts
-      // every parent before its children, so each lookup below is already
-      // filled in.
-      const of = new Int32Array(n)
-      const bd = new Int32Array(n)
-      for (let k = 0; k < n; k++) {
-        const i = pruned.tree.order[k]!
-        const p = prunedParent[i]!
-        if (p === -1) {
-          of[i] = -1
-          bd[i] = 0
-        } else if (of[p] === -1) {
-          of[i] = i // a child of a root: this node IS a branch
-          bd[i] = 0
-        } else {
-          of[i] = of[p]!
-          bd[i] = bd[p]! + 1
-        }
-      }
-      branchOf = of
-      branchDepth = bd
+      // A node's branch is its top-level ancestor, its ramp position how
+      // deep it sits below that ancestor, and its shift its place under the
+      // ancestor — see `branchStructure`.
+      ;({ branchOf, branchDepth, branchShift } = branchStructure(pruned.tree))
     }
     // A polar layout is symmetric and already centres itself; there is no
     // reading direction to mirror and no axis to transpose, so its own bounds
@@ -2539,6 +2523,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       hasHidden,
       branchOf,
       branchDepth,
+      branchShift,
       // Only tidy grows along a caller-chosen axis; see `relayout`. A file
       // list under `orientation: 'lr'` is still a vertical list of rows, and
       // telling the renderer otherwise would elbow its connectors sideways.
@@ -2931,6 +2916,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         hasHidden,
         branchOf,
         branchDepth,
+        branchShift,
         edgeStyle,
         rtl: options.rtl,
         horizontal:
