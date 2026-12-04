@@ -55,15 +55,12 @@ import { withBase } from 'vitepress'
 // mode; switching one swaps the frame's `src`, and the app's bundle is already
 // cached by then.
 //
-// The radial only earns its tab because it opens two generations deep rather
-// than all four: its names run OUTWARD along their own spoke, so every extra
-// ring puts another word on the same line, and a fitted wheel four deep has
-// them running into each other. Closed, it is legible and the branches are an
-// invitation — see the example's `collapsedByDefault`.
+// Three, not every layout: the radial is left to the playground. Its names
+// run outward along their own spokes, and in a frame this size they crowd
+// each other — the one tab that showed the library at less than its best.
 const demos = [
   { id: 'slots', label: 'Org chart', alt: 'An org chart of coloured cards you can pan, zoom and expand' },
   { id: 'file-tree', label: 'File tree', alt: 'A tree as indented file-explorer rows' },
-  { id: 'radial', label: 'Radial', alt: 'A tree with the root at the centre and generations as rings' },
   { id: 'sunburst', label: 'Sunburst', alt: 'A tree as a wheel of nested arc segments you can drill into' },
 ]
 const current = ref(demos[0])
@@ -84,7 +81,7 @@ const pick = (demo) => {
 <section class="home-demo-section" aria-labelledby="home-demo-title">
   <p class="home-demo-eyebrow">Live, not a screenshot</p>
   <h2 id="home-demo-title" class="home-demo-title">Drag it, zoom it, open a branch</h2>
-  <p class="home-demo-lede">One dataset, four shapes. Open a card to see who reports to it.</p>
+  <p class="home-demo-lede">One dataset, three shapes. Open a card to see who reports to it.</p>
   <div class="home-demo-tabs" role="tablist" aria-label="Layout">
     <button
       v-for="demo in demos"
