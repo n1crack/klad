@@ -544,10 +544,14 @@ export function createCanvas2DRenderer(
           for (const i of bucket) traceEdge(i, parent[i]!)
           ctx.strokeStyle = key.slice(0, split)
           if (alpha < 1) ctx.globalAlpha = alpha
-          ctx.stroke()
+          // Not when every connector in the group was held back as straight:
+          // the path is empty, and stroking it is a draw call for nothing.
+          if (straight.length / 4 < bucket.length) {
+            ctx.stroke()
+            calls.edgeStrokes += 1
+          }
           strokeStraight(null)
           ctx.globalAlpha = 1
-          calls.edgeStrokes += 1
         }
       } else {
         const byAlpha = new Map<number, number[]>()
@@ -565,10 +569,14 @@ export function createCanvas2DRenderer(
           ctx.beginPath()
           for (const i of bucket) traceEdge(i, parent[i]!)
           if (alpha < 1) ctx.globalAlpha = alpha
-          ctx.stroke()
+          // Not when every connector in the group was held back as straight:
+          // the path is empty, and stroking it is a draw call for nothing.
+          if (straight.length / 4 < bucket.length) {
+            ctx.stroke()
+            calls.edgeStrokes += 1
+          }
           strokeStraight(null)
           ctx.globalAlpha = 1
-          calls.edgeStrokes += 1
         }
       }
 
@@ -577,6 +585,7 @@ export function createCanvas2DRenderer(
       // reads as a route rather than a recoloured line.
       if (highlight !== null) {
         let anyLit = false
+        let litCount = 0
         ctx.beginPath()
         for (let n = 0; n < edgeCount; n++) {
           const i = edges[n]!
@@ -584,6 +593,7 @@ export function createCanvas2DRenderer(
           if (p === -1 || !edgeLit(i, p)) continue
           traceEdge(i, p)
           anyLit = true
+          litCount++
         }
         if (anyLit) {
           // The whole lit pass, halo included, so the route brightens as one
@@ -603,16 +613,18 @@ export function createCanvas2DRenderer(
           // context state and every node and label drawn after this would
           // otherwise wear it too.
           if (litColour !== null) {
-            if (theme.edgeHighlightGlow > 0) {
-              ctx.shadowColor = litColour
-              ctx.shadowBlur = theme.edgeHighlightGlow
+            if (straight.length / 4 < litCount) {
+              if (theme.edgeHighlightGlow > 0) {
+                ctx.shadowColor = litColour
+                ctx.shadowBlur = theme.edgeHighlightGlow
+                ctx.stroke()
+                ctx.shadowBlur = 0
+                ctx.shadowColor = 'transparent'
+                calls.edgeStrokes += 1
+              }
               ctx.stroke()
-              ctx.shadowBlur = 0
-              ctx.shadowColor = 'transparent'
               calls.edgeStrokes += 1
             }
-            ctx.stroke()
-            calls.edgeStrokes += 1
             strokeStraight(theme.edgeHighlightGlow > 0 ? litColour : null)
           } else {
             // Per colour, at the highlight's width, each with its own halo:
@@ -635,16 +647,18 @@ export function createCanvas2DRenderer(
               ctx.beginPath()
               for (const i of bucket) traceEdge(i, parent[i]!)
               ctx.strokeStyle = colour
-              if (theme.edgeHighlightGlow > 0) {
-                ctx.shadowColor = colour
-                ctx.shadowBlur = theme.edgeHighlightGlow
+              if (straight.length / 4 < bucket.length) {
+                if (theme.edgeHighlightGlow > 0) {
+                  ctx.shadowColor = colour
+                  ctx.shadowBlur = theme.edgeHighlightGlow
+                  ctx.stroke()
+                  ctx.shadowBlur = 0
+                  ctx.shadowColor = 'transparent'
+                  calls.edgeStrokes += 1
+                }
                 ctx.stroke()
-                ctx.shadowBlur = 0
-                ctx.shadowColor = 'transparent'
                 calls.edgeStrokes += 1
               }
-              ctx.stroke()
-              calls.edgeStrokes += 1
               strokeStraight(theme.edgeHighlightGlow > 0 ? colour : null)
             }
           }
