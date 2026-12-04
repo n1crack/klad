@@ -110,9 +110,12 @@ export function goTo(api: KladApi, id: string): void {
  *
  * `pathTo` gives the chain of ids, `highlight` lights it, and the chart draws
  * the connectors along it in its own highlight ink — thicker, and with the
- * halo this example's theme asks for. That is the whole of it: no per-node
- * bookkeeping, no hover class on a card, and nothing to undo, because the next
- * call replaces the set and a `null` clears it.
+ * halo this example's theme asks for. Nothing to undo: the next call replaces
+ * the set and a `null` clears it.
+ *
+ * The cards along the route answer too (see `markRoute`), so the lit line runs
+ * through cards that are visibly part of it rather than past cards that are
+ * not.
  *
  * Returns a handler rather than subscribing itself, so each demo can attach it
  * the way its own stack does and drop it with the rest of its listeners.
@@ -133,10 +136,36 @@ export function createHoverTrail(
     if (api === null || api === undefined) return
     if (event.id === null) {
       api.highlight(null)
+      markRoute([])
       return
     }
-    api.highlight(mode === 'path' ? api.pathTo(event.id) : [event.id])
+    const ids = mode === 'path' ? api.pathTo(event.id) : [event.id]
+    api.highlight(ids)
+    markRoute(mode === 'path' && ids !== null ? ids : [])
   }
+}
+
+/**
+ * Marks the cards on the lit route with `--klad-route: 1`, for a card's CSS to
+ * read (see `.slot-card` in style.css; a card that ignores it is unchanged).
+ *
+ * One generated rule keyed on each card's `data-klad-id`, not a class set on
+ * the cards themselves: the chart pools its card elements and hands one to
+ * another node as the view moves, and a class put on an element would go with
+ * it to whichever node it is drawing next. A selector names the NODE, so it is
+ * right whichever element is showing that node, now or after a pan. Rewritten
+ * once per hover change — a handful of ids, never per frame.
+ */
+let routeStyle: HTMLStyleElement | null = null
+function markRoute(ids: readonly string[]): void {
+  if (routeStyle === null) {
+    if (ids.length === 0) return
+    routeStyle = document.head.appendChild(document.createElement('style'))
+  }
+  routeStyle.textContent =
+    ids.length === 0
+      ? ''
+      : `${ids.map((id) => `.klad-overlay-node[data-klad-id="${CSS.escape(id)}"]`).join(',')}{--klad-route:1}`
 }
 
 /**

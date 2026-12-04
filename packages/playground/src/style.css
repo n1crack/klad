@@ -1875,6 +1875,26 @@ button.overflow-panel-row {
     box-shadow 220ms var(--ease-out);
 }
 
+/* On the lit route (see `markRoute` in demo-behaviour.ts): the cards the
+   highlighted line runs through take a share of the hovered card's look — the
+   edge in the branch's colour, ports haloed — so the route reads as one thing
+   from the pointer to the root. Interpolated from a 0/1 flag rather than a
+   second set of rules, so it eases in and out with the same transitions. */
+.klad-overlay-node .slot-card {
+  border-color: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--accent) 55%, transparent) calc(100% * var(--klad-route, 0)),
+    var(--slot-edge)
+  );
+}
+
+.klad-overlay-node .slot-card::before,
+.klad-overlay-node .slot-card::after {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 0 0 3.5px color-mix(in srgb, var(--accent) calc(16% * var(--klad-route, 0)), transparent);
+}
+
 /* Hover adds, never takes away: the edge takes the branch's colour, a thin
    halo of it settles round the card, the card rises a little off the paper
    and its wash comes up. No movement — the ports have to stay on the lines. */
