@@ -2437,6 +2437,20 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    * box — and callers there go to `chartHost.hitTest`, which owns the polar
    * test on both paths.
    */
+  /**
+   * The host's size as the `ResizeObserver` last measured it, for code that
+   * runs on every relayout and needs only the size. Reading it off
+   * `getBoundingClientRect` there forced a synchronous layout of the whole
+   * overlay — the cards had just been restyled for the frame — on every
+   * expand and collapse. Measured directly until the observer has run once.
+   */
+  let knownSize: { width: number; height: number } | null = null
+  const hostSize = (): { width: number; height: number } => {
+    if (knownSize !== null) return knownSize
+    const rect = host.getBoundingClientRect()
+    return { width: rect.width, height: rect.height }
+  }
+
   const hitTestLocal = (worldX: number, worldY: number): number => {
     const live = hitTestDrawn(worldX, worldY)
     if (live !== null) return live
@@ -3681,10 +3695,22 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       }
     }
 
+    // On an axis where the whole chart fits at 1:1 there is nothing below
+    // (or beside) the frame to make room for, and pinning the root to the
+    // top only leaves the bottom half of the screen empty. There the chart is
+    // centred instead — the bounds, not the root, so a lopsided tree sits in
+    // the middle rather than hanging off its root to one side.
+    const chartW = (bounds.maxX - bounds.minX) * k
+    const chartH = (bounds.maxY - bounds.minY) * k
+    const fitsAcross = chartW + FIT_PADDING * 2 <= size.width
+    const fitsDown = chartH + FIT_PADDING * 2 <= size.height
     return {
-      x: size.width / 2 - (rootBox.x + rootBox.w / 2) * k,
-      // Sit the root near the top, not the middle: everything of interest hangs below it.
-      y: FIT_PADDING - rootBox.y * k,
+      x: fitsAcross
+        ? (size.width - chartW) / 2 - bounds.minX * k
+        : size.width / 2 - (rootBox.x + rootBox.w / 2) * k,
+      // Otherwise the root sits near the top, not the middle: everything of
+      // interest hangs below it.
+      y: fitsDown ? (size.height - chartH) / 2 - bounds.minY * k : FIT_PADDING - rootBox.y * k,
       k,
     }
   }
@@ -4230,10 +4256,9 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         // what the camera is pinned against mid-transition. Feeding the
         // settled position instead would put the rectangle back on the same
         // sliding path this exists to remove.
-        const rect = host.getBoundingClientRect()
         const liveRootIndex = tree.roots[0]
         const liveRootBox = liveRootIndex === undefined ? null : interpolatedBoxOfSource(liveRootIndex)
-        const size = { width: rect.width, height: rect.height }
+        const size = hostSize()
         if (liveRootBox === null) minimap.onCamera(camera, size)
         else minimap.onCamera(camera, size, boxCentre(liveRootBox))
       }
@@ -4730,6 +4755,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
 
   const resize = (): void => {
     const rect = host.getBoundingClientRect()
+    knownSize = { width: rect.width, height: rect.height }
     chartHost.setViewport(rect.width, rect.height, window.devicePixelRatio || 1)
     scheduleFrame()
   }

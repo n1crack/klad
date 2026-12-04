@@ -29,6 +29,35 @@ export interface OverlayCallbacks {
 export function createOverlay(container: HTMLElement, callbacks: OverlayCallbacks) {
   /** Every element ever made, in creation order; free ones are reused first-made-first. */
   const pool: HTMLElement[] = []
+  /**
+   * What each element's inline style was last set to, by this module. Read
+   * back from here rather than from `element.style`, which would parse the
+   * property on every read; and compared before writing, because writing a
+   * style property — even to the value it already has — invalidates the
+   * element's style, and every card on screen was being rewritten on every
+   * frame of a pan or a toggle whether or not it had moved.
+   */
+  const written = new WeakMap<
+    HTMLElement,
+    { width: string; height: string; transform: string; opacity: string }
+  >()
+  const write = (
+    element: HTMLElement,
+    width: string,
+    height: string,
+    transform: string,
+    opacity: string,
+  ): void => {
+    let last = written.get(element)
+    if (last === undefined) {
+      last = { width: '', height: '', transform: '', opacity: '' }
+      written.set(element, last)
+    }
+    if (last.width !== width) element.style.width = last.width = width
+    if (last.height !== height) element.style.height = last.height = height
+    if (last.transform !== transform) element.style.transform = last.transform = transform
+    if (last.opacity !== opacity) element.style.opacity = last.opacity = opacity
+  }
   /** Which element showed each node last frame. */
   let elementOf = new Map<string, HTMLElement>()
 
@@ -138,16 +167,14 @@ export function createOverlay(container: HTMLElement, callbacks: OverlayCallback
         // frame of a reveal cannot divide by it.
         const settled = settledBoxOf(item.index) ?? box
         const grow = settled.w > 0 ? box.w / settled.w : 1
-        element.style.width = `${settled.w}px`
-        element.style.height = `${settled.h}px`
-        element.style.transform = `translate3d(${screen.x}px, ${screen.y}px, 0) scale(${camera.k * grow})`
+        const transform = `translate3d(${screen.x}px, ${screen.y}px, 0) scale(${camera.k * grow})`
         // Cleared to '' rather than '1' at full opacity so a card that is not
         // fading carries no inline opacity at all — the steady state leaves
         // the element exactly as it was before this feature existed, and a
         // host styling `.klad-overlay-node` opacity itself is not
         // overridden by an inline rule on every frame.
         const alpha = alphaOf(item.index)
-        element.style.opacity = alpha >= 1 ? '' : String(alpha)
+        write(element, `${settled.w}px`, `${settled.h}px`, transform, alpha >= 1 ? '' : String(alpha))
         // Which node this element is currently showing. Elements are pooled
         // and change hands as nodes leave the view, so the element cannot be
         // found by node any other way — and something has to be able to: a
