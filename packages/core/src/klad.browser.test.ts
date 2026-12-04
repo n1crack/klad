@@ -4488,6 +4488,16 @@ describe('very wide levels', () => {
     expect(before).not.toBeNull()
 
     chart.api.showMore('klad:more:r')
+    // Throughout, not only once it settles: a hold that corrects the camera
+    // after each frame is drawn trails the node by a frame's travel, which is
+    // hundreds of pixels mid-transition when frames are slow.
+    let worst = 0
+    for (let k = 0; k < 30; k++) {
+      await nextFrame()
+      const during = boxOf('r')
+      if (during !== null) worst = Math.max(worst, Math.abs(during.left - before.left))
+    }
+    expect(worst).toBeLessThan(1.5)
     await settleTransition()
     await settle()
 

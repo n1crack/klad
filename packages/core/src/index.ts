@@ -2660,10 +2660,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // under the cursor while everything reflows around it. Anchoring the
     // moved node instead would drag the camera along with it, which is the
     // one thing that IS supposed to move.
-    const pinBox = pinSource === -1 ? null : boxOfSource(pinSource)
-    const pinId: string | undefined = pinSource === -1 ? undefined : tree.indexToId[pinSource]
-    const pinScreen =
-      pinBox === null ? null : worldToScreen(camera, pinBox.x + pinBox.w / 2, pinBox.y + pinBox.h / 2)
+    const hold = pinSource === -1 ? null : captureHold(pinSource)
     const openById = new Map<string, boolean>()
     for (let i = 0; i < tree.count; i++) openById.set(tree.indexToId[i]!, open[i] === 1)
 
@@ -2729,7 +2726,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // the engine cannot tell a reparent from a fresh dataset by looking at it.
     chartHost.animateNextLayout(remap)
     applyData()
-    if (pinScreen !== null && pinId !== undefined) pendingPin = { id: pinId, screen: pinScreen }
+    armHold(hold, true)
     a11yDirty = true
     scheduleFrame()
   }
@@ -3088,6 +3085,10 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    * the one node the viewer is looking at.
    */
   const rebuildFromLoad = (id: string, screen: { x: number; y: number } | null): void => {
+    // Where the node is drawn NOW, held at where it was when it was clicked —
+    // the fetch may have taken long enough for the two to differ.
+    const loadedIndex = tree.idToIndex.get(id)
+    const hold = screen === null || loadedIndex === undefined ? null : captureHold(loadedIndex, screen)
     const openById = new Map<string, boolean>()
     for (let i = 0; i < tree.count; i++) openById.set(tree.indexToId[i]!, open[i] === 1)
 
@@ -3117,7 +3118,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     cameraAnchor = null
     chartHost.animateNextLayout(remap)
     applyData(false)
-    if (screen !== null) pendingPin = { id, screen }
+    armHold(hold, true)
     // Same reasoning as a lifted cap: a branch that just arrived can be
     // bigger than everything already on screen.
     minimapNeedsRefit = true
@@ -3281,9 +3282,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // one place you want to still be looking at afterwards. The aggregate
     // itself is no anchor — lifting the cap is what removes it.
     const pinIndex = pinId === undefined ? -1 : (tree.idToIndex.get(pinId) ?? -1)
-    const pinBox = pinIndex === -1 ? null : boxOfSource(pinIndex)
-    const pinScreen =
-      pinBox === null ? null : worldToScreen(camera, pinBox.x + pinBox.w / 2, pinBox.y + pinBox.h / 2)
+    const hold = pinIndex === -1 ? null : captureHold(pinIndex)
 
     const openById = new Map<string, boolean>()
     for (let i = 0; i < tree.count; i++) openById.set(tree.indexToId[i]!, open[i] === 1)
@@ -3318,9 +3317,10 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     }
     pendingRingId = arrived.length === 1 ? arrived[0]! : null
 
-    chartHost.animateNextLayout(remap, tree.count >= previous.count)
+    const opening = tree.count >= previous.count
+    chartHost.animateNextLayout(remap, opening)
     applyData(false)
-    if (pinScreen !== null && pinId !== undefined) pendingPin = { id: pinId, screen: pinScreen }
+    armHold(hold, opening)
     // A level of four hundred appearing changes what the map is a map OF at
     // least as much as isolating does — and holding the old frame leaves the
     // whole chart drawn in the corner the capped one used to occupy.
@@ -3936,19 +3936,49 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   let pendingFullFit = false
 
   /**
-   * Hold one node's SCREEN position fixed across the next relayout.
+   * One node's screen position, held across a relayout that renumbers the
+   * tree — a drop holds the node dropped onto, a load the node that was
+   * clicked, a lifted cap the parent it belongs to.
    *
-   * Set by a drop: the destination is where the viewer is looking, and a chart
-   * that jumped after they let go makes them find their place again for no
-   * reason. Keyed by id rather than index because the relayout it survives is
-   * exactly the one that renumbers the indices.
-   *
-   * Applied once, against the settled layout, rather than tracked per frame
-   * like `cameraAnchor`: the node it pins barely moves, so pinning where it
-   * ENDS UP is indistinguishable from pinning it throughout, and needs none of
-   * the phase-matching the toggle anchor does.
+   * Keyed by id because the relayout it survives is exactly the one that
+   * renumbers the indices, and handed to `pendingAnchor` once the tree has
+   * been rebuilt: these relayouts run the same staged transition a toggle
+   * does, so the toggle's anchor already knows where the node is on every
+   * frame BEFORE it is drawn. A pin that corrected the camera after each
+   * render instead was always one frame behind the node — hundreds of pixels
+   * mid-transition at a low frame rate — and its last correction was never
+   * drawn at all.
    */
-  let pendingPin: { id: string; screen: { x: number; y: number } } | null = null
+  interface Hold {
+    id: string
+    screenX: number
+    screenY: number
+    fromCentre: { x: number; y: number }
+  }
+
+  /** Where `source` is being drawn right now, pinned at `screen` — by default
+   * the spot it already occupies. */
+  const captureHold = (source: number, screen?: { x: number; y: number }): Hold | null => {
+    const box = interpolatedBoxOfSource(source)
+    if (box === null) return null
+    const fromCentre = boxCentre(box)
+    const at = screen ?? worldToScreen(camera, fromCentre.x, fromCentre.y)
+    return { id: tree.indexToId[source]!, screenX: at.x, screenY: at.y, fromCentre }
+  }
+
+  /** Arms `hold` against the rebuilt tree. Call after `animateNextLayout`. */
+  const armHold = (hold: Hold | null, opening: boolean): void => {
+    if (hold === null) return
+    const source = tree.idToIndex.get(hold.id)
+    if (source === undefined) return
+    pendingAnchor = {
+      source,
+      screenX: hold.screenX,
+      screenY: hold.screenY,
+      fromCentre: hold.fromCentre,
+      opening,
+    }
+  }
 
   /**
    * The ids the caller last passed to `highlight`, so `refresh` can restore
@@ -4108,37 +4138,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         if (held.x !== camera.x || held.y !== camera.y || held.k !== camera.k) applyCamera(camera)
         else syncScrollbar()
       }
-      // Runs after the relayout above, so it sees the boxes the toggle actually
-      // produced rather than stale ones from before it.
-      //
-      // Re-solved EVERY frame for as long as the transition runs, against the
-      // node's INTERPOLATED position rather than its settled one. Solving once
-      // against where it will end up pans the camera by the whole distance on
-      // the first frame while the nodes are still at their old positions — the
-      // entire chart jumps and then drifts back, which reads as a snap and
-      // hides the animation completely. Holding it means re-asking "where is
-      // this node being drawn right now" until it stops moving.
-      if (pendingPin !== null) {
-        const pin = pendingPin
-        const index = tree.idToIndex.get(pin.id)
-        const box = index === undefined ? null : interpolatedBoxOfSource(index)
-        if (box === null) pendingPin = null
-        else {
-          const at = worldToScreen(camera, box.x + box.w / 2, box.y + box.h / 2)
-          camera = pan(camera, pin.screen.x - at.x, pin.screen.y - at.y)
-          chartHost.setCamera(camera)
-          // The correction lands AFTER this frame's render, so it is only seen
-          // on the next one — which, once the transition has ended, nothing
-          // else asks for. Without this the cards stay where the last frame put
-          // them, off by however far the node travelled in that frame's
-          // interval: 1.5px at one frame rate, 22px at another.
-          if (!chartHost.transitioning) {
-            pendingPin = null
-            scheduleFrame()
-          }
-        }
-      }
-      // After the pin, and after the relayout that gave the node a box. The
+      // After the relayout that gave the node a box. The
       // ring fires on ARRIVAL for the same reason it does in `moveToSource`:
       // armed earlier it spends its brightest part on a node that is not
       // where it is going yet.
