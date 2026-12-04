@@ -180,6 +180,9 @@ function fmt(n: number): string {
  * canvas2d.ts's `clampEdgeCornerRadius` exactly, since the export's whole
  * promise is to look like the canvas.
  */
+/** Mirrors canvas2d's `ALIGNED`: a child in line with its parent is one straight segment. */
+const ALIGNED = 0.5
+
 function clampEdgeCornerRadius(seg0: number, segMid: number, seg2: number, radius: number): number {
   if (radius <= 0) return 0
   const limit = Math.min(seg0, seg2, segMid / 2)
@@ -282,7 +285,9 @@ function buildEdgePath(
         edgeRadius > 0
           ? clampEdgeCornerRadius(Math.abs(midX - px), Math.abs(cy - py), Math.abs(cx - midX), edgeRadius)
           : 0
-      if (r <= 0) {
+      if (Math.abs(cy - py) < ALIGNED) {
+        parts.push(`M${fmt(px)},${fmt(py)} L${fmt(cx)},${fmt(cy)}`)
+      } else if (r <= 0) {
         parts.push(
           `M${fmt(px)},${fmt(py)} L${fmt(midX)},${fmt(py)} L${fmt(midX)},${fmt(cy)} L${fmt(cx)},${fmt(cy)}`,
         )
@@ -305,7 +310,9 @@ function buildEdgePath(
         edgeRadius > 0
           ? clampEdgeCornerRadius(Math.abs(midY - py), Math.abs(cx - px), Math.abs(cy - midY), edgeRadius)
           : 0
-      if (r <= 0) {
+      if (Math.abs(cx - px) < ALIGNED) {
+        parts.push(`M${fmt(px)},${fmt(py)} L${fmt(cx)},${fmt(cy)}`)
+      } else if (r <= 0) {
         parts.push(
           `M${fmt(px)},${fmt(py)} L${fmt(px)},${fmt(midY)} L${fmt(cx)},${fmt(midY)} L${fmt(cx)},${fmt(cy)}`,
         )

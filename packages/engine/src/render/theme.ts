@@ -39,6 +39,9 @@ export interface Theme {
    * here, since it depends on the specific edge's geometry.
    */
   edgeCornerRadius: number
+  /** The label ink. `'transparent'` draws no labels at all (the pass is
+   * skipped, not painted invisibly) — for a host whose own cards carry the
+   * text and who wants the shapes alone once zoomed out past them. */
   labelColour: string
   /** A full CSS font shorthand, e.g. '14px system-ui, sans-serif'. */
   labelFont: string

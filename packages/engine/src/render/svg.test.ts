@@ -109,6 +109,11 @@ function makeRecorder(): {
       // sides of the cross-check.
       currentPath?.push({ x: cpx, y: cpy }, { x, y })
     },
+    arcTo(x1, y1, x2, y2) {
+      // The bend canvas2d actually draws with: the same corner and end point a
+      // quadratic takes, so it is recorded exactly as one.
+      currentPath?.push({ x: x1, y: y1 }, { x: x2, y: y2 })
+    },
     setLineDash() {},
     lineDashOffset: 0,
     bezierCurveTo(c1x, c1y, c2x, c2y, x, y) {
@@ -392,14 +397,16 @@ describe.each<Orientation>(['tb', 'bt', 'lr', 'rl'])(
       // a corner the per-edge clamp reduced to 0 (e.g. a lone child this
       // fixture's tidy-tree layout happens to centre directly under its
       // parent, collapsing that edge's crossbar to zero width) falls back
-      // to the ordinary 4-point straight elbow instead — both are valid,
-      // and the two renderers must agree on which one applies to EACH edge.
+      // to the ordinary 4-point straight elbow instead, and a child sitting
+      // exactly in line with its parent is a single 2-point segment (see
+      // `ALIGNED` in canvas2d.ts) — all are valid, and the two renderers
+      // must agree on which one applies to EACH edge.
       let anyRounded = false
       for (let e = 0; e < edgeSegments.length; e++) {
         const expected = edgeSegments[e]!
         const actual = svgEdges[e]!
         expect(actual).toHaveLength(expected.length)
-        expect([4, 8]).toContain(actual.length)
+        expect([2, 4, 8]).toContain(actual.length)
         if (actual.length === 8) anyRounded = true
         for (let p = 0; p < expected.length; p++) {
           expect(actual[p]!.x).toBeCloseTo(expected[p]!.x, 1)

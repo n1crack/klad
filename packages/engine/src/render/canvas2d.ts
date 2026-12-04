@@ -1,7 +1,7 @@
 import type { TextMeasurer } from '../text/measure.js'
-import type { DrawCallStats, Frame, Renderer, RenderSurface } from './renderer.js'
+import type { DrawCallStats, Frame, Renderer, RenderContext2D, RenderSurface } from './renderer.js'
 import type { Theme } from './theme.js'
-import { easeInQuad, easeOutCubic } from '../viewport.js'
+import { easeOutCubic } from '../viewport.js'
 import { bezierControls, edgeAnchors, hiddenStub, HIDDEN_DOT_PX, HIDDEN_STUB_PX } from './edge-geometry.js'
 import { computeNodeFills, inkOn, lift } from './palette.js'
 import {
@@ -54,6 +54,97 @@ export function createCanvas2DRenderer(
   const stats = { lastDrawCalls: { edgeStrokes: 0, nodes: 0, labels: 0 } as DrawCallStats }
 
   /**
+   * Every dot of a `step`-spaced grid over a `w`×`h` area, starting at
+   * (`x0`, `y0`), as ONE path and ONE fill. A fill per dot was the single most
+   * expensive thing on a zoomed-out frame: between the fade (5px) and a
+   * comfortable spacing there are tens of thousands of dots on a desktop
+   * canvas, and as many separate fill calls took a drag from 7ms a frame to
+   * past 35ms. Below ~2px across a dot is a square — a circle that small
+   * rasterises to the same few antialiased pixels, and a rect is four points
+   * where an arc is a curve to flatten.
+   */
+  const fillDots = (
+    target: RenderContext2D,
+    step: number,
+    radius: number,
+    x0: number,
+    y0: number,
+    w: number,
+    h: number,
+  ): void => {
+    target.fillStyle = theme.gridDot
+    target.beginPath()
+    if (radius < 1.25) {
+      const d = radius * 2
+      for (let x = x0; x < w; x += step) {
+        for (let y = y0; y < h; y += step) target.rect(x - radius, y - radius, d, d)
+      }
+    } else {
+      for (let x = x0; x < w; x += step) {
+        for (let y = y0; y < h; y += step) {
+          target.moveTo(x + radius, y)
+          target.arc(x, y, radius, 0, Math.PI * 2, false)
+        }
+      }
+    }
+    target.fill()
+  }
+
+  /**
+   * The grid, as a bitmap: drawn once, then blitted at the pan offset.
+   *
+   * A pan does not change the grid, only where it sits — so redrawing tens of
+   * thousands of dots on every frame of a drag was work spent producing the
+   * same picture shifted by a few pixels. The tile covers the canvas plus one
+   * period each way, so any offset within a period still covers it; it is
+   * rebuilt when the spacing, dot size, colour, canvas size or pixel ratio
+   * change. While those change every frame — a zoom in progress — building a
+   * tile only to throw it away would cost more than drawing the dots, so the
+   * tile is only made once the same grid is asked for two frames running.
+   */
+  let gridTile: { key: string; canvas: RenderSurface; w: number; h: number } | null = null
+  let lastGridKey = ''
+  // Looked up off `globalThis` and typed structurally: this module is built
+  // without the DOM lib so that it can run in a worker, where OffscreenCanvas
+  // exists but the DOM's declaration of it does not.
+  const Bitmap = (globalThis as { OffscreenCanvas?: new (width: number, height: number) => RenderSurface })
+    .OffscreenCanvas
+  const canCacheGrid = Bitmap !== undefined && typeof ctx.drawImage === 'function'
+  const drawGrid = (step: number, radius: number, w: number, h: number, camX: number, camY: number): void => {
+    // The offset of the first dot, in [-step, 0): JavaScript's `%` keeps the
+    // sign of a negative camera position, so it is folded back into range.
+    const ox = (((camX % step) + step) % step) - step
+    const oy = (((camY % step) + step) % step) - step
+    const key = `${step}|${radius}|${theme.gridDot}|${w}|${h}|${devicePixelRatio}`
+    const stable = key === lastGridKey
+    lastGridKey = key
+    if (!canCacheGrid || !stable) {
+      fillDots(ctx, step, radius, ox, oy, w, h)
+      return
+    }
+    if (gridTile === null || gridTile.key !== key) {
+      const tw = w + step
+      const th = h + step
+      const canvas = new Bitmap!(Math.ceil(tw * devicePixelRatio), Math.ceil(th * devicePixelRatio))
+      const tile = canvas.getContext('2d')
+      if (tile === null) {
+        fillDots(ctx, step, radius, ox, oy, w, h)
+        return
+      }
+      tile.scale(devicePixelRatio, devicePixelRatio)
+      // Dots at (step, step) onwards, so the blit at an offset in [-step, 0)
+      // puts the first one exactly where `fillDots` would have.
+      fillDots(tile, step, radius, step, step, tw + step, th + step)
+      gridTile = { key, canvas, w: canvas.width / devicePixelRatio, h: canvas.height / devicePixelRatio }
+    }
+    // Snapped to a device pixel, so the blit is a straight copy rather than a
+    // resample that would soften one-pixel dots.
+    const dx = Math.round((ox - step) * devicePixelRatio) / devicePixelRatio
+    const dy = Math.round((oy - step) * devicePixelRatio) / devicePixelRatio
+    ctx.drawImage!(gridTile.canvas, dx, dy, gridTile.w, gridTile.h)
+  }
+
+  /**
    * Branch colours, derived from the frame's branch structure and the current
    * theme, and held until either changes.
    *
@@ -93,6 +184,19 @@ export function createCanvas2DRenderer(
    * that — see `svg.ts`'s `clampEdgeCornerRadius`, which this must match
    * exactly, since the export's whole promise is to look like the canvas.
    */
+  /**
+   * How far apart, in screen pixels, a child and its parent can sit across the
+   * growth axis and still be joined by a single straight line.
+   *
+   * The elbow for a child exactly in line with its parent is three segments
+   * on one line with two corner points in the middle of it. Chrome's GPU
+   * canvas strokes that with round joins at the doubled-back corner and leaves
+   * a sliver of the line a couple of pixels beside it — the connector looked
+   * split in two, or doubled. Drawn as one segment there is nothing to join.
+   * Under half a pixel the bend could not be seen anyway.
+   */
+  const ALIGNED = 0.5
+
   function clampEdgeCornerRadius(seg0: number, segMid: number, seg2: number, radius: number): number {
     if (radius <= 0) return 0
     const limit = Math.min(seg0, seg2, segMid / 2)
@@ -133,17 +237,8 @@ export function createCanvas2DRenderer(
         const w = surface.width / devicePixelRatio
         const h = surface.height / devicePixelRatio
         const radius = Math.max(0.5, theme.gridDotSize * Math.min(1, k))
-        const startX = camera.x % step
-        const startY = camera.y % step
         ctx.globalAlpha = strength
-        ctx.fillStyle = theme.gridDot
-        for (let x = startX; x < w; x += step) {
-          for (let y = startY; y < h; y += step) {
-            ctx.beginPath()
-            ctx.arc(x, y, radius, 0, Math.PI * 2, false)
-            ctx.fill()
-          }
-        }
+        drawGrid(step, radius, w, h, camera.x, camera.y)
         ctx.globalAlpha = 1
       }
     }
@@ -178,6 +273,60 @@ export function createCanvas2DRenderer(
      * elbow maths must stay a single definition, since it also has to keep
      * matching `buildEdgeIndex`'s cull boxes in engine.ts exactly.
      */
+    /**
+     * One rounded bend of an elbow: from the current point, around the corner
+     * at `(cornerX, cornerY)`, ending at `(x, y)` — `r` from the corner along
+     * the next leg.
+     *
+     * An arc, where the context has one. Chrome's GPU canvas strokes a
+     * quadratic bend leaving a sliver of the line a pixel or two beside the
+     * straight leg it turns out of — on a parent with a child directly below
+     * it, the connector looked split, or doubled, just under the bend. A
+     * circular arc does not do it, and it is also the truer quarter-circle.
+     * The quadratic stays as the fallback for a context without `arcTo`.
+     */
+    const bend = (cornerX: number, cornerY: number, x: number, y: number, r: number): void => {
+      if (ctx.arcTo !== undefined) ctx.arcTo(cornerX, cornerY, x, y, r)
+      else ctx.quadraticCurveTo(cornerX, cornerY, x, y)
+    }
+
+    /**
+     * The connectors that run dead straight from a parent to the child under
+     * it, held back from the path being traced and stroked as a path of their
+     * own once it is done — see `strokeStraight`.
+     *
+     * In the same path they share their first stretch with every sibling's
+     * trunk, which leaves the parent on exactly the same line, and run on past
+     * the point where those trunks turn away. Chrome's GPU rasteriser strokes
+     * that one segment as a hollow outline — two hairlines with nothing
+     * between them, below the fork — at 1x and at the fractional positions a
+     * pan produces. Apart, each path is drawn whole. Reproduced in isolation:
+     * the same three connectors in one path break, in two paths do not.
+     */
+    const straight: number[] = []
+
+    /** Strokes the segments `straight` held back, in the style already set
+     * for the path they were left out of, halo included when it has one. */
+    const strokeStraight = (glowColour: string | null): void => {
+      if (straight.length === 0) return
+      ctx.beginPath()
+      for (let s = 0; s < straight.length; s += 4) {
+        ctx.moveTo(straight[s]!, straight[s + 1]!)
+        ctx.lineTo(straight[s + 2]!, straight[s + 3]!)
+      }
+      straight.length = 0
+      if (glowColour !== null) {
+        ctx.shadowColor = glowColour
+        ctx.shadowBlur = theme.edgeHighlightGlow
+        ctx.stroke()
+        ctx.shadowBlur = 0
+        ctx.shadowColor = 'transparent'
+        calls.edgeStrokes += 1
+      }
+      ctx.stroke()
+      calls.edgeStrokes += 1
+    }
+
     const traceEdge = (i: number, p: number): void => {
       const io = i * 4
       const po = p * 4
@@ -237,7 +386,7 @@ export function createCanvas2DRenderer(
             const dirDown = cy > py ? 1 : -1
             const dirOut = cx > px ? 1 : -1
             ctx.lineTo(px, cy - dirDown * r)
-            ctx.quadraticCurveTo(px, cy, px + dirOut * r, cy)
+            bend(px, cy, px + dirOut * r, cy, r)
             ctx.lineTo(cx, cy)
           }
         }
@@ -255,6 +404,12 @@ export function createCanvas2DRenderer(
             edgeRadius > 0
               ? clampEdgeCornerRadius(Math.abs(midX - px), Math.abs(cy - py), Math.abs(cx - midX), edgeRadius)
               : 0
+          if (Math.abs(cy - py) < ALIGNED) {
+            // In line with its parent: one straight segment, stroked on its
+            // own — see `straight`.
+            straight.push(px, py, cx, cy)
+            return
+          }
           ctx.moveTo(px, py)
           if (r <= 0) {
             ctx.lineTo(midX, py)
@@ -265,9 +420,9 @@ export function createCanvas2DRenderer(
             const dirMid = cy > py ? 1 : -1
             const dir2 = cx > midX ? 1 : -1
             ctx.lineTo(midX - dir0 * r, py)
-            ctx.quadraticCurveTo(midX, py, midX, py + dirMid * r)
+            bend(midX, py, midX, py + dirMid * r, r)
             ctx.lineTo(midX, cy - dirMid * r)
-            ctx.quadraticCurveTo(midX, cy, midX + dir2 * r, cy)
+            bend(midX, cy, midX + dir2 * r, cy, r)
             ctx.lineTo(cx, cy)
           }
         } else {
@@ -280,6 +435,12 @@ export function createCanvas2DRenderer(
             edgeRadius > 0
               ? clampEdgeCornerRadius(Math.abs(midY - py), Math.abs(cx - px), Math.abs(cy - midY), edgeRadius)
               : 0
+          if (Math.abs(cx - px) < ALIGNED) {
+            // Straight below its parent: one straight segment, stroked on its
+            // own — see `straight`.
+            straight.push(px, py, cx, cy)
+            return
+          }
           ctx.moveTo(px, py)
           if (r <= 0) {
             ctx.lineTo(px, midY)
@@ -290,9 +451,9 @@ export function createCanvas2DRenderer(
             const dirMid = cx > px ? 1 : -1
             const dir2 = cy > midY ? 1 : -1
             ctx.lineTo(px, midY - dir0 * r)
-            ctx.quadraticCurveTo(px, midY, px + dirMid * r, midY)
+            bend(px, midY, px + dirMid * r, midY, r)
             ctx.lineTo(cx - dirMid * r, midY)
-            ctx.quadraticCurveTo(cx, midY, cx, midY + dir2 * r)
+            bend(cx, midY, cx, midY + dir2 * r, r)
             ctx.lineTo(cx, cy)
           }
         }
@@ -378,6 +539,7 @@ export function createCanvas2DRenderer(
           ctx.strokeStyle = key.slice(0, split)
           if (alpha < 1) ctx.globalAlpha = alpha
           ctx.stroke()
+          strokeStraight(null)
           ctx.globalAlpha = 1
           calls.edgeStrokes += 1
         }
@@ -398,6 +560,7 @@ export function createCanvas2DRenderer(
           for (const i of bucket) traceEdge(i, parent[i]!)
           if (alpha < 1) ctx.globalAlpha = alpha
           ctx.stroke()
+          strokeStraight(null)
           ctx.globalAlpha = 1
           calls.edgeStrokes += 1
         }
@@ -444,10 +607,14 @@ export function createCanvas2DRenderer(
             }
             ctx.stroke()
             calls.edgeStrokes += 1
+            strokeStraight(theme.edgeHighlightGlow > 0 ? litColour : null)
           } else {
             // Per colour, at the highlight's width, each with its own halo:
             // the branch keeps saying which branch it is while the route says
             // where it goes.
+            // Retraced below, colour by colour: what the trace above held back
+            // would otherwise be drawn twice.
+            straight.length = 0
             const byColour = new Map<string, number[]>()
             for (let n = 0; n < edgeCount; n++) {
               const i = edges[n]!
@@ -472,6 +639,7 @@ export function createCanvas2DRenderer(
               }
               ctx.stroke()
               calls.edgeStrokes += 1
+              strokeStraight(theme.edgeHighlightGlow > 0 ? colour : null)
             }
           }
           ctx.globalAlpha = 1
@@ -522,6 +690,7 @@ export function createCanvas2DRenderer(
           ctx.strokeStyle = theme.edgeFlowStroke
           ctx.lineWidth = theme.edgeFlowWidth
           ctx.stroke()
+          strokeStraight(null)
           // Put it back: the dash is a property of the CONTEXT, and a node
           // outline drawn after this would come out dashed too.
           ctx.setLineDash(EMPTY_DASH)
@@ -811,7 +980,11 @@ export function createCanvas2DRenderer(
       }
     }
 
-    if (frame.tier !== 'block' && frame.labels.length > 0) {
+    // `'transparent'` means no labels at all — skipped, not drawn invisibly,
+    // the same rule as `blockFill` above. For a host that puts its own card
+    // over every node and would rather show the shapes alone, when zoomed out
+    // past them, than a row of names cut down to their first four letters.
+    if (frame.tier !== 'block' && frame.labels.length > 0 && theme.labelColour !== 'transparent') {
       ctx.fillStyle = theme.labelColour
       ctx.font = theme.labelFont
       ctx.textBaseline = 'middle'
@@ -1003,27 +1176,14 @@ export function createCanvas2DRenderer(
     }
 
     // One-shot expand/collapse confirmation ring, drawn last so it isn't
-    // occluded by a neighbouring node or its own label. A single stroked
-    // path regardless of tree size — at most one ring is ever live (see
+    // occluded by a neighbouring node or its own label. One small
+    // pair of strokes regardless of tree size — at most one ring is ever live (see
     // engine.ts's `setOpen`), so this never threatens the frame budget.
     //
-    // Growth and fade are deliberately driven by TWO DIFFERENT curves, not
-    // one shared between them:
-    //  - `easeOutCubic` (fast-start, slow-finish) for the outward `grow`:
-    //    the ring reaches most of its final size almost immediately, which
-    //    reads as a snappy "pop" reacting to the click.
-    //  - `easeInQuad` (slow-start, fast-finish), INVERTED, for `alpha`: the
-    //    ring stays clearly visible through roughly the first half of its
-    //    life and only falls away in the back half.
-    // Using `easeOutCubic` for BOTH (i.e. `alpha = 1 - easeOutCubic(progress)`)
-    // was tried and rejected: that curve reaches ~0.87 by `progress = 0.5`, so
-    // `1 -` that is already down to ~0.13 alpha at the HALFWAY point — the
-    // ring would be all but gone before `grow` had even finished expanding
-    // it, which reads as a flicker, not a soft fade. With the curves as
-    // written here, the ring is still near-fully grown AND still clearly
-    // visible together through the middle of the flash, and only fades away
-    // once it has already settled at its final size — see `easeInQuad`'s
-    // docblock in viewport.ts for the exact numbers.
+    // Growth and presence are separate curves: the ring drifts outward on
+    // `easeOutCubic` while its opacity rises and falls on its own bell (see
+    // `presence` below), so it is never at full size and full strength at
+    // once — the thing that made the old flash feel like a flare.
     //
     // `theme.ringMaxOffset`/`ringStrokeWidth` are screen pixels applied
     // directly here, in already-screen-space coordinates (`* k + camera.xy`
@@ -1032,25 +1192,57 @@ export function createCanvas2DRenderer(
     // ctx-transform-scaled pipeline would.
     if (frame.ringActive) {
       const progress = frame.ringProgress
-      const grow = theme.ringMaxOffset * easeOutCubic(progress)
       const rb = frame.ringBox
       const x = rb[0]! * k + camera.x
       const y = rb[1]! * k + camera.y
       const w = rb[2]! * k
       const h = rb[3]! * k
-      const ringRadius = (frame.tier === 'block' ? 0 : theme.cornerRadius * k) + grow
-      // Hold at full opacity for the first third, then fade across the rest.
-      // A curve that starts fading from t=0 spends most of the ring's life
-      // nearly transparent, which is why the first version read as a flicker
-      // however long it ran: the duration was there, the visibility was not.
-      const RING_HOLD = 0.35
-      ctx.globalAlpha = progress <= RING_HOLD ? 1 : 1 - easeInQuad((progress - RING_HOLD) / (1 - RING_HOLD))
-      ctx.beginPath()
-      if (ringRadius > 0) ctx.roundRect(x - grow, y - grow, w + grow * 2, h + grow * 2, ringRadius)
-      else ctx.rect(x - grow, y - grow, w + grow * 2, h + grow * 2)
-      ctx.strokeStyle = theme.ringStroke
-      ctx.lineWidth = theme.ringStrokeWidth
-      ctx.stroke()
+      const baseRadius = frame.tier === 'block' ? 0 : theme.cornerRadius * k
+      // The node's own colour where the chart has one: a confirmation in the
+      // branch's colour reads as the card answering, where a fixed accent
+      // arriving on a card that carries another colour reads as an alert.
+      const ringIndex = frame.ringIndex ?? -1
+      const colour =
+        fills !== null && theme.edgeBranchColours && ringIndex >= 0
+          ? (fills[ringIndex] ?? theme.ringStroke)
+          : theme.ringStroke
+      const outline = (offset: number): void => {
+        ctx.beginPath()
+        const r = baseRadius > 0 ? baseRadius + offset : 0
+        if (r > 0) ctx.roundRect(x - offset, y - offset, w + offset * 2, h + offset * 2, r)
+        else ctx.rect(x - offset, y - offset, w + offset * 2, h + offset * 2)
+      }
+      ctx.strokeStyle = colour
+
+      // A quiet acknowledgement, not an alert: the card breathes out once in
+      // its own colour and the breath dissolves. No glow (`shadowBlur` reads
+      // as glare on a light surface and costs a blur per frame) and no
+      // full-strength hold — the strongest it ever gets is about half
+      // opaque, for an instant, and it eases in and out of that rather than
+      // arriving on it.
+      //
+      // `presence` is a bell over the flash: up quickly (the click is felt at
+      // once), down slowly (nothing snaps off).
+      const spread = easeOutCubic(progress)
+      const rise = Math.min(1, progress / 0.18)
+      const fall = 1 - easeOutCubic(Math.max(0, (progress - 0.18) / 0.82))
+      const presence = rise * (2 - rise) * fall
+      if (presence > 0.01) {
+        // 1. The halo: a wide, faint band drifting a little way out from the
+        //    card — the soft part, the colour seen more than the line.
+        ctx.globalAlpha = 0.14 * presence
+        ctx.lineWidth = theme.ringStrokeWidth * 4
+        outline(theme.ringMaxOffset * (0.6 + 1.2 * spread))
+        ctx.stroke()
+
+        // 2. The edge: one thin line just outside the card, which says WHICH
+        //    card answered.
+        ctx.globalAlpha = 0.5 * presence
+        ctx.lineWidth = theme.ringStrokeWidth
+        outline(theme.ringMaxOffset * (0.4 + 0.6 * spread))
+        ctx.stroke()
+      }
+
       ctx.globalAlpha = 1
     }
 

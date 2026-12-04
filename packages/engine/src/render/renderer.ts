@@ -73,6 +73,11 @@ export interface RenderContext2D {
   /** Used to round the two bends of a connector elbow when `theme.edgeCornerRadius` is
    * greater than 0 — see canvas2d.ts's edge-drawing loop. */
   quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void
+  /** When present, what the elbow's bends are actually drawn with: a true
+   * circular arc from the current point, through the corner, ending on the way
+   * to `(x2, y2)`. Optional so a minimal context can do without it; the bends
+   * then fall back to `quadraticCurveTo`. See canvas2d.ts's `bend`. */
+  arcTo?(x1: number, y1: number, x2: number, y2: number, radius: number): void
   bezierCurveTo(cp1x: number, cp1y: number, cp2x: number, cp2y: number, x: number, y: number): void
   setLineDash(segments: number[]): void
   lineDashOffset: number
@@ -82,6 +87,15 @@ export interface RenderContext2D {
   stroke(): void
   fillText(text: string, x: number, y: number): void
   measureText(text: string): { width: number }
+  /**
+   * Blits a cached bitmap. Optional: only the canvas renderer has bitmaps to
+   * blit (an offscreen canvas made by the renderer itself — hence `unknown`, so
+   * the DOM's own `drawImage` signature satisfies this one), and it uses this
+   * for the dot grid (see `canvas2d.ts`); a context
+   * without it — the SVG export's recorder, a test double — gets the grid
+   * drawn dot by dot instead, which is the same picture.
+   */
+  drawImage?(image: unknown, dx: number, dy: number, dw: number, dh: number): void
 }
 
 export interface RenderSurface {
@@ -308,6 +322,12 @@ export interface Frame {
    * the final layout while the node glides elsewhere).
    */
   ringBox: Float64Array
+  /**
+   * The ringed node's index into this frame's per-node arrays, so the ring can
+   * take the node's own branch colour. `-1` (or absent) when there is no ring,
+   * or for a frame built without one.
+   */
+  ringIndex?: number
   /**
    * 0 (just fired) to 1 (fully faded) progress through the one-shot flash,
    * a pure function of the `now` passed to `render()` — never a renderer-

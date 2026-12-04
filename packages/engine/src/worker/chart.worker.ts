@@ -12,6 +12,10 @@ let engine: ChartEngine | null = null
 // the only thing a theme change actually touches; `engine` itself never
 // reads a theme (see engine.ts — layout and hit-testing are theme-agnostic).
 let renderer: Renderer | null = null
+// The canvas each frame is lifted off as a bitmap, when the host presents
+// frames itself — see `bitmap` below. `null` when this worker's canvas is the
+// visible one.
+let presentTarget: OffscreenCanvas | null = null
 
 const post = (message: WorkerToMain, transfer: Transferable[] = []): void => {
   ;(self as unknown as { postMessage(m: WorkerToMain, t: Transferable[]): void }).postMessage(
@@ -34,6 +38,7 @@ self.onmessage = (event: MessageEvent<MainToWorker>): void => {
         })
         engine = createChartEngine(renderer)
         engine.setViewport(message.width, message.height, message.dpr)
+        presentTarget = message.present ? (message.canvas as OffscreenCanvas) : null
         break
       }
       case 'theme':
@@ -107,13 +112,95 @@ self.onmessage = (event: MessageEvent<MainToWorker>): void => {
 
     if (engine === null) return
 
-    // Every message can change what is on screen, so redraw and report —
-    // always against the MAIN THREAD's clock, which every message carries.
-    // This worker never reads a clock of its own: its `performance.now()`
-    // counts from a different origin entirely (see `MainToWorker` in
-    // protocol.ts), so mixing the two would compute transition progress that
-    // is wrong by seconds, not milliseconds.
-    const drawn = engine.render(message.now)
+    // Anything that changes WHICH nodes exist or where they are owes the main
+    // thread the layout, or it keeps drawing its overlay, fitting its camera
+    // and painting its minimap from boxes that no longer describe the chart.
+    // Missing `isolate` off this list showed as an isolated branch drawn as
+    // bare connectors: the camera had fitted the old whole-tree bounds, which
+    // put the zoom below the tier where nodes are drawn at all. Paid with the
+    // next draw, which is when the relayout actually runs.
+    if (
+      message.t === 'data' ||
+      message.t === 'options' ||
+      message.t === 'open' ||
+      message.t === 'isolate' ||
+      message.t === 'filter' ||
+      message.t === 'overflow' ||
+      message.t === 'focus'
+    ) {
+      layoutOwed = true
+    }
+
+    // Only a `render` draws; every other message only changes state.
+    //
+    // The main thread follows each change with a `render` in its next
+    // animation frame, and places its DOM cards from THAT frame's answer. A
+    // draw here as well put a picture on screen the cards never saw. On a
+    // pan it was a second full frame per pointer move, which backed the queue
+    // up until the connectors trailed the cards; mid-transition it was a
+    // frame at this message's own clock — a hover's highlight, say — drawn
+    // further into an expand than the cards had been placed, so the boxes
+    // under the growing cards showed round them. The fallback only covers a
+    // change no `render` follows.
+    if (message.t !== 'render') {
+      lastStateNow = message.now
+      lastStateAt = performance.now()
+      if (fallback === null) fallback = setTimeout(() => draw(fallbackNow(), false), FALLBACK_MS)
+      return
+    }
+    draw(message.now, true)
+  } catch (error) {
+    post({ t: 'error', message: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+/** How long a state change waits for the main thread's own `render` before drawing anyway. */
+const FALLBACK_MS = 50
+let fallback: ReturnType<typeof setTimeout> | null = null
+let layoutOwed = false
+let lastStateNow = 0
+let lastStateAt = 0
+
+/**
+ * A clock for the fallback draw, which has no message of its own to read one
+ * from: the last state message's main-thread time, moved on by however long
+ * this worker has waited since. Only a DIFFERENCE of this worker's clock is
+ * used, never its origin — see `MainToWorker` in protocol.ts.
+ */
+const fallbackNow = (): number => lastStateNow + (performance.now() - lastStateAt)
+
+/**
+ * One frame: draw, then report it — the layout first, if a change owed it,
+ * so the main thread has the new boxes by the time it reads this frame.
+ * `forRender` says whether the frame answers a `render` the main thread is
+ * waiting on; the host counts only those.
+ */
+function draw(now: number, forRender: boolean): void {
+  if (fallback !== null) {
+    clearTimeout(fallback)
+    fallback = null
+  }
+  if (engine === null) return
+  try {
+    // Always against the MAIN THREAD's clock — see `fallbackNow`.
+    const drawn = engine.render(now)
+
+    if (layoutOwed) {
+      layoutOwed = false
+      const boxes = engine.boxes.slice()
+      const map = engine.visibleToSource.slice()
+      // Sunburst only. The main thread runs its OWN hit-test and cannot call
+      // this engine's, so without the sectors it would fall back to the
+      // bounding-box quadtree — which near the centre of a wheel returns
+      // whichever overlapping box it finds first, not the sector under the
+      // pointer. See `WorkerToMain`'s `layout` case.
+      const engineSectors = engine.sectors
+      const sectors = engineSectors === null ? null : engineSectors.slice()
+      const transferLayout: Transferable[] = [boxes.buffer, map.buffer]
+      if (sectors !== null) transferLayout.push(sectors.buffer)
+      post({ t: 'layout', boxes, bounds: engine.bounds, visibleToSource: map, sectors }, transferLayout)
+    }
+
     // `null` while idle (see `ChartEngine.lastDrawnBoxes`'s docblock) — so a
     // steady-state frame (the common case) transfers nothing beyond `drawn`
     // itself, exactly like before this feature existed. Transferred, not
@@ -130,7 +217,16 @@ self.onmessage = (event: MessageEvent<MainToWorker>): void => {
     const ghostSource = engine.lastGhostSource
     const ghostBoxes = engine.lastGhostBoxes
     const ghostAlpha = engine.lastGhostAlpha
+    // Handed to the host to put on screen, instead of this canvas showing
+    // itself. A worker's own canvas reaches the screen whenever the worker
+    // finishes its task; the cards over it change only once the main thread
+    // has read this frame, a frame later — so mid-expand the boxes drawn
+    // under the cards were one frame further into the growth than the cards
+    // themselves, and showed round them. Presented by the host in the same
+    // task as it places the cards, the two cannot be apart.
+    const bitmap = presentTarget === null ? null : presentTarget.transferToImageBitmap()
     const transfer: Transferable[] = [drawn.buffer]
+    if (bitmap !== null) transfer.push(bitmap)
     if (lastDrawnBoxes !== null) transfer.push(lastDrawnBoxes.buffer)
     if (lastDrawnAlpha !== null) transfer.push(lastDrawnAlpha.buffer)
     if (ghostSource !== null) transfer.push(ghostSource.buffer)
@@ -139,6 +235,8 @@ self.onmessage = (event: MessageEvent<MainToWorker>): void => {
     post(
       {
         t: 'frame',
+        forRender,
+        bitmap,
         visible: drawn,
         transitioning: engine.transitioning,
         transitionStartedAt: engine.transitionStartedAt,
@@ -151,36 +249,6 @@ self.onmessage = (event: MessageEvent<MainToWorker>): void => {
       },
       transfer,
     )
-
-    // Every message that can change WHICH nodes exist or where they are has to
-    // send the layout back, or the main thread keeps drawing its overlay,
-    // fitting its camera and painting its minimap from boxes that no longer
-    // describe the chart. Missing `isolate` off this list showed as an
-    // isolated branch drawn as bare connectors: the camera had fitted the old
-    // whole-tree bounds, which put the zoom below the tier where nodes are
-    // drawn at all.
-    if (
-      message.t === 'data' ||
-      message.t === 'options' ||
-      message.t === 'open' ||
-      message.t === 'isolate' ||
-      message.t === 'filter' ||
-      message.t === 'overflow' ||
-      message.t === 'focus'
-    ) {
-      const boxes = engine.boxes.slice()
-      const map = engine.visibleToSource.slice()
-      // Sunburst only. The main thread runs its OWN hit-test and cannot call
-      // this engine's, so without the sectors it would fall back to the
-      // bounding-box quadtree — which near the centre of a wheel returns
-      // whichever overlapping box it finds first, not the sector under the
-      // pointer. See `WorkerToMain`'s `layout` case.
-      const engineSectors = engine.sectors
-      const sectors = engineSectors === null ? null : engineSectors.slice()
-      const transferLayout: Transferable[] = [boxes.buffer, map.buffer]
-      if (sectors !== null) transferLayout.push(sectors.buffer)
-      post({ t: 'layout', boxes, bounds: engine.bounds, visibleToSource: map, sectors }, transferLayout)
-    }
   } catch (error) {
     post({ t: 'error', message: error instanceof Error ? error.message : String(error) })
   }

@@ -164,6 +164,8 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
   // can still be in flight when `render()` is called. Counting sends and
   // matching that count against arrivals — rather than a single "next frame"
   // slot — is what keeps `render()` correct regardless of that race.
+  // Puts the worker's frames on screen when it hands them back as bitmaps.
+  let presenter: ImageBitmapRenderingContext | null = null
   let sentCount = 0
   let framesReceived = 0
   /**
@@ -220,31 +222,62 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
     now: number = performance.now(),
   ): void => {
     if (worker === null) return
-    sentCount++
+    // Only a `render` is answered with a frame the caller waits on — see
+    // chart.worker.ts — so only a `render` is counted as owing one.
+    if (message.t === 'render') sentCount++
     worker.postMessage({ ...message, now }, transfer)
   }
 
   if (preferWorker) {
     try {
-      const offscreen = canvas.transferControlToOffscreen()
+      // Frames come back as bitmaps and are put on screen HERE, in the same
+      // task the caller places its DOM cards from them — see `bitmap` in
+      // chart.worker.ts for why the worker's canvas must not show itself.
+      // Where the platform cannot hand a bitmap over, the worker's canvas is
+      // the visible one, as before.
+      const canPresent =
+        typeof OffscreenCanvas === 'function' &&
+        typeof OffscreenCanvas.prototype.transferToImageBitmap === 'function'
+      presenter = canPresent ? canvas.getContext('bitmaprenderer') : null
+      const offscreen =
+        presenter !== null
+          ? new OffscreenCanvas(Math.max(1, canvas.width), Math.max(1, canvas.height))
+          : canvas.transferControlToOffscreen()
       worker = new Worker(new URL('./chart.worker.js', import.meta.url), { type: 'module' })
       worker.onmessage = (event: MessageEvent<WorkerToMain>) => {
         const message = event.data
         if (message.t === 'frame') {
-          framesReceived++
+          // First, so the picture and whatever the caller does with this frame
+          // (it resumes as soon as this handler returns, before the browser
+          // paints) reach the screen together.
+          if (message.bitmap !== null && presenter !== null) {
+            const bitmap = message.bitmap as ImageBitmap
+            // The element's own backing size has to be the picture's, or the
+            // browser resamples every frame into it — it starts at the
+            // default 300×150, so a 1px connector came out as a smeared pair
+            // of lines. Set here, from the bitmap, rather than on resize: a
+            // resize reaches the worker a frame before its first picture at
+            // the new size, and the two must change in the same task.
+            if (canvas.width !== bitmap.width) canvas.width = bitmap.width
+            if (canvas.height !== bitmap.height) canvas.height = bitmap.height
+            presenter.transferFromImageBitmap(bitmap)
+          }
+          if (message.forRender) framesReceived++
           // Live state, read for scheduling decisions rather than paired with
           // any particular set of boxes: always the newest.
           workerTransitioning = message.transitioning
           workerTransitionStartedAt = message.transitionStartedAt
           workerRingActive = message.ringActive
           const arrived =
-            pendingFrames.length === 0 ? [] : pendingFrames.filter((each) => framesReceived >= each.target)
+            !message.forRender || pendingFrames.length === 0
+              ? []
+              : pendingFrames.filter((each) => framesReceived >= each.target)
           // The DRAWN GEOMETRY is published only with the frame a caller is
           // actually handed, and never on its own.
           //
-          // Every message the worker receives provokes a frame reply — a
-          // camera nudge, a toggle, a theme write — so between two renders
-          // this layer can see several frames the caller has not been given.
+          // The worker can also send a frame nobody asked for (its fallback
+          // draw, see chart.worker.ts), so between two renders this layer can
+          // see frames the caller has not been given.
           // Refreshing the mirror on each of them left `lastDrawnBoxes` from
           // a NEWER frame than the `visible` array the caller was holding,
           // and the vanilla layer pairs those two positionally to build its
@@ -296,6 +329,7 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
           width: canvas.width,
           height: canvas.height,
           theme,
+          present: presenter !== null,
         },
         [offscreen as unknown as Transferable],
       )

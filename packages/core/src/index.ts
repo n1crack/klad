@@ -1997,6 +1997,8 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // means — a wheel is never left centred on nothing.
       focus: centreIndex(),
       lod,
+      // The cards ARE the labels once they are on — see `overlayCards`.
+      overlayCards: currentOptions.renderNode !== undefined,
     })
     // Built once and handed to both consumers. It calls the host's
     // `mayHaveChildren` per node, so on a tree big enough to care that is
@@ -4025,6 +4027,13 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // In-process the await resolves in a microtask, so no click can
       // interleave and this capture never differs from `pendingAnchor`.
       const anchorArmedBeforeRender = pendingAnchor
+      // The camera the canvas is drawn with THIS frame. The DOM cards are
+      // placed with it too, never with `camera` as it stands once the frame
+      // comes back: a pointer move landing during the worker round trip, or a
+      // toggle's pin below, moves `camera` on without a redraw, and cards set
+      // from that ran ahead of their own connectors — the canvas painted under
+      // a card showing beside it while a drag was moving.
+      let drawnCamera = camera
       // The engine's expand/collapse transition is a pure function of time and
       // takes its clock from here, the same discipline `viewport.ts` follows.
       drawn = await chartHost.render(now)
@@ -4047,6 +4056,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         // would read as a glitch, not a courtesy.
         camera = constrainCamera(openingCamera())
         chartHost.setCamera(camera)
+        drawnCamera = camera
         drawn = await chartHost.render(now)
         boxes = chartHost.boxes
         refreshRenderBoxBySource()
@@ -4229,11 +4239,11 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       }
       refreshA11y()
       if (overlay !== null) {
-        if (overlayEnabled(camera.k, lod) && currentOptions.renderNode !== undefined) {
+        if (overlayEnabled(drawnCamera.k, lod) && currentOptions.renderNode !== undefined) {
           overlay.update(
             [...Array.from(drawn, (index) => ({ index, id: tree.indexToId[index]! })), ...ghostIds],
             interpolatedBoxOfSource,
-            camera,
+            drawnCamera,
             alphaOfSource,
             // The settled layout, for the size a card is LAID OUT at — see
             // `OverlayApi.update`. A ghost has left the tree and has no
@@ -4241,7 +4251,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
             boxOfSource,
           )
         } else {
-          overlay.update([], interpolatedBoxOfSource, camera, alphaOfSource, boxOfSource)
+          overlay.update([], interpolatedBoxOfSource, drawnCamera, alphaOfSource, boxOfSource)
         }
       }
       publish()

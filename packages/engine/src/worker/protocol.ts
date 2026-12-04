@@ -126,6 +126,15 @@ export interface EngineOptions {
    * engine keeps `0`, so the worker path is unchanged. See `render/decimate.ts`.
    */
   blockDecimation: number
+  /**
+   * Whether the host draws its own card over every node at the `full` tier
+   * (core's DOM overlay, `renderNode`). When it does, the canvas draws no
+   * labels at that tier: the card is the text, and a label under it is only
+   * ever seen where the two disagree — around a card still growing in on an
+   * expand, or one a framework has not filled in yet — as a second, larger
+   * name showing through from behind. Defaults to `false`.
+   */
+  overlayCards: boolean
 }
 
 /**
@@ -134,7 +143,18 @@ export interface EngineOptions {
  * without restating the timestamp at each call site.
  */
 export type MainToWorkerMessage =
-  | { t: 'init'; canvas: unknown; dpr: number; width: number; height: number; theme: unknown }
+  | {
+      t: 'init'
+      canvas: unknown
+      dpr: number
+      width: number
+      height: number
+      theme: unknown
+      /** Whether each frame is handed back as an `ImageBitmap` for the host to
+       * put on screen (see `frame.bitmap`), rather than the canvas being the
+       * visible one. */
+      present: boolean
+    }
   /** `unloaded` is SOURCE-indexed and marks nodes whose children the host has
    * not fetched yet — see `ChartEngine.setData`. `null` for a host that loads
    * nothing on demand, which is the common case and puts nothing on the wire. */
@@ -265,6 +285,10 @@ export type WorkerToMain =
    * chart.worker.ts. */
   | {
       t: 'frame'
+      /** Whether this frame answers a `render` the host is waiting on. A frame
+       * the worker drew on its own (a change no `render` followed) is not
+       * counted against those. */
+      forRender: boolean
       visible: Uint32Array
       transitioning: boolean
       ringActive: boolean
@@ -291,5 +315,9 @@ export type WorkerToMain =
       ghostSource: Uint32Array | null
       ghostBoxes: Float64Array | null
       ghostAlpha: Float32Array | null
+      /** The picture this frame drew, when the host presents frames itself
+       * (`init.present`). Transferred, never copied. An `ImageBitmap`, typed
+       * loosely because this module is built without the DOM lib. */
+      bitmap: unknown
     }
   | { t: 'error'; message: string }

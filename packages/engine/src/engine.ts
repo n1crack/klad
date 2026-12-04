@@ -371,6 +371,7 @@ const DEFAULT_OPTIONS: EngineOptions = {
   layout: 'tidy',
   lod: DEFAULT_LOD,
   blockDecimation: 0,
+  overlayCards: false,
 }
 
 const EMPTY_BOUNDS: Bounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 }
@@ -2425,6 +2426,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     // box read, matching "drawing it is one stroked path".
     let ringActive = false
     let ringProgress = 0
+    let ringIndex = -1
     if (ring !== null) {
       const p = progressOf(ring, now)
       if (p >= 1) {
@@ -2447,6 +2449,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         } else {
           ringActive = true
           ringProgress = p
+          ringIndex = pruned
           // `renderBoxes`, not `boxes`: the ring must follow the same
           // interpolated position as the node itself during a layout
           // transition, per the brief, rather than snapping to the final
@@ -2521,7 +2524,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       visibleCount: nodeCount,
       edges: edgeDrawBuffer,
       edgeCount: edgeDrawCount,
-      labels: tier === 'block' ? NO_LABELS : prunedLabels,
+      labels: tier === 'block' || (tier === 'full' && options.overlayCards) ? NO_LABELS : prunedLabels,
       camera,
       dpr: viewport.dpr,
       tier,
@@ -2556,6 +2559,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       ringActive,
       ringBox: ringBoxBuffer,
       ringProgress,
+      ringIndex,
       edgeFlow: flowMask(),
       // Seconds, not pixels: the dash pattern and its speed are theme tokens
       // and the theme lives in the renderer. Same split as `ringProgress` —
@@ -2707,7 +2711,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     },
     setOptions(partial) {
       const next = { ...options, ...partial }
-      // `lod` and `blockDecimation` only feed `render()` — they have no
+      // `lod`, `blockDecimation` and `overlayCards` only feed `render()` — they have no
       // influence on pruneToVisible/layout/applyOrientation/buildQuadTree, so
       // they must not dirty the layout. Every OTHER key here does change
       // relayout output, so this list has to grow with the option set; a new
