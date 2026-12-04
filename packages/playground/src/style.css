@@ -1818,70 +1818,71 @@ button.overflow-panel-row {
 /*
  * The showcase card, and the surface it sits on.
  *
- * A stadium — a slot, in the sense a technical drawing means it — with an icon
- * tile at its leading end, three lines of text in falling volume (what kind of
- * thing this is, what it does, what it is called), and the branch's own colour
- * in the border, in a wash behind the text, and in the middle line.
+ * A stadium — a slot, in the sense a technical drawing means it — with a
+ * round glyph at its leading end and three lines of text: what kind of thing
+ * this is, what it is called, what it does.
+ *
+ * The card itself is neutral paper. Colour belongs to the CONNECTORS, which
+ * are the one thing on the chart only a chart can draw, so on the card it is
+ * spent in three small, exact places — the glyph, the department tag and the
+ * ports the lines plug into — instead of being washed over the border, the
+ * shadow and the background as well. A screen of tinted cards with tinted
+ * shadows read as a dozen colours; this reads as two branches.
  *
  * `--accent` is written by whichever stack rendered it (see `slotBranchColour`
  * in data.ts) and is the SAME colour the chart paints that branch's connectors
- * with, so a card and the line arriving at it match by construction rather than
- * by two lists that have to be kept in step.
+ * with, so a card and the line arriving at it match by construction rather
+ * than by two lists that have to be kept in step.
  */
 .slot-card {
   /* The card's own paper: white on the light surface, a step up from the
-     surface in the dark — never the bluish node fill, which read as navy
-     against the neutral grey around it. */
+     surface in the dark. */
   --slot-paper: light-dark(#ffffff, #26272c);
-  /* The root's ink: the one card with no branch — see `.is-hub` below. In the
-     dark it is a raised neutral rather than an inverted white slab, which was
-     the brightest thing on the screen by far. */
-  --slot-hub: light-dark(#25262b, #3a3b42);
+  /* The root's ink: the one card with no branch — see `.is-hub` below. */
+  --slot-hub: light-dark(#1f2026, #34353c);
   --accent: var(--slot-hub);
-  /* Light: a shadow in the branch's own colour, so a card belongs to its
-     connectors before you read it. Dark: a coloured shadow on a dark surface
-     is a muddy glow, so there the shadow is simply a shadow. */
-  --slot-shadow: light-dark(color-mix(in srgb, var(--accent) 26%, transparent), rgba(0, 0, 0, 0.5));
+  /* A hairline, not a coloured frame — see above. */
+  --slot-edge: light-dark(rgba(20, 24, 36, 0.09), rgba(255, 255, 255, 0.075));
+  --slot-shadow: light-dark(rgba(20, 24, 36, 0.07), rgba(0, 0, 0, 0.45));
+  /* The halo the pointer adds. Kept as variables so the "chart is moving"
+     rule further down can put a card back at rest by resetting two values,
+     not by restating every shadow. */
+  --slot-ring: transparent;
+  --slot-lift: 0;
   box-sizing: border-box;
   width: 100%;
   height: 100%;
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  padding: 0 0.9rem 0 0.45rem;
+  padding: 0 0.9rem 0 0.42rem;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  background:
-    linear-gradient(
-      color-mix(in srgb, var(--accent) 4%, transparent),
-      color-mix(in srgb, var(--accent) 4%, transparent)
-    ),
-    var(--slot-paper);
-  color: var(--text);
+  border: 1px solid var(--slot-edge);
+  background: var(--slot-paper);
+  color: canvastext;
   box-shadow:
+    0 0 0 3px var(--slot-ring),
+    inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.045)),
     0 1px 2px var(--slot-shadow),
-    0 6px 16px -8px var(--slot-shadow);
+    0 calc(4px + 4px * var(--slot-lift)) calc(12px + 8px * var(--slot-lift)) -6px
+      light-dark(rgba(20, 24, 36, calc(0.12 + 0.06 * var(--slot-lift))), rgba(0, 0, 0, 0.55));
   /* Not `overflow: hidden`: the ports sit half outside the card. The wash
      clips itself instead (it is the only child that needs it). */
   position: relative;
   isolation: isolate;
   transition:
     border-color 180ms ease,
-    box-shadow 220ms var(--ease-out),
-    background-color 180ms ease;
+    box-shadow 220ms var(--ease-out);
 }
 
-/* Hover adds, never takes away: the edge firms up in the branch's colour, a
-   thin halo of the same colour settles round it and the card lifts a little.
-   It used to strip the colour wash off, which made the card under the pointer
-   look like the one thing on the chart NOT belonging to its branch. */
+/* Hover adds, never takes away: the edge takes the branch's colour, a thin
+   halo of it settles round the card, the card rises a little off the paper
+   and its wash comes up. No movement — the ports have to stay on the lines. */
 @media (hover: hover) and (pointer: fine) {
   .slot-card:hover {
-    border-color: color-mix(in srgb, var(--accent) 70%, transparent);
-    box-shadow:
-      0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent),
-      0 2px 4px var(--slot-shadow),
-      0 10px 22px -10px var(--slot-shadow);
+    --slot-ring: color-mix(in srgb, var(--accent) 11%, transparent);
+    --slot-lift: 1;
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   }
 
   .slot-card:hover .slot-wash {
@@ -1890,8 +1891,9 @@ button.overflow-panel-row {
 }
 
 /*
- * The wash: the branch's colour laid behind the leading end of the card,
- * fading out across the text. Faint at rest; full under the pointer.
+ * The wash: the branch's colour breathing out from behind the glyph, gone
+ * before the text starts. Barely there at rest — enough that a card is not
+ * flat white beside its coloured connector — and up under the pointer.
  */
 .slot-wash {
   position: absolute;
@@ -1900,8 +1902,12 @@ button.overflow-panel-row {
   pointer-events: none;
   /* The same stadium the card is, or its corners stand outside the ends. */
   border-radius: 999px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), transparent 55%);
-  opacity: 0.75;
+  background: radial-gradient(
+    circle at 1.35rem 50%,
+    color-mix(in srgb, var(--accent) 16%, transparent),
+    transparent 4.5rem
+  );
+  opacity: 0.55;
   transition: opacity 200ms ease;
 }
 
@@ -1910,23 +1916,27 @@ button.overflow-panel-row {
   z-index: 1;
 }
 
-/* The department glyph, on a tile of the branch's colour. Square-ish rather
-   than round so it reads as a chip on the slot rather than as a second port. */
+/* The department glyph, in a disc of the branch's colour: the one solid spot
+   of colour on the card, and the thing an eye sorts a row of cards by. Round,
+   to echo the stadium it sits in; a soft inner light keeps a saturated disc
+   from looking like a sticker. */
 .slot-card .slot-icon {
   flex: none;
   display: grid;
   place-items: center;
-  width: 1.8rem;
-  height: 1.8rem;
-  border-radius: 0.65rem;
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--accent) 22%, var(--slot-paper)),
-    color-mix(in srgb, var(--accent) 8%, var(--slot-paper))
-  );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
-  color: var(--accent);
-  font-size: 0.82rem;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 999px;
+  /* In the dark, a step down from full strength: a saturated disc on a dark
+     card is the brightest thing in view, and there are dozens of them. */
+  background:
+    radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.28), transparent 60%),
+    light-dark(var(--accent), color-mix(in srgb, var(--accent) 82%, #26272c));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 2px 6px -2px color-mix(in srgb, var(--accent) 60%, transparent);
+  color: #ffffff;
+  font-size: 0.78rem;
   line-height: 1;
 }
 
@@ -1938,16 +1948,16 @@ button.overflow-panel-row {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.06rem;
+  gap: 0.04rem;
 }
 
 .slot-card .slot-kind {
   order: 0;
   font-size: 0.5rem;
   font-weight: 650;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent) 88%, canvastext);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1955,9 +1965,9 @@ button.overflow-panel-row {
 
 .slot-card .slot-name {
   order: 1;
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-weight: 650;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.01em;
   line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
@@ -1966,15 +1976,16 @@ button.overflow-panel-row {
 
 .slot-card .slot-role {
   order: 2;
-  font-size: 0.56rem;
+  font-size: 0.58rem;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* The ports: where a connector arrives (top) and leaves (bottom), capped
-   with a dot in the branch's colour so the line visibly plugs INTO the card. */
+/* The ports: where a connector arrives (top) and leaves (bottom) — a solid
+   bead in the branch's colour with a collar of paper, so the line visibly
+   plugs INTO the card rather than stopping at its edge. */
 .slot-card::before,
 .slot-card::after {
   content: '';
@@ -1985,17 +1996,18 @@ button.overflow-panel-row {
   box-sizing: border-box;
   left: 50%;
   z-index: 2;
-  width: 0.4rem;
-  height: 0.4rem;
-  margin-left: -0.2rem;
+  width: 0.42rem;
+  height: 0.42rem;
+  margin-left: -0.21rem;
   border-radius: 999px;
-  background: var(--slot-paper);
-  border: 1.5px solid var(--accent);
+  background: var(--accent);
+  border: 1.5px solid var(--slot-paper);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
   transition: box-shadow 160ms var(--ease-out);
 }
 
 .slot-card::before {
-  top: calc(-0.2rem - 1px);
+  top: calc(-0.21rem - 1px);
 }
 
 /* The root has no connector arriving, so no inbound port. */
@@ -2006,30 +2018,44 @@ button.overflow-panel-row {
 /* The outbound port, drawn only when something hangs off it. */
 .slot-card::after {
   display: none;
-  bottom: calc(-0.2rem - 1px);
+  bottom: calc(-0.21rem - 1px);
 }
 
 .slot-card.has-children.is-open::after {
   display: block;
 }
 
+/* A closed manager is a STACK: the edge of a second card shows under this
+   one, the way a pile of paper does — "there is more under here", said by
+   the shape before the number is read. Drawn as one more shadow, so it costs
+   no element and moves with the card. */
+.slot-card.has-children:not(.is-open) {
+  box-shadow:
+    0 0 0 3px var(--slot-ring),
+    inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.045)),
+    0 4px 0 -2px var(--slot-paper),
+    0 4px 0 -1px var(--slot-edge),
+    0 1px 2px var(--slot-shadow),
+    0 calc(6px + 4px * var(--slot-lift)) calc(12px + 8px * var(--slot-lift)) -6px
+      light-dark(rgba(20, 24, 36, calc(0.12 + 0.06 * var(--slot-lift))), rgba(0, 0, 0, 0.55));
+}
+
 .slot-more {
   position: absolute;
-  right: 0.7rem;
+  right: 0.65rem;
   top: 50%;
   z-index: 2;
   transform: translateY(-50%);
   display: none;
   place-items: center;
-  width: 1rem;
-  height: 1rem;
+  height: 1.05rem;
   border-radius: 999px;
-  /* Tinted rather than solid: a row of saturated discs was the loudest thing
-     on a calm card, louder than the name. */
-  background: color-mix(in srgb, var(--accent) 14%, var(--slot-paper));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
-  color: var(--accent);
-  font-size: 0.58rem;
+  /* Neutral, with the number in the branch's colour: a row of tinted discs
+     was the loudest thing on a calm card, louder than the name. */
+  background: light-dark(#f2f3f5, #313238);
+  box-shadow: inset 0 0 0 1px var(--slot-edge);
+  color: color-mix(in srgb, var(--accent) 85%, canvastext);
+  font-size: 0.56rem;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -2046,9 +2072,9 @@ button.overflow-panel-row {
  * like it.
  */
 .slot-card.is-hub {
-  --slot-shadow: light-dark(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.5));
-  border-color: light-dark(transparent, rgba(255, 255, 255, 0.1));
-  background: var(--slot-hub);
+  --slot-edge: light-dark(transparent, rgba(255, 255, 255, 0.1));
+  --slot-shadow: light-dark(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.5));
+  background: linear-gradient(rgba(255, 255, 255, 0.06), transparent 60%), var(--slot-hub);
   color: #ffffff;
 }
 
@@ -2058,34 +2084,32 @@ button.overflow-panel-row {
 
 .slot-card.is-hub .slot-kind,
 .slot-card.is-hub .slot-role {
-  color: rgba(255, 255, 255, 0.62);
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .slot-card.is-hub .slot-icon {
-  background: rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   color: #ffffff;
 }
 
 .slot-card.is-hub::after {
-  background: var(--slot-hub);
-  border-color: rgba(255, 255, 255, 0.8);
+  background: #ffffff;
+  border-color: var(--slot-hub);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .slot-card.is-hub:hover {
+    --slot-ring: light-dark(rgba(31, 32, 38, 0.1), rgba(255, 255, 255, 0.06));
     border-color: light-dark(transparent, rgba(255, 255, 255, 0.18));
-    box-shadow:
-      0 0 0 3px light-dark(rgba(37, 38, 43, 0.1), rgba(255, 255, 255, 0.06)),
-      0 2px 4px var(--slot-shadow),
-      0 10px 22px -10px var(--slot-shadow);
   }
-}
 
-@media (hover: hover) and (pointer: fine) {
   .slot-card:hover::before,
   .slot-card:hover::after {
-    box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+      0 0 0 3.5px color-mix(in srgb, var(--accent) 16%, transparent);
   }
 }
 
@@ -2094,23 +2118,18 @@ button.overflow-panel-row {
    the pan sweeps past. */
 @media (hover: hover) and (pointer: fine) {
   .klad-overlay[data-klad-moving] .slot-card:hover {
-    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-    box-shadow:
-      0 1px 2px var(--slot-shadow),
-      0 6px 16px -8px var(--slot-shadow);
-  }
-
-  .klad-overlay[data-klad-moving] .slot-card.is-hub:hover {
-    border-color: light-dark(transparent, rgba(255, 255, 255, 0.1));
+    --slot-ring: transparent;
+    --slot-lift: 0;
+    border-color: var(--slot-edge);
   }
 
   .klad-overlay[data-klad-moving] .slot-card:hover .slot-wash {
-    opacity: 0.75;
+    opacity: 0.55;
   }
 
   .klad-overlay[data-klad-moving] .slot-card:hover::before,
   .klad-overlay[data-klad-moving] .slot-card:hover::after {
-    box-shadow: none;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
   }
 }
 
@@ -2495,8 +2514,8 @@ button.overflow-panel-row {
 .slot-more {
   box-sizing: border-box;
   width: auto;
-  min-width: 1rem;
-  padding: 0 0.2rem;
+  min-width: 1.05rem;
+  padding: 0 0.3rem;
 }
 
 /* Four chips and the toggle share one line, and a four-digit subtree count
