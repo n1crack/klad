@@ -1630,6 +1630,15 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     return false
   }
 
+  /** What `setLinks` was last given — see `applyData`. */
+  let sentLinks: Int32Array | null = null
+  const sameLinks = (a: Int32Array | null, b: Int32Array | null): boolean => {
+    if (a === null || b === null) return a === b
+    if (a.length !== b.length) return false
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+    return true
+  }
+
   /** `Options.links` as SOURCE-index pairs for the CURRENT tree, or `null`
    * when there are none. Ids not in the tree are skipped — see the option. */
   const linkSourcePairs = (): Int32Array | null => {
@@ -2092,8 +2101,13 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // way the pruning masks would.
     edgeFlow = edgeFlowMask()
     chartHost.setEdgeFlow(edgeFlow)
-    // Same reasoning: links change nothing about the layout.
-    chartHost.setLinks(linkSourcePairs())
+    // Same reasoning: links change nothing about the layout. Only sent when
+    // they changed, since in worker mode every message costs a render.
+    const links = linkSourcePairs()
+    if (!sameLinks(links, sentLinks)) {
+      sentLinks = links
+      chartHost.setLinks(links)
+    }
     // The THIRD thing in this function subject to that same hazard, and the
     // one that was quietly carrying a stale index: `isolatedIndex`. Held by
     // id and resolved here, so an edit that renumbers the tree does not leave
