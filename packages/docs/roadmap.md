@@ -247,7 +247,7 @@ fling, a second click — outranks it.
 1.9 carried no features: it repaired the published type declarations, and added
 a check that reads them the way a consumer does.
 
-## 1.11 — a chart you would put on a home page
+## 1.11 — released: a chart you would put on a home page
 
 Everything here is a token, and every one of them defaults to what the chart
 already did. It is one release's worth of the difference between a diagram that
@@ -269,6 +269,29 @@ is correct and one somebody wants to look at.
 The playground's **Lit branches** example is built out of exactly these, and it
 is the chart on this site's home page — live, not a picture. A hover there
 lights the whole route back to the root.
+
+## 1.12 — released: MIT
+
+Klad is MIT-licensed from 1.12 on. Versions up to and including 1.11.2 were
+AGPL-3.0-or-later with a commercial option. No source changed, so nothing a
+consumer imports moves.
+
+## 1.13 — released: a wheel in families of colour, and a list that scrolls
+
+- **`paletteDrift`** — a branch's hue spreads across its children, and again,
+  half as widely, at each level below. A sunburst where one branch holds most
+  of the tree stopped being most of one colour: a blue branch now reads as
+  cyan, blue and indigo sub-branches. `branchStructure(tree)` exposes the same
+  numbers, so an export matches the canvas. Sectors have rounded corners.
+- **`scroll`** — a chart that behaves like a list, for the `file` layout above
+  all. The zoom stays at 1:1, the wheel scrolls instead of zooming, a scrollbar
+  appears once the rows run past the bottom, and at the end of the list the
+  wheel goes on to the page rather than trapping it.
+- **Cards and connectors move as one.** The worker hands each frame back as a
+  bitmap that goes on screen in the same task as the DOM cards placed from it,
+  so a pan or an expand no longer shows connectors trailing their cards.
+- **A chart that fits opens centred** instead of hanging from a root pinned to
+  the top of an otherwise empty frame.
 
 ## 2.0 — beyond trees
 
