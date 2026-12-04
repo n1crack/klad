@@ -283,8 +283,10 @@ export const DEPARTMENT_COLOR: Record<Department, string> = {
  */
 // Neighbours are far apart on the wheel — the first two are the two branches a
 // visitor sees open, so they are the pair that has to read as two at a glance:
-// a cool violet against a warm coral, rather than two blues.
-export const SLOT_PALETTE = ['#7c6cf2', '#f2715a', '#14b8a6', '#e0a30b', '#3b8beb', '#e0559f'] as const
+// the site's own blue (see the docs theme's `--vp-c-brand-*`, which picked it
+// to match this app) against its complement, a warm coral — one product, with
+// one accent of its own, rather than two blues or a second brand colour.
+export const SLOT_PALETTE = ['#4f7df3', '#f2715a', '#14b8a6', '#e0a30b', '#8b6cf2', '#e0559f'] as const
 
 /**
  * The nodes the showcase starts with open — the root, both of its children,
