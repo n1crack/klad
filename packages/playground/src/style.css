@@ -3240,6 +3240,25 @@ button.overflow-panel-row {
   box-shadow: none;
 }
 
+/* In a frame, a wheel turned at the end of a scrolling chart (`Options.scroll`)
+   is left alone so the page around the frame scrolls on — and the rules at
+   the top of this file that stop the app's own root from rubber-banding would
+   stop it there instead. An embedded app has no page of its own to protect. */
+html:has(#app[data-embed]),
+html:has(#app[data-embed]) body {
+  overscroll-behavior: auto;
+}
+
+/* A file tree in a wide frame: a column, centred, the width of a file
+   explorer — rather than a narrow list hugging the left edge of a box three
+   times its width. The scrollbar comes with it, at the column's own edge. */
+#app[data-embed] .surface.is-file .surface-chart {
+  /* Auto margins between a zero left and right, not a translate: a canvas
+     moved by half of an odd width lands between pixels and draws soft. */
+  width: min(100%, 30rem);
+  margin-inline: auto;
+}
+
 /* The way out of the frame and into the playground proper. Bottom-right,
    where it is furthest from the root of a top-down chart and so least likely
    to sit over anything. */
