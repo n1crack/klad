@@ -44,7 +44,7 @@ function syncToggleButton(container: HTMLElement, context: NodeContext): void {
       toggleBtn.className = 'toggle-btn'
       container.append(toggleBtn)
     }
-    toggleBtn.textContent = context.open ? '−' : '+'
+    setText(toggleBtn, context.open ? '−' : '+')
     toggleBtn.onclick = (event) => {
       event.stopPropagation()
       context.toggle()
@@ -76,7 +76,7 @@ function renderCard(element: HTMLElement, context: NodeContext): void {
   // nodes it stands for, and a click that opens a list you can pick from.
   const over = context.overflow
   card.classList.toggle('is-overflow', over !== null)
-  card.querySelector('strong')!.textContent = over === null ? String(item.name ?? '') : overflowLabel(over)
+  setText(card.querySelector('strong')!, over === null ? String(item.name ?? '') : overflowLabel(over))
   card.querySelector('small')!.textContent =
     over === null ? String(item.title ?? '') : 'Click to search and pick'
   card.onclick = over === null ? null : () => openPickerFor(card, over, context.id)
@@ -129,7 +129,7 @@ function renderRow(element: HTMLElement, context: NodeContext): void {
   // is already on: the thing that was just clicked. It also stops rotating —
   // a chevron that pointed down at a row with nothing under it would be
   // claiming the branch is open when it is still on its way.
-  chevron.textContent = context.loading ? '⋯' : context.hasChildren ? '▸' : ''
+  setText(chevron, context.loading ? '⋯' : context.hasChildren ? '▸' : '')
   chevron.classList.toggle('is-open', context.open && !context.loading)
   chevron.classList.toggle('is-loading', context.loading)
   chevron.disabled = !context.hasChildren
@@ -139,11 +139,11 @@ function renderRow(element: HTMLElement, context: NodeContext): void {
     context.toggle()
   }
   const icon = row.querySelector<HTMLSpanElement>('.file-icon')!
-  icon.textContent = fields.icon
+  setText(icon, fields.icon)
   icon.classList.toggle('is-chip', fields.iconColour !== '')
   icon.style.background = fields.iconColour
-  row.querySelector<HTMLSpanElement>('.file-name')!.textContent = fields.primary
-  row.querySelector<HTMLSpanElement>('.file-size')!.textContent = fields.secondary
+  setText(row.querySelector<HTMLSpanElement>('.file-name')!, fields.primary)
+  setText(row.querySelector<HTMLSpanElement>('.file-size')!, fields.secondary)
   row.classList.toggle('is-folder', isBranchRow(context.item, context.hasChildren))
 }
 
@@ -164,10 +164,10 @@ function renderAvatar(element: HTMLElement, context: NodeContext): void {
   const item = context.item
   const department = (item.department as Department | undefined) ?? 'Executive'
   const avatarEl = card.querySelector<HTMLDivElement>('.avatar-circle')!
-  avatarEl.textContent = initials(String(item.name ?? ''))
+  setText(avatarEl, initials(String(item.name ?? '')))
   avatarEl.style.background = DEPARTMENT_COLOR[department]
-  card.querySelector('strong')!.textContent = String(item.name ?? '')
-  card.querySelector('small')!.textContent = String(item.title ?? '')
+  setText(card.querySelector('strong')!, String(item.name ?? ''))
+  setText(card.querySelector('small')!, String(item.title ?? ''))
   syncToggleButton(card, context)
 }
 
@@ -202,8 +202,8 @@ function renderMonogram(element: HTMLElement, context: NodeContext): void {
   const item = context.item
   const department = (item.department as Department | undefined) ?? 'Executive'
   card.style.setProperty('--accent', DEPARTMENT_COLOR[department])
-  card.querySelector<HTMLDivElement>('.monogram-circle')!.textContent = initials(String(item.name ?? ''))
-  card.querySelector('.monogram-name')!.textContent = String(item.name ?? '')
+  setText(card.querySelector<HTMLDivElement>('.monogram-circle')!, initials(String(item.name ?? '')))
+  setText(card.querySelector('.monogram-name')!, String(item.name ?? ''))
   syncToggleButton(card, context)
 }
 
@@ -241,16 +241,33 @@ function renderSlot(element: HTMLElement, context: NodeContext): void {
   const item = context.item
   const department = (item.department as Department | undefined) ?? 'Executive'
   const accent = slotBranchColour(SHARED_DATA, String(item.id))
-  card.style.setProperty('--accent', accent ?? 'var(--slot-hub)')
+  // Called on every frame the chart draws, for every card on screen, and on
+  // almost every one of them nothing has changed. So nothing is written that
+  // is already there: setting a custom property or a text node — even to
+  // the value it holds — makes the browser restyle (and for text, re-lay
+  // out) the card, and on a toggle that was a dozen cards restyled sixty
+  // times a second for no visible difference. The class toggles need no
+  // guard: `toggle` with a force already changes nothing when the class is
+  // as asked.
+  const accentValue = accent ?? 'var(--slot-hub)'
+  if (card.dataset.accent !== accentValue) {
+    card.dataset.accent = accentValue
+    card.style.setProperty('--accent', accentValue)
+  }
   card.classList.toggle('is-hub', accent === null)
   card.classList.toggle('has-children', context.hasChildren)
   card.classList.toggle('is-open', context.open)
   card.classList.toggle('is-root', context.depth === 0)
-  card.querySelector('.slot-more')!.textContent = formatCount(Number(item.headcount ?? 0))
-  card.querySelector('.slot-icon')!.textContent = DEPARTMENT_GLYPH[department]
-  card.querySelector('.slot-kind')!.textContent = department
-  card.querySelector('.slot-role')!.textContent = String(item.title ?? '')
-  card.querySelector('.slot-name')!.textContent = String(item.name ?? '')
+  setText(card.querySelector('.slot-more')!, formatCount(Number(item.headcount ?? 0)))
+  setText(card.querySelector('.slot-icon')!, DEPARTMENT_GLYPH[department])
+  setText(card.querySelector('.slot-kind')!, department)
+  setText(card.querySelector('.slot-role')!, String(item.title ?? ''))
+  setText(card.querySelector('.slot-name')!, String(item.name ?? ''))
+}
+
+/** Sets an element's text only when it differs — see `renderSlot`. */
+function setText(element: Element, text: string): void {
+  if (element.textContent !== text) element.textContent = text
 }
 
 /** Department-coloured accent + department and headcount badges. */
@@ -270,19 +287,19 @@ function renderStatus(element: HTMLElement, context: NodeContext): void {
   const department = (item.department as Department | undefined) ?? 'Executive'
   const headcount = Number(item.headcount ?? 0)
   card.style.setProperty('--accent', DEPARTMENT_COLOR[department])
-  card.querySelector('strong')!.textContent = String(item.name ?? '')
-  card.querySelector('small')!.textContent = String(item.title ?? '')
+  setText(card.querySelector('strong')!, String(item.name ?? ''))
+  setText(card.querySelector('small')!, String(item.title ?? ''))
 
   const badges = card.querySelector<HTMLDivElement>('.status-badges')!
   badges.innerHTML = ''
   const deptBadge = document.createElement('span')
   deptBadge.className = 'badge badge-dept'
-  deptBadge.textContent = department
+  setText(deptBadge, department)
   badges.append(deptBadge)
   if (headcount > 0) {
     const countBadge = document.createElement('span')
     countBadge.className = 'badge badge-count'
-    countBadge.textContent = `${headcount} report${headcount === 1 ? '' : 's'}`
+    setText(countBadge, `${headcount} report${headcount === 1 ? '' : 's'}`)
     badges.append(countBadge)
   }
   // No toggle button here: at this card's information density (name, title,
@@ -310,9 +327,9 @@ function renderPhoto(element: HTMLElement, context: NodeContext): void {
   const colour = DEPARTMENT_COLOR[department]
   const photoEl = tile.querySelector<HTMLDivElement>('.photo-image')!
   photoEl.style.background = `linear-gradient(155deg, ${colour}, color-mix(in srgb, ${colour} 55%, black))`
-  photoEl.querySelector('span')!.textContent = initials(String(item.name ?? ''))
-  tile.querySelector('strong')!.textContent = String(item.name ?? '')
-  tile.querySelector('small')!.textContent = String(item.title ?? '')
+  setText(photoEl.querySelector('span')!, initials(String(item.name ?? '')))
+  setText(tile.querySelector('strong')!, String(item.name ?? ''))
+  setText(tile.querySelector('small')!, String(item.title ?? ''))
   syncToggleButton(tile, context)
 }
 
@@ -350,9 +367,9 @@ function renderBounds(element: HTMLElement, context: NodeContext): void {
     element.append(card)
   }
   const item = context.item
-  card.querySelector('.bounds-lft')!.textContent = formatCount(context.lft)
-  card.querySelector('.bounds-rgt')!.textContent = formatCount(context.rgt)
-  card.querySelector('strong')!.textContent = String(item.name ?? '')
+  setText(card.querySelector('.bounds-lft')!, formatCount(context.lft))
+  setText(card.querySelector('.bounds-rgt')!, formatCount(context.rgt))
+  setText(card.querySelector('strong')!, String(item.name ?? ''))
   // `rgt - lft` is `2 * descendants + 1`, so the pair carries the subtree size
   // as well as the position. Worth saying on the card, since it is the part
   // people do not expect.
@@ -376,8 +393,8 @@ function renderCounts(element: HTMLElement, context: NodeContext): void {
   const item = context.item
   const department = (item.department as Department | undefined) ?? 'Executive'
   card.style.setProperty('--accent', DEPARTMENT_COLOR[department])
-  card.querySelector('strong')!.textContent = String(item.name ?? '')
-  card.querySelector('small')!.textContent = String(item.title ?? '')
+  setText(card.querySelector('strong')!, String(item.name ?? ''))
+  setText(card.querySelector('small')!, String(item.title ?? ''))
 
   const row = card.querySelector<HTMLDivElement>('.counts-row')!
   const cells: [kind: string, value: string, title: string][] = [
@@ -399,7 +416,7 @@ function renderCounts(element: HTMLElement, context: NodeContext): void {
   }
   cells.forEach((cell, i) => {
     const span = row.children[i] as HTMLSpanElement
-    span.textContent = cell[1]
+    setText(span, cell[1])
     span.title = cell[2]
   })
   syncToggleButton(card, context)
@@ -432,7 +449,7 @@ function renderDropdown(element: HTMLElement, context: NodeContext): void {
     for (const role of ROLE_OPTIONS) {
       const option = document.createElement('option')
       option.value = role
-      option.textContent = role
+      setText(option, role)
       select.append(option)
     }
     // Without this, the pointerdown that opens the menu also starts a pan.
@@ -441,8 +458,8 @@ function renderDropdown(element: HTMLElement, context: NodeContext): void {
     element.append(card)
   }
   const item = context.item
-  card.querySelector('strong')!.textContent = String(item.name ?? '')
-  card.querySelector('small')!.textContent = String(item.title ?? '')
+  setText(card.querySelector('strong')!, String(item.name ?? ''))
+  setText(card.querySelector('small')!, String(item.title ?? ''))
 
   const select = card.querySelector<HTMLSelectElement>('.dropdown-select')!
   select.value = String(item.access ?? ROLE_OPTIONS[0])
@@ -486,8 +503,8 @@ function renderAccordion(element: HTMLElement, context: NodeContext): void {
     element.append(card)
   }
   const item = context.item
-  card.querySelector('strong')!.textContent = String(item.name ?? '')
-  card.querySelector('small')!.textContent = String(item.title ?? '')
+  setText(card.querySelector('strong')!, String(item.name ?? ''))
+  setText(card.querySelector('small')!, String(item.title ?? ''))
 
   const open = item.detail === true
   const progress = accordionProgress(item)
@@ -507,7 +524,7 @@ function renderAccordion(element: HTMLElement, context: NodeContext): void {
   body.style.opacity = String(progress)
 
   const disclosure = card.querySelector<HTMLButtonElement>('.accordion-btn')!
-  disclosure.textContent = open ? 'Hide details' : 'Details'
+  setText(disclosure, open ? 'Hide details' : 'Details')
   disclosure.setAttribute('aria-expanded', String(open))
   disclosure.onclick = (event) => {
     event.stopPropagation()
@@ -542,8 +559,8 @@ function renderActions(element: HTMLElement, context: NodeContext): void {
     element.append(card)
   }
   const item = context.item
-  card.querySelector('strong')!.textContent = String(item.name ?? '')
-  card.querySelector('small')!.textContent = String(item.title ?? '')
+  setText(card.querySelector('strong')!, String(item.name ?? ''))
+  setText(card.querySelector('small')!, String(item.title ?? ''))
 
   const bar = card.querySelector<HTMLDivElement>('.actions-bar')!
   const buttons: [glyph: string, title: string, onClick: () => void][] = [
@@ -577,7 +594,7 @@ function renderActions(element: HTMLElement, context: NodeContext): void {
   }
   buttons.forEach((spec, i) => {
     const button = bar.children[i] as HTMLButtonElement
-    button.textContent = spec[0]
+    setText(button, spec[0])
     button.title = spec[1]
     button.classList.toggle('is-on', i === 0 && item.starred === true)
     // The last button is the chart's own toggle, and a leaf has nothing to
