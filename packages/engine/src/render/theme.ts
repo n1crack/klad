@@ -235,6 +235,14 @@ export interface Theme {
    */
   sectorGap: number
   /**
+   * Corner radius of a sunburst sector, in screen pixels. Each corner is cut
+   * as an arc tangent to the sector's side and its edge, and shrinks to what
+   * a thin or narrow sector has room for. Paired with a wider `sectorGap` it
+   * reads as separate tiles rather than one disc cut into slices. 0, the
+   * default, keeps square corners.
+   */
+  sectorRadius: number
+  /**
    * The label colour used where `labelColour` would be unreadable — on a dark
    * sector fill, under a light-mode theme. Sector labels pick whichever of the
    * two has more contrast against the fill actually behind them, per sector;
@@ -326,6 +334,7 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   hubFill: '#f0efec',
   surface: '#ffffff',
   sectorGap: 1.5,
+  sectorRadius: 0,
   labelColourInverse: '#ffffff',
   dropStroke: '#16a34a',
   dropRefusedStroke: '#dc2626',

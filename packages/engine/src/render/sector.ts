@@ -90,6 +90,12 @@ export function normaliseUpright(angle: number): number {
  * Three shapes, because a sunburst genuinely contains all three: a full disc
  * (the hub, `r0 === 0` spanning the whole turn), a full ring (a single-child
  * generation), and the ordinary wedge.
+ *
+ * `radius` rounds the wedge's corners: each one becomes a small circle tangent
+ * to the radial side and to the arc it meets. The radius shrinks per corner
+ * to what the sector has room for — half its thickness, and whatever keeps
+ * the two corners on one arc from overlapping — so a thin sliver comes out
+ * as a pill rather than a knot. Full rings and discs have no corners.
  */
 export function sectorPath(
   ctx: RenderContext2D,
@@ -99,6 +105,7 @@ export function sectorPath(
   r1: number,
   a0: number,
   a1: number,
+  radius = 0,
 ): void {
   const full = a1 - a0 >= TAU - 1e-9
   if (full) {
@@ -113,18 +120,85 @@ export function sectorPath(
     ctx.closePath()
     return
   }
-  if (r0 <= 0) {
-    ctx.moveTo(cx, cy)
+  const half = (a1 - a0) / 2
+  const sinHalf = Math.sin(Math.min(half, Math.PI / 2))
+  const cap = Math.max(0, (r1 - Math.max(0, r0)) / 2)
+  // Outer corner: its circle sits inside the outer arc, so its centre is at
+  // `r1 - ro` and it reaches `asin(ro / (r1 - ro))` round from the side.
+  const ro = Math.min(radius, cap, (r1 * sinHalf) / (1 + sinHalf))
+  // Inner corner: outside the inner arc, centre at `r0 + ri`.
+  const ri = r0 > 0 ? Math.min(radius, cap, sinHalf < 1 ? (r0 * sinHalf) / (1 - sinHalf) : radius) : 0
+  if (ro < 0.5 && ri < 0.5) {
+    if (r0 <= 0) {
+      ctx.moveTo(cx, cy)
+      ctx.lineTo(cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0))
+      ctx.arc(cx, cy, r1, a0, a1, false)
+      ctx.closePath()
+      return
+    }
+    ctx.moveTo(cx + r0 * Math.cos(a0), cy + r0 * Math.sin(a0))
     ctx.lineTo(cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0))
     ctx.arc(cx, cy, r1, a0, a1, false)
+    ctx.lineTo(cx + r0 * Math.cos(a1), cy + r0 * Math.sin(a1))
+    ctx.arc(cx, cy, r0, a1, a0, true)
     ctx.closePath()
     return
   }
-  ctx.moveTo(cx + r0 * Math.cos(a0), cy + r0 * Math.sin(a0))
-  ctx.lineTo(cx + r1 * Math.cos(a0), cy + r1 * Math.sin(a0))
-  ctx.arc(cx, cy, r1, a0, a1, false)
-  ctx.lineTo(cx + r0 * Math.cos(a1), cy + r0 * Math.sin(a1))
-  ctx.arc(cx, cy, r0, a1, a0, true)
+  const HALF_PI = Math.PI / 2
+  const dO = r1 - ro
+  // Never past the middle: two corners that meet leave the arc between them
+  // empty, and a float a hair past it would make `arc` sweep the long way.
+  const tO = Math.min(half, Math.asin(Math.min(1, ro / dO)))
+  const sideO = dO * Math.cos(tO)
+  // Start on side a0, where the inner end of the straight edge is.
+  if (r0 <= 0) {
+    ctx.moveTo(cx, cy)
+  } else if (ri < 0.5) {
+    ctx.moveTo(cx + r0 * Math.cos(a0), cy + r0 * Math.sin(a0))
+  } else {
+    const dI = r0 + ri
+    const sideI = dI * Math.cos(Math.min(half, Math.asin(Math.min(1, ri / dI))))
+    ctx.moveTo(cx + sideI * Math.cos(a0), cy + sideI * Math.sin(a0))
+  }
+  ctx.lineTo(cx + sideO * Math.cos(a0), cy + sideO * Math.sin(a0))
+  if (ro >= 0.5) {
+    ctx.arc(cx + dO * Math.cos(a0 + tO), cy + dO * Math.sin(a0 + tO), ro, a0 - HALF_PI, a0 + tO, false)
+    if (a1 - tO > a0 + tO) ctx.arc(cx, cy, r1, a0 + tO, a1 - tO, false)
+    ctx.arc(cx + dO * Math.cos(a1 - tO), cy + dO * Math.sin(a1 - tO), ro, a1 - tO, a1 + HALF_PI, false)
+  } else {
+    ctx.arc(cx, cy, r1, a0, a1, false)
+  }
+  if (r0 <= 0) {
+    ctx.closePath()
+    return
+  }
+  if (ri < 0.5) {
+    ctx.lineTo(cx + r0 * Math.cos(a1), cy + r0 * Math.sin(a1))
+    ctx.arc(cx, cy, r0, a1, a0, true)
+    ctx.closePath()
+    return
+  }
+  const dI = r0 + ri
+  const tI = Math.min(half, Math.asin(Math.min(1, ri / dI)))
+  const sideI = dI * Math.cos(tI)
+  ctx.lineTo(cx + sideI * Math.cos(a1), cy + sideI * Math.sin(a1))
+  ctx.arc(
+    cx + dI * Math.cos(a1 - tI),
+    cy + dI * Math.sin(a1 - tI),
+    ri,
+    a1 + HALF_PI,
+    a1 - tI + Math.PI,
+    false,
+  )
+  if (a1 - tI > a0 + tI) ctx.arc(cx, cy, r0, a1 - tI, a0 + tI, true)
+  ctx.arc(
+    cx + dI * Math.cos(a0 + tI),
+    cy + dI * Math.sin(a0 + tI),
+    ri,
+    a0 + tI + Math.PI,
+    a0 + 3 * HALF_PI,
+    false,
+  )
   ctx.closePath()
 }
 

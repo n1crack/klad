@@ -166,3 +166,69 @@ describe('labelPlacement', () => {
     expect(labelPlacement(100, 100, 0, Math.PI, LH)).toBeNull()
   })
 })
+
+describe('sectorPath with rounded corners', () => {
+  // Records every point the path passes through, sampling each arc, so the
+  // shape can be checked against the annulus it must stay inside.
+  function trace(r0: number, r1: number, a0: number, a1: number, radius: number): Array<[number, number]> {
+    const points: Array<[number, number]> = []
+    const ctx = {
+      moveTo: (x: number, y: number) => points.push([x, y]),
+      lineTo: (x: number, y: number) => points.push([x, y]),
+      arc: (x: number, y: number, r: number, s: number, e: number, ccw?: boolean) => {
+        let sweep = e - s
+        if (ccw === true && sweep > 0) sweep -= Math.PI * 2
+        if (ccw !== true && sweep < 0) sweep += Math.PI * 2
+        for (let t = 0; t <= 16; t++) {
+          const a = s + (sweep * t) / 16
+          points.push([x + r * Math.cos(a), y + r * Math.sin(a)])
+        }
+      },
+      closePath: () => {},
+    }
+    sectorPath(ctx as never, 0, 0, r0, r1, a0, a1, radius)
+    return points
+  }
+
+  it('stays inside the sector it rounds', () => {
+    for (const [r0, r1, a0, a1] of [
+      [40, 80, 0.2, 1.4],
+      [40, 44, 0.2, 0.25],
+      [0, 80, 1, 2],
+      [100, 160, 3, 3.02],
+    ] as const) {
+      for (const [x, y] of trace(r0, r1, a0, a1, 6)) {
+        const r = Math.hypot(x, y)
+        expect(r).toBeGreaterThanOrEqual(r0 - 1e-6)
+        expect(r).toBeLessThanOrEqual(r1 + 1e-6)
+        if (r > 1e-6) {
+          let a = Math.atan2(y, x)
+          if (a < a0 - 1e-6) a += Math.PI * 2
+          expect(a).toBeGreaterThanOrEqual(a0 - 1e-6)
+          expect(a).toBeLessThanOrEqual(a1 + 1e-6)
+        }
+      }
+    }
+  })
+
+  it('is continuous: each segment starts where the last one ended', () => {
+    const gaps: number[] = []
+    let last: [number, number] | null = null
+    const ctx = {
+      moveTo: (x: number, y: number) => (last = [x, y]),
+      lineTo: (x: number, y: number) => {
+        gaps.push(Math.hypot(x - last![0], y - last![1]))
+        last = [x, y]
+      },
+      arc: (x: number, y: number, r: number, s: number, e: number) => {
+        gaps.push(Math.hypot(x + r * Math.cos(s) - last![0], y + r * Math.sin(s) - last![1]))
+        last = [x + r * Math.cos(e), y + r * Math.sin(e)]
+      },
+      closePath: () => {},
+    }
+    sectorPath(ctx as never, 10, 20, 40, 80, 0.2, 1.4, 6)
+    // lineTo segments move by design; the arcs must start where the path is.
+    const arcGaps = gaps.filter((_, i) => i !== 0 && i !== 4)
+    for (const g of arcGaps) expect(g).toBeLessThan(1e-6)
+  })
+})

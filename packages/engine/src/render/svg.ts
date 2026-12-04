@@ -605,7 +605,16 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
       // animate; an export is a still, and an empty path in it is just bytes.
       if (!isSectorVisible(r0, r1, a0, a1)) continue
       recorder.beginPath()
-      sectorPath(recorder, sectors[s]! + offsetX, sectors[s + 1]! + offsetY, r0, r1, a0, a1)
+      sectorPath(
+        recorder,
+        sectors[s]! + offsetX,
+        sectors[s + 1]! + offsetY,
+        r0,
+        r1,
+        a0,
+        a1,
+        theme.sectorRadius,
+      )
       const fill = fills === null ? theme.nodeFill : (fills[i] ?? theme.nodeFill)
       nodeParts.push(`<path class="s" fill="${escapeXml(fill)}" d="${recorder.data()}"/>`)
     }

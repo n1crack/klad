@@ -1327,7 +1327,9 @@ export const LAYOUT_PRESETS: Record<LayoutName, LayoutPreset> = {
     // most of the wheel one blue. A drift gives that folder's sub-folders
     // their own hues within its family — cyan to indigo — so the biggest part
     // of the picture is the most detailed one, not the flattest.
-    theme: { paletteDrift: 32 },
+    // Rounded tiles with a real gap between them, rather than one disc cut
+    // by hairlines: each sector reads as an object you can point at.
+    theme: { paletteDrift: 32, sectorGap: 3, sectorRadius: 5 },
     blurb: 'Nested arc segments, coloured by branch. Click a segment to drill into it.',
   },
 }
