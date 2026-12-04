@@ -51,7 +51,18 @@
     // than it looks like: `restrict-template-expressions` stays on and still
     // catches the same value reaching a template literal WITHOUT the coercion,
     // which is where it does read as a mistake — it caught two.
-    "typescript/no-base-to-string": "off"
+    "typescript/no-base-to-string": "off",
+
+    // Both arrived with oxlint 1.96 and reported 19 between them; none was a
+    // defect. `react/refs` fired 11 times: the React adapter's "latest ref"
+    // writes (`childrenRef.current = children`, read later by callbacks set
+    // up once) are the deliberate pattern that keeps a new render-prop
+    // identity from recreating the chart, and several playground hits read a
+    // ref inside a closure that only runs after render. The other 8 were
+    // `void x` used on purpose to mark a binding as read in tests and type
+    // tests — exactly what `no-meaningless-void-operator` forbids.
+    "react/refs": "off",
+    "typescript/no-meaningless-void-operator": "off"
   },
 
   "overrides": [
