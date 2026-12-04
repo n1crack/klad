@@ -90,6 +90,14 @@ export interface InputCallbacks {
    * start a momentum coast from this.
    */
   onRelease(vx: number, vy: number): void
+  /**
+   * Offered every wheel turn first, in screen px. `null`: not a scrolling
+   * chart, zoom as usual. `true`: the chart scrolled. `false`: it is a
+   * scrolling chart but there was nowhere to go — the list is at its end — so
+   * the event is left alone and the PAGE scrolls instead, the way a scrolling
+   * box hands a wheel on to its parent. Optional; absent means `null`.
+   */
+  onScrollWheel?(dx: number, dy: number): boolean | null
 }
 
 const WHEEL_STEP = 1.0015
@@ -402,6 +410,20 @@ export function attachInput(
   }
 
   const onWheel = (event: WheelEvent): void => {
+    // A pinch on a trackpad arrives as ctrl+wheel; a scrolling chart has a
+    // fixed zoom, so that is neither a scroll nor a zoom — but it is still
+    // ours, or the browser zooms the whole page instead.
+    if (!event.ctrlKey && callbacks.onScrollWheel !== undefined) {
+      // Lines and pages to pixels, as a scrolling element would read them.
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? host.clientHeight : 1
+      const scrolled = callbacks.onScrollWheel(event.deltaX * unit, event.deltaY * unit)
+      if (scrolled === false) return
+      if (scrolled === true) {
+        event.preventDefault()
+        callbacks.cancelAnimation()
+        return
+      }
+    }
     event.preventDefault()
     callbacks.cancelAnimation()
     const point = localPoint(event)

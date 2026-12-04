@@ -37,6 +37,7 @@ createKlad(document.getElementById('tree')!, {
   rowGap: 2,
   nodeSize: { w: 340, h: 30 },
   toggleOnNodeClick: true,
+  scroll: true, // scroll like a list, with a scrollbar; no zoom
   label: (item) => String(item.name ?? ''),
 })
 ```
@@ -47,6 +48,10 @@ checkbox, a badge or a size column. See [Node content](/guide/node-content).
 
 ## Tree view features
 
+- **Scrolls like a list.** With `scroll: true` the rows stay at their real
+  size, the wheel and trackpad move down the list, and a scrollbar appears
+  once it is longer than its box. At the end of the list, the wheel scrolls the
+  page.
 - **Expand and collapse**, with any branches closed at the start
   (`collapsedByDefault`).
 - **Lazy loading.** Mark nodes that may have children and fetch them the first

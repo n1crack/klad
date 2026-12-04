@@ -53,6 +53,7 @@ import { attachInput } from './input.js'
 import { attachKeys } from './keys.js'
 import { attachMarquee, pointInPolygon } from './marquee.js'
 import { createMinimap, type Minimap, type MinimapOptions } from './minimap.js'
+import { createScrollbar, type Scrollbar } from './scrollbar.js'
 import { createDragGhost } from './drag-ghost.js'
 import { createOverlay } from './overlay.js'
 
@@ -547,6 +548,26 @@ export interface Options {
    * both.
    */
   lockPan?: boolean
+  /**
+   * Read the chart as a scrolling list rather than a canvas to roam: the zoom
+   * is held at 1:1, the content is kept inside the box, the wheel and the
+   * trackpad scroll it instead of zooming, and a scrollbar appears on the
+   * right edge once it runs past the bottom.
+   *
+   * For the layouts that are lists — `'file'` above all — where the reader
+   * expects a file explorer to behave like one, and where zooming out to see
+   * the whole thing turns readable rows into hairlines. A chart shorter than
+   * its box sits at the top and does not move up or down; one narrower than
+   * its box is held at the leading edge (the right one under `rtl`). A wheel
+   * turned at the end of the list is left to the page, so a chart embedded in
+   * an article does not trap the reader's scroll.
+   *
+   * Every way of moving the camera still works and is held to the same
+   * bounds — a drag, a fling, the keyboard, a toggle's anchor. `zoomLimits`
+   * are ignored while it is on, and `fit()` scrolls to the top. Default
+   * `false`.
+   */
+  scroll?: boolean
   /**
    * What a node is WORTH, for the layouts that divide a fixed extent between
    * siblings. The sunburst, today: with no weight every leaf takes an equal
@@ -1430,6 +1451,8 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   let theme = resolveTheme(options.theme)
   /** `Options.lockPan`, live — see `constrainCamera` and `api.setLockPan`. */
   let panLocked = options.lockPan === true
+  /** `Options.scroll`, live — see `scrollCamera`. */
+  let scrollMode = options.scroll === true
   const configuredLimits = options.zoomLimits ?? DEFAULT_LIMITS
 
   /**
@@ -1857,6 +1880,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   let renderAlphaBySource: Map<number, number> | null = null
 
   let minimap: Minimap | null = null
+  let scrollbar: Scrollbar | null = null
   // Identity check, not a dirty flag some mutation sets: `chartHost.boxes` is
   // a fresh array only on an actual relayout (see engine.ts's `layout()`),
   // so comparing references is exactly "did the layout change" — the same
@@ -4093,9 +4117,12 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // previous disc's centre sits off to one side. Cheap enough to check
       // every frame — `constrainCamera` is a rect read and two multiplies —
       // and only applied when it actually moves something.
-      if (panLocked) {
-        const centred = constrainCamera(camera)
-        if (centred.x !== camera.x || centred.y !== camera.y) applyCamera(camera)
+      // The same holds for `scroll`: a folder closing shortens the list, and
+      // a box resized taller can make room for all of it.
+      if (panLocked || scrollMode) {
+        const held = constrainCamera(camera)
+        if (held.x !== camera.x || held.y !== camera.y || held.k !== camera.k) applyCamera(camera)
+        else syncScrollbar()
       }
       // Runs after the relayout above, so it sees the boxes the toggle actually
       // produced rather than stale ones from before it.
@@ -4372,6 +4399,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    * translation is exactly what is being discarded.
    */
   const constrainCamera = (next: Camera): Camera => {
+    if (scrollMode) return scrollCamera(next)
     if (!panLocked) return next
     const rect = host.getBoundingClientRect()
     // Nothing laid out yet — an empty `bounds` would centre on the origin,
@@ -4380,10 +4408,66 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     return centreOn(next, bounds, { width: rect.width, height: rect.height })
   }
 
+  /**
+   * `scroll`, applied to one camera value — the same single choke point
+   * `lockPan` uses, for the same reason (see `constrainCamera`).
+   *
+   * 1:1, and the translation clamped so the content's padded bounds never
+   * leave the box: on an axis where it fits it is pinned to the start, and
+   * on one where it does not it may travel exactly as far as its far edge.
+   * Recomputed against the CURRENT bounds, so a list that shrinks when a
+   * folder closes pulls back into place rather than leaving a gap.
+   */
+  const scrollCamera = (next: Camera): Camera => {
+    if (bounds.maxX <= bounds.minX && bounds.maxY <= bounds.minY) return next
+    const size = hostSize()
+    const k = 1
+    const leading = currentOptions.rtl === true ? 'right' : 'left'
+    const fitsAcross = (bounds.maxX - bounds.minX) * k + FIT_PADDING * 2 <= size.width
+    const left = FIT_PADDING - bounds.minX * k
+    const right = size.width - FIT_PADDING - bounds.maxX * k
+    const x = fitsAcross ? (leading === 'left' ? left : right) : Math.min(left, Math.max(right, next.x))
+    const top = FIT_PADDING - bounds.minY * k
+    const bottom = size.height - FIT_PADDING - bounds.maxY * k
+    const y = bottom >= top ? top : Math.min(top, Math.max(bottom, next.y))
+    return { x, y, k }
+  }
+
+  /** Tells the scrollbar where the content is — see `scrollbar.ts`. */
+  const syncScrollbar = (): void => {
+    if (scrollbar === null) return
+    const size = hostSize()
+    const top = FIT_PADDING - bounds.minY * camera.k
+    const content = (bounds.maxY - bounds.minY) * camera.k + FIT_PADDING * 2
+    scrollbar.update(top - camera.y, Math.max(0, content - size.height), size.height)
+  }
+
+  /** Creates or removes the scrollbar to match `scroll`, and holds the camera to it. */
+  const setupScroll = (): void => {
+    if (scrollMode && scrollbar === null) {
+      scrollbar = createScrollbar(host, {
+        onScrollTo(offset) {
+          const top = FIT_PADDING - bounds.minY * camera.k
+          cancelCameraAnimation()
+          setCameraInstant({ x: camera.x, y: top - offset, k: camera.k })
+        },
+      })
+    } else if (!scrollMode && scrollbar !== null) {
+      scrollbar.destroy()
+      scrollbar = null
+    } else {
+      return
+    }
+    // Turning it on is what pulls the camera into bounds; turning it off
+    // leaves the chart where it was, which is where the reader was looking.
+    applyCamera(camera)
+  }
+
   /** Applies a camera value immediately: no easing, no animation bookkeeping. */
   const applyCamera = (next: Camera): void => {
     camera = constrainCamera(next)
     chartHost.setCamera(camera)
+    syncScrollbar()
     emit('viewportChange', { camera })
     scheduleFrame()
   }
@@ -4927,6 +5011,16 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // moves the camera reports through `setCamera` above, which is
     // `setCameraInstant` — and that drops the anchor.
     cancelAnimation: () => cancelCameraAnimation(false),
+    // Only under `scroll`: the wheel moves the list instead of zooming it,
+    // and a turn that would move nothing — the list is at its end — is
+    // declined, so input.ts leaves it to the page.
+    onScrollWheel: (dx, dy) => {
+      if (!scrollMode) return null
+      const next = constrainCamera(pan(camera, -dx, -dy))
+      if (next.x === camera.x && next.y === camera.y) return false
+      setCameraInstant(next)
+      return true
+    },
     onTap(screenX, screenY, target, modifiers) {
       const world = screenToWorld(camera, screenX, screenY)
       // The on-screen mirror, not `chartHost.hitTest` — a tap resolves against
@@ -6129,6 +6223,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   initOpen()
   applyData()
   setupMinimap()
+  setupScroll()
   resize()
   queueMicrotask(() => emit('ready'))
 
@@ -6147,6 +6242,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       overlay?.destroy()
       a11y?.destroy()
       minimap?.destroy()
+      scrollbar?.destroy()
       chartHost.destroy()
       canvas.remove()
       overlayRoot.remove()
@@ -6158,6 +6254,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // Mirrored into its own variable, so a `lockPan` arriving in `partial`
       // has to be copied across — the same way `theme` is re-resolved below.
       if (partial?.lockPan !== undefined) panLocked = partial.lockPan
+      if (partial?.scroll !== undefined) scrollMode = partial.scroll
       // A new dataset. What was fetched belonged to the old one — its parents
       // may not even be here any more — and keeping it would graft the
       // previous tree's branches onto this one. `refresh()` is the call that
@@ -6185,6 +6282,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       pendingFocus = null
       applyData()
       setupMinimap()
+      setupScroll()
       scheduleFrame()
     },
     subscribe(callback) {

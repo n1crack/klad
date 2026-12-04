@@ -109,6 +109,8 @@ function optionsOf(snapshot: ConfigSnapshot): [key: string, value: unknown][] {
     // dot — neither of which is the chart the reader is looking at.
     'lockPan',
     'zoomLimits',
+    // Same again: a file tree pasted without it zooms instead of scrolling.
+    'scroll',
     'orientation',
     'rtl',
     'collapsedByDefault',
@@ -136,6 +138,9 @@ function optionsOf(snapshot: ConfigSnapshot): [key: string, value: unknown][] {
     'edgeFlow',
   ]) {
     if (declared[key] === undefined) continue
+    // The default, spelled out by `optionsForLayout` only so a layout switch
+    // turns it off — not something a pasted snippet needs to say.
+    if (key === 'scroll' && declared[key] === false) continue
     // An example's own words for a function option, if it wrote any — see
     // `Example.source`. A minified arrow is not a snippet anybody can use.
     const written = example.source?.[key]

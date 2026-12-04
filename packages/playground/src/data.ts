@@ -1289,6 +1289,10 @@ export const LAYOUT_PRESETS: Record<LayoutName, LayoutPreset> = {
       // contributes only the folder guide lines.
       label: () => '',
       toggleOnNodeClick: true,
+      // A file explorer scrolls; it does not zoom. Rows at 1:1, the wheel
+      // moving down the list, and a scrollbar once it runs past the frame —
+      // see `Options.scroll`.
+      scroll: true,
     },
     content: 'row',
     theme: { nodeFill: 'transparent', nodeStroke: 'transparent' },
@@ -1418,7 +1422,11 @@ export function defaultLayoutOf(example: Example): LayoutName {
  */
 export function optionsForLayout(example: Example, layout: LayoutName): Partial<Options> {
   const preset = LAYOUT_PRESETS[layout]!
-  return { ...example.options, ...preset.options, layout }
+  // `scroll` spelled out every time: switching layouts goes through
+  // `update`, which leaves an option it is not given as it was, so leaving
+  // the file layout would otherwise keep a tiered chart scrolling like a list.
+  const scroll = preset.options.scroll ?? example.options.scroll ?? false
+  return { ...example.options, ...preset.options, layout, scroll }
 }
 
 /** The node-content treatment for an example under a given layout. */
