@@ -1,5 +1,25 @@
 # @klad/engine
 
+## 1.13.0
+
+### Minor Changes
+
+- Branch colours with more than one hue, and highlight states that keep them.
+
+  - **`Theme.paletteDrift`.** Spreads a top-level branch's hue across its children, up to the given number of degrees either side, and spreads it again (half as widely) at each level below. A branch that holds most of the tree no longer fills most of a sunburst with one colour: its sub-branches get related hues of their own, such as cyan, blue and indigo for a blue branch. The default `0` keeps one hue per branch, as before.
+  - **`branchStructure(tree)`**, exported from the engine, gives each node's branch, its depth within the branch and its hue shift. The engine and core's export both use it, so an SVG or PNG export has the same colours as the canvas.
+  - **A lit sunburst sector keeps its own outline** under `nodeHighlightRecolours: false`, instead of taking the amber `highlightStroke`. Its label ink is now chosen against the lifted fill, so the label stays readable when the hover lightens a sector on a dark theme.
+
+- Cards and connectors now move as one, and a few rendering faults are gone.
+
+  - **Drag and expand stay in sync.** The worker draws only when asked to render, and hands each frame back as a bitmap that is put on screen in the same task as the DOM cards are placed from it. Connectors no longer trail the cards on a pan, and the boxes under cards growing in on an expand no longer show round their edges.
+  - **`overlayCards` engine option.** When the host puts its own card over every node (core sets it whenever `renderNode` is given), the canvas draws no labels at the full tier, so a second name no longer shows through from behind a card.
+  - **`labelColour: 'transparent'` draws no labels** at all, rather than painting them invisibly — for a chart whose cards carry the text and which should show only its shape once zoomed out past them.
+  - **Straight connectors are drawn whole.** A child directly under its parent gets one straight segment, stroked in its own path; sharing a path with its siblings' trunks made Chrome's GPU rasteriser draw it as a hollow pair of hairlines. Bends use `arcTo`, which avoids a similar artefact on quadratic curves. The SVG export follows the same rule.
+  - **A softer toggle ring**, in the branch's own colour where the chart has one: a faint halo and a thin edge that rise and fade together, with no glow.
+
+- **`Theme.sectorRadius`** rounds the corners of sunburst sectors, in screen pixels. Each corner is an arc tangent to the sector's side and edge, and shrinks to fit a thin or narrow sector, so a sliver comes out as a pill. Canvas and SVG export draw the same shape. The default `0` keeps square corners.
+
 ## 1.12.0
 
 ### Minor Changes

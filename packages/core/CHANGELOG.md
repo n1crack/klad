@@ -1,5 +1,44 @@
 # @klad/core
 
+## 1.13.0
+
+### Minor Changes
+
+- Branch colours with more than one hue, and highlight states that keep them.
+
+  - **`Theme.paletteDrift`.** Spreads a top-level branch's hue across its children, up to the given number of degrees either side, and spreads it again (half as widely) at each level below. A branch that holds most of the tree no longer fills most of a sunburst with one colour: its sub-branches get related hues of their own, such as cyan, blue and indigo for a blue branch. The default `0` keeps one hue per branch, as before.
+  - **`branchStructure(tree)`**, exported from the engine, gives each node's branch, its depth within the branch and its hue shift. The engine and core's export both use it, so an SVG or PNG export has the same colours as the canvas.
+  - **A lit sunburst sector keeps its own outline** under `nodeHighlightRecolours: false`, instead of taking the amber `highlightStroke`. Its label ink is now chosen against the lifted fill, so the label stays readable when the hover lightens a sector on a dark theme.
+
+- A chart that fits opens centred, and the card overlay does less work per frame.
+
+  - **The opening view centres a chart that fits.** On an axis where the whole chart fits at 1:1, it is centred on that axis instead of hanging from a root pinned to the top, which left the lower half of the screen empty. A chart too big for the frame opens as before, at 1:1 with its root near the top; file trees and wheels are unchanged.
+  - **Overlay cards are restyled only when they change.** Width, height, transform and opacity are compared with what was last written before being set, so a card that has not moved costs the browser no restyle. On a toggle, every card on screen was being rewritten on every frame.
+  - **No forced layout on a relayout.** The host's size is taken from the `ResizeObserver` instead of `getBoundingClientRect`, which made the browser lay out the freshly restyled overlay synchronously on every expand and collapse.
+
+- Cards and connectors now move as one, and a few rendering faults are gone.
+
+  - **Drag and expand stay in sync.** The worker draws only when asked to render, and hands each frame back as a bitmap that is put on screen in the same task as the DOM cards are placed from it. Connectors no longer trail the cards on a pan, and the boxes under cards growing in on an expand no longer show round their edges.
+  - **`overlayCards` engine option.** When the host puts its own card over every node (core sets it whenever `renderNode` is given), the canvas draws no labels at the full tier, so a second name no longer shows through from behind a card.
+  - **`labelColour: 'transparent'` draws no labels** at all, rather than painting them invisibly — for a chart whose cards carry the text and which should show only its shape once zoomed out past them.
+  - **Straight connectors are drawn whole.** A child directly under its parent gets one straight segment, stroked in its own path; sharing a path with its siblings' trunks made Chrome's GPU rasteriser draw it as a hollow pair of hairlines. Bends use `arcTo`, which avoids a similar artefact on quadratic curves. The SVG export follows the same rule.
+  - **A softer toggle ring**, in the branch's own colour where the chart has one: a faint halo and a thin edge that rise and fade together, with no glow.
+
+- **`scroll` option: a chart that scrolls like a list.** For the `file` layout above all. The zoom stays at 1:1 and the content stays inside its box. The wheel and the trackpad scroll it instead of zooming, and a scrollbar appears on the right edge once the list runs past the bottom. You can drag the scrollbar's thumb, or press its track to page.
+
+  - A list shorter than its box sits at the top. One narrower than its box sits at the leading edge.
+  - At the end of the list, the wheel goes on to the page, so an embedded tree does not trap the reader's scroll.
+  - Dragging, flinging, the keyboard and a toggle's anchor all keep to the same bounds.
+  - `zoomLimits` are ignored while it is on, and `fit()` scrolls to the top.
+  - It can be switched on and off through `update()`.
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @klad/engine@1.13.0
+
 ## 1.12.0
 
 ### Minor Changes
