@@ -143,6 +143,15 @@ self.onmessage = (event: MessageEvent<MainToWorker>): void => {
     // under the growing cards showed round them. The fallback only covers a
     // change no `render` follows.
     if (message.t !== 'render') {
+      // A change of layout still RUNS at its own message's clock, just
+      // without being shown: the relayout, and with it the start of the
+      // expand/collapse transition, happens when the engine next renders.
+      // Left to the following `render` it started a frame after the click
+      // while the main thread anchors the camera from the click itself, and a
+      // node held still under the pointer ended a few pixels off. Drawn into
+      // the offscreen canvas and never transferred, so nothing reaches the
+      // screen the cards have not seen.
+      if (layoutOwed && message.t === 'open' && presentTarget !== null) engine.render(message.now)
       lastStateNow = message.now
       lastStateAt = performance.now()
       if (fallback === null) fallback = setTimeout(() => draw(fallbackNow(), false), FALLBACK_MS)
