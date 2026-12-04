@@ -4127,7 +4127,15 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
           const at = worldToScreen(camera, box.x + box.w / 2, box.y + box.h / 2)
           camera = pan(camera, pin.screen.x - at.x, pin.screen.y - at.y)
           chartHost.setCamera(camera)
-          if (!chartHost.transitioning) pendingPin = null
+          // The correction lands AFTER this frame's render, so it is only seen
+          // on the next one — which, once the transition has ended, nothing
+          // else asks for. Without this the cards stay where the last frame put
+          // them, off by however far the node travelled in that frame's
+          // interval: 1.5px at one frame rate, 22px at another.
+          if (!chartHost.transitioning) {
+            pendingPin = null
+            scheduleFrame()
+          }
         }
       }
       // After the pin, and after the relayout that gave the node a box. The
