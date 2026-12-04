@@ -24,7 +24,6 @@ import {
   type Example,
   type LayoutName,
   type MinimapPosition,
-  DEPARTMENT_GLYPH,
   SHARED_DATA,
   slotBranchColour,
 } from './data.js'
@@ -345,7 +344,7 @@ function handleNodeClick({ id }: { id: string }): void {
         :style="{ '--accent': slotBranchColour(SHARED_DATA, String(item.id)) ?? 'var(--slot-hub)' }"
       >
         <span class="slot-wash" />
-        <span class="slot-icon">{{ DEPARTMENT_GLYPH[departmentOf(item)] }}</span>
+        <span class="slot-icon">{{ initials(String(item.name ?? '')) }}</span>
         <div class="slot-text">
           <span class="slot-kind">{{ departmentOf(item) }}</span>
           <span class="slot-role">{{ String(item.title ?? '') }}</span>

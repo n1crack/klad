@@ -293,8 +293,8 @@ export const SLOT_PALETTE = ['#4f7df3', '#f2715a', '#14b8a6', '#e0a30b', '#8b6cf
  * and the innermost node of the first branch, so its reports fall in the
  * middle of the chart rather than off one edge of it.
  *
- * Ids, not names: `buildOrg` numbers people from one and ids from zero, so
- * `n4` is Person 5. See `buildOrg` below.
+ * Ids, not names: `buildOrg` numbers ids from zero in the order it adds
+ * people, breadth first. See `buildOrg` below.
  */
 const SLOT_OPEN_AT_START = new Set(['ceo', 'n0', 'n1', 'n4'])
 
@@ -351,22 +351,6 @@ function branchColours(data: NodeItem[]): Map<string, string> {
   return colours
 }
 
-/**
- * One glyph per department, for the showcase card's icon tile. Text rather than
- * an image for the same reason the avatars are initials: a playground that
- * needed the network to draw a node would be teaching the wrong lesson.
- */
-export const DEPARTMENT_GLYPH: Record<Department, string> = {
-  Executive: '◆',
-  Engineering: '⌘',
-  Design: '✎',
-  Product: '◈',
-  Sales: '↗',
-  Marketing: '◎',
-  Finance: '∑',
-  Support: '☂',
-}
-
 /** Generational and honorific suffixes, which are words of a name but never its initial. */
 const NAME_SUFFIXES = new Set(['jr', 'jr.', 'sr', 'sr.', 'ii', 'iii', 'iv', 'v', 'phd', 'md', 'esq', 'esq.'])
 
@@ -381,7 +365,7 @@ const graphemes = (() => {
 const UNSPACED_SCRIPT = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
 
 /**
- * "Person 3" -> "P3", "CEO" -> "CE". No network imagery needed — initials are the avatar.
+ * "Elif Arslan" -> "EA", "CEO" -> "CE". No network imagery needed — initials are the avatar.
  *
  * Built from whole graphemes, never UTF-16 units — `"🦊 Fox"[0]` is half a
  * surrogate pair and paints as `�` — and only from words that start with a
@@ -452,6 +436,116 @@ const CROWN_DEPTH = 5
 const narrowFanOut: FanOut = (counter, parentId, depth) =>
   depth < CROWN_DEPTH ? wideFanOut(counter, parentId, depth) : 1
 
+/*
+ * Names and titles for the generated org.
+ *
+ * A chart of "Person 12, Role 0" reads as a wireframe, and the showcase is
+ * the first thing a visitor sees — so the people are named, and titled the
+ * way an org chart actually is: a head of each department under the CEO,
+ * leads under them, then the people who do the work.
+ *
+ * Short on purpose. A card is 164 units wide and the name gets about 90 of
+ * them once the glyph and the count are in; the long-name case is the worst
+ * case's job (see worst-case.ts), not the demo's. Picked by index with
+ * coprime strides, so neighbours differ and a build is the same every time.
+ */
+const FIRST_NAMES = [
+  'Elif',
+  'Noah',
+  'Maya',
+  'Kenji',
+  'Lena',
+  'Omar',
+  'Sofia',
+  'Arjun',
+  'Chloe',
+  'Mateo',
+  'Aisha',
+  'Lucas',
+  'Ines',
+  'Theo',
+  'Nadia',
+  'Yusuf',
+  'Hana',
+  'Leo',
+  'Zara',
+  'Emil',
+  'Priya',
+  'Jonas',
+  'Amara',
+  'Felix',
+  'Mei',
+  'Diego',
+  'Sara',
+  'Ravi',
+  'Clara',
+  'Malik',
+  'Ada',
+  'Ivan',
+]
+const LAST_NAMES = [
+  'Arslan',
+  'Okafor',
+  'Chen',
+  'Novak',
+  'Silva',
+  'Haddad',
+  'Tanaka',
+  'Berg',
+  'Costa',
+  'Rossi',
+  'Kaya',
+  'Moreau',
+  'Patel',
+  'Nguyen',
+  'Weber',
+  'Lund',
+  'Mensah',
+  'Ortiz',
+  'Park',
+  'Shah',
+  'Kim',
+  'Sato',
+  'Fischer',
+  'Dubois',
+  'Reyes',
+  'Ali',
+  'Yilmaz',
+  'Hart',
+]
+const HEAD_TITLE: Record<Department, string> = {
+  Executive: 'Chief Executive',
+  Engineering: 'VP Engineering',
+  Design: 'Head of Design',
+  Product: 'VP Product',
+  Sales: 'VP Sales',
+  Marketing: 'Head of Marketing',
+  Finance: 'Finance Director',
+  Support: 'Head of Support',
+}
+const STAFF_TITLES: Record<Department, readonly string[]> = {
+  Executive: ['Chief of Staff'],
+  Engineering: ['Staff Engineer', 'Senior Engineer', 'Platform Engineer', 'Engineer'],
+  Design: ['Senior Designer', 'Product Designer', 'UX Researcher', 'Brand Designer'],
+  Product: ['Senior PM', 'Product Manager', 'Product Analyst', 'Associate PM'],
+  Sales: ['Account Executive', 'Sales Manager', 'Sales Engineer', 'SDR'],
+  Marketing: ['Growth Marketer', 'Content Lead', 'Copywriter', 'SEO Specialist'],
+  Finance: ['Controller', 'FP&A Analyst', 'Accountant', 'Analyst'],
+  Support: ['Support Lead', 'CX Specialist', 'Support Agent', 'Onboarding'],
+}
+
+function personName(counter: number): string {
+  return `${FIRST_NAMES[(counter * 5) % FIRST_NAMES.length]} ${LAST_NAMES[(counter * 11 + 3) % LAST_NAMES.length]}`
+}
+
+/** `level` counts from the CEO's reports, at 1. */
+function personTitle(department: Department, level: number, sibling: number): string {
+  if (level === 1) return HEAD_TITLE[department]
+  if (level === 2) return sibling % 2 === 0 ? `${department} Lead` : `${department} Manager`
+  const titles = STAFF_TITLES[department]
+  return titles[sibling % titles.length]!
+}
+
 /** Builds a branching org chart of roughly `target` nodes, using `fanOut` to decide reports-per-manager. */
 export function buildOrg(target: number, fanOut: FanOut = wideFanOut): NodeItem[] {
   const data: NodeItem[] = []
@@ -476,7 +570,7 @@ export function buildOrg(target: number, fanOut: FanOut = wideFanOut): NodeItem[
     })
   }
 
-  push('ceo', undefined, 'CEO', 'Chief Executive', 'Executive')
+  push('ceo', undefined, 'Maya Okafor', HEAD_TITLE.Executive, 'Executive')
   let frontier = ['ceo']
   let counter = 0
   let depth = 0
@@ -488,7 +582,7 @@ export function buildOrg(target: number, fanOut: FanOut = wideFanOut): NodeItem[
         const id = `n${counter++}`
         const department =
           parentId === 'ceo' ? DEPARTMENTS[counter % DEPARTMENTS.length]! : departmentById.get(parentId)!
-        push(id, parentId, `Person ${counter}`, `Role ${i}`, department)
+        push(id, parentId, personName(counter), personTitle(department, depth + 1, i), department)
         next.push(id)
       }
     }

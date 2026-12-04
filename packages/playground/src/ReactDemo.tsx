@@ -38,7 +38,6 @@ import {
   type Example,
   type LayoutName,
   type MinimapPosition,
-  DEPARTMENT_GLYPH,
   SHARED_DATA,
   slotBranchColour,
 } from './data.js'
@@ -170,7 +169,7 @@ function renderSlot(context: NodeContext): ReactNode {
   return (
     <div className={classes.join(' ')} style={style}>
       <span className="slot-wash" />
-      <span className="slot-icon">{DEPARTMENT_GLYPH[departmentOf(item)]}</span>
+      <span className="slot-icon">{initials(String(item.name ?? ''))}</span>
       <div className="slot-text">
         <span className="slot-kind">{departmentOf(item)}</span>
         <span className="slot-role">{String(item.title ?? '')}</span>

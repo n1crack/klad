@@ -3,8 +3,8 @@
  * for every field an org-chart card renders, plus the empty, single-node and
  * large-org shapes that a two-state toggle cannot show.
  *
- * The demo org is "Person 8, Role 0" all the way down, which is exactly the
- * data every card looks good with. This swaps it AT THE DATA BOUNDARY — the
+ * The demo org is short, tidy names and titles all the way down, which is
+ * exactly the data every card looks good with. This swaps it AT THE DATA BOUNDARY — the
  * arrays `buildOrg` hands to the examples — so the cards are tested as they
  * are, not as edited for the test. Picked with `?data=…` and the switch at the
  * bottom of the page; neither exists in a production build.

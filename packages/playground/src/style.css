@@ -1936,10 +1936,12 @@ button.overflow-panel-row {
   z-index: 1;
 }
 
-/* The department glyph, in a disc of the branch's colour: the one solid spot
-   of colour on the card, and the thing an eye sorts a row of cards by. Round,
-   to echo the stadium it sits in; a soft inner light keeps a saturated disc
-   from looking like a sticker. */
+/* The person's initials, in a disc of the branch's colour: the one solid
+   spot of colour on the card, and the thing an eye sorts a row of cards by.
+   Round, to echo the stadium it sits in; a soft inner light keeps a saturated
+   disc from looking like a sticker. Initials rather than a department glyph:
+   a card on an org chart is a person, and the department is already said by
+   the colour and the tag above the name. */
 .slot-card .slot-icon {
   flex: none;
   display: grid;
@@ -1956,7 +1958,9 @@ button.overflow-panel-row {
     inset 0 0 0 1px rgba(255, 255, 255, 0.14),
     0 2px 6px -2px color-mix(in srgb, var(--accent) 60%, transparent);
   color: #ffffff;
-  font-size: 0.78rem;
+  font-size: 0.6rem;
+  font-weight: 650;
+  letter-spacing: 0.03em;
   line-height: 1;
 }
 

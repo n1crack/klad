@@ -2,7 +2,6 @@ import { createKlad, type KladApi, type LayoutSettings, type Options, type Theme
 import { openPickerFor, overflowLabel } from './overflow-card.js'
 import {
   DEPARTMENT_COLOR,
-  DEPARTMENT_GLYPH,
   SHARED_DATA,
   slotBranchColour,
   EDGE_RADIUS_DEFAULT,
@@ -259,7 +258,7 @@ function renderSlot(element: HTMLElement, context: NodeContext): void {
   card.classList.toggle('is-open', context.open)
   card.classList.toggle('is-root', context.depth === 0)
   setText(card.querySelector('.slot-more')!, formatCount(Number(item.headcount ?? 0)))
-  setText(card.querySelector('.slot-icon')!, DEPARTMENT_GLYPH[department])
+  setText(card.querySelector('.slot-icon')!, initials(String(item.name ?? '')))
   setText(card.querySelector('.slot-kind')!, department)
   setText(card.querySelector('.slot-role')!, String(item.title ?? ''))
   setText(card.querySelector('.slot-name')!, String(item.name ?? ''))
