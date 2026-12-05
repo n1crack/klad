@@ -18,6 +18,7 @@ import {
   LINK_MOVE,
   LINK_QUAD,
   linkArrowLength,
+  linkRingRadius,
   linkMarks,
   linkPaths,
 } from './edge-geometry.js'
@@ -965,9 +966,10 @@ export function createCanvas2DRenderer(
       // Arrowheads and labels, solid, in screen pixels so they keep their
       // size at any zoom — see `linkMarks`.
       const arrows = frame.linkArrows ?? null
+      const folded = frame.linkFolded ?? null
       const labels =
         frame.tier === 'block' || theme.labelColour === 'transparent' ? null : (frame.linkLabels ?? null)
-      if (arrows !== null || labels !== null) {
+      if (arrows !== null || folded !== null || labels !== null) {
         const head = linkArrowLength(theme.linkWidth)
         const arrowAt = (x: number, y: number, dx: number, dy: number): void => {
           const tx = x * k + camera.x
@@ -980,9 +982,11 @@ export function createCanvas2DRenderer(
           ctx.closePath()
         }
         if (arrows !== null) {
+          // Not on an end that stands in for a hidden node: the arrow would
+          // name the collapsed ancestor as the other side.
           ctx.beginPath()
           for (let p = 0; p < paths.length; p++) {
-            const flags = arrows[p] ?? 0
+            const flags = (arrows[p] ?? 0) & ~(folded?.[p] ?? 0)
             if (flags === 0) continue
             const m = linkMarks(paths[p]!)
             if (flags & LINK_ARROW_END) arrowAt(m.ex, m.ey, m.edx, m.edy)
@@ -990,6 +994,33 @@ export function createCanvas2DRenderer(
           }
           ctx.fillStyle = theme.linkStroke
           ctx.fill()
+        }
+        if (folded !== null) {
+          // An open ring where an end went into a collapsed branch: the node
+          // it means is in there, not the card it touches.
+          const ring = linkRingRadius(theme.linkWidth)
+          ctx.beginPath()
+          for (let p = 0; p < paths.length; p++) {
+            const flags = folded[p] ?? 0
+            if (flags === 0) continue
+            const m = linkMarks(paths[p]!)
+            // Just outside the box, touching it, so a card drawn over the
+            // canvas does not hide half of it.
+            const ends: Array<[number, number, number, number]> = []
+            if (flags & LINK_ARROW_END) ends.push([m.ex, m.ey, m.edx, m.edy])
+            if (flags & LINK_ARROW_START) ends.push([m.sx, m.sy, m.sdx, m.sdy])
+            for (const [x, y, dx, dy] of ends) {
+              const cx = x * k + camera.x - dx * ring
+              const cy = y * k + camera.y - dy * ring
+              ctx.moveTo(cx + ring, cy)
+              ctx.arc(cx, cy, ring, 0, Math.PI * 2)
+            }
+          }
+          ctx.fillStyle = theme.surface
+          ctx.fill()
+          ctx.lineWidth = theme.linkWidth
+          ctx.strokeStyle = theme.linkStroke
+          ctx.stroke()
         }
         if (labels !== null) {
           // Saved so the text state set here cannot leak into the label pass.

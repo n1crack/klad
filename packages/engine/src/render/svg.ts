@@ -17,6 +17,7 @@ import {
   LINK_MOVE,
   LINK_QUAD,
   linkArrowLength,
+  linkRingRadius,
   linkMarks,
   linkPaths,
 } from './edge-geometry.js'
@@ -85,6 +86,8 @@ export interface ExportData {
   linkArrows?: Uint8Array | null
   /** Mirrors `Frame.linkLabels`. */
   linkLabels?: readonly (string | null)[] | null
+  /** Mirrors `Frame.linkFolded`. */
+  linkFolded?: Uint8Array | null
 }
 
 export interface SvgExportOptions {
@@ -700,6 +703,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
   // `Frame.links`. One path for all of them, since they share one look.
   let linkD = ''
   let linkHeads = ''
+  let linkRings = ''
   let linkLabelParts = ''
   const links = data.links
   if (links != null) {
@@ -735,12 +739,19 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
         j += 1 + n * 2
       }
       // Arrowheads and the label, as the canvas draws them — see `linkMarks`.
-      const flags = data.linkArrows?.[p] ?? 0
+      const fold = data.linkFolded?.[p] ?? 0
+      const flags = (data.linkArrows?.[p] ?? 0) & ~fold
       const text = data.linkLabels?.[p] ?? null
-      if (flags !== 0 || (text != null && text !== '')) {
+      if (flags !== 0 || fold !== 0 || (text != null && text !== '')) {
         const m = linkMarks(d, LINK_LABEL_AT[slots[p]! % LINK_LABEL_AT.length])
         if (flags & LINK_ARROW_END) linkHeads += arrowAt(m.ex, m.ey, m.edx, m.edy)
         if (flags & LINK_ARROW_START) linkHeads += arrowAt(m.sx, m.sy, m.sdx, m.sdy)
+        const ring = linkRingRadius(theme.linkWidth)
+        // Just outside the box, touching it, as on the canvas.
+        const ringAt = (x: number, y: number, dx: number, dy: number): string =>
+          `<circle class="kr" cx="${fmt(x - dx * ring + offsetX)}" cy="${fmt(y - dy * ring + offsetY)}" r="${fmt(ring)}"/>`
+        if (fold & LINK_ARROW_END) linkRings += ringAt(m.ex, m.ey, m.edx, m.edy)
+        if (fold & LINK_ARROW_START) linkRings += ringAt(m.sx, m.sy, m.sdx, m.sdy)
         if (text != null && text !== '') {
           const w = estimateWidth(text, theme.linkLabelFont) + LINK_LABEL_PAD_X * 2
           const h = lineHeight + LINK_LABEL_PAD_Y * 2
@@ -757,6 +768,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
   const linkPart =
     (linkD.length > 0 ? `<path class="k" d="${linkD}"/>` : '') +
     (linkHeads.length > 0 ? `<path class="ka" d="${linkHeads}"/>` : '') +
+    linkRings +
     linkLabelParts
 
   const labelParts: string[] = []
@@ -828,6 +840,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
       ? `.k{fill:none;stroke:${css(theme.linkStroke)};stroke-width:${css(theme.linkWidth)};` +
         `stroke-dasharray:${theme.linkDash.length > 0 ? theme.linkDash.map((d) => css(d)).join(' ') : 'none'}}` +
         `.ka{fill:${css(theme.linkStroke)};stroke:none}` +
+        `.kr{fill:${css(theme.surface)};stroke:${css(theme.linkStroke)};stroke-width:${css(theme.linkWidth)}}` +
         `.kp{fill:${css(theme.surface)};stroke:${css(theme.linkStroke)};stroke-width:1}` +
         `.kl{fill:${css(theme.labelColour)};font:${css(theme.linkLabelFont)};dominant-baseline:middle}`
       : '') +

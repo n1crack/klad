@@ -360,6 +360,13 @@ export interface Frame {
   linkArrows?: Uint8Array | null
   /** Per drawn link: the text on its middle, or `null` for none. */
   linkLabels?: readonly (string | null)[] | null
+  /**
+   * Per drawn link: which ends stand in for a node that is not on screen —
+   * moved up to a collapsed ancestor by `resolveLinks`. Same bits as
+   * `linkArrows`. Such an end gets an open ring instead of an arrowhead, so
+   * the link does not claim the ancestor as its end. `null` when no end is.
+   */
+  linkFolded?: Uint8Array | null
 }
 
 export interface DrawCallStats {

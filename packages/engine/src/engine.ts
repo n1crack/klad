@@ -1518,6 +1518,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   let linksPruned: Int32Array | null = null
   let linkArrowsPruned: Uint8Array | null = null
   let linkLabelsPruned: (string | null)[] | null = null
+  let linkFoldedPruned: Uint8Array | null = null
   let linksPrunedFor: Int32Array | null = null
   /**
    * SOURCE-indexed: 1 for a node a capped level has pushed out of view.
@@ -1824,7 +1825,9 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     if (linksSource === null) return null
     if (linksPruned === null || linksPrunedFor !== prunedFromSource) {
       const kept: number[] = []
-      linksPruned = resolveLinks(linksSource, sourceTree.parent, prunedFromSource, kept)
+      const folded: number[] = []
+      linksPruned = resolveLinks(linksSource, sourceTree.parent, prunedFromSource, kept, folded)
+      linkFoldedPruned = folded.some((f) => f !== 0) ? Uint8Array.from(folded) : null
       const style = linkStyleSource
       linkArrowsPruned = style?.arrows == null ? null : Uint8Array.from(kept, (k) => style.arrows![k] ?? 0)
       linkLabelsPruned = style?.labels == null ? null : kept.map((k) => style.labels![k] ?? null)
@@ -2588,6 +2591,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       links: linkPairs(),
       linkArrows: linkArrowsPruned,
       linkLabels: linkLabelsPruned,
+      linkFolded: linkFoldedPruned,
     })
 
     // Reports only the genuinely on-screen set (see the `ChartEngine.render`

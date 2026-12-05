@@ -364,10 +364,21 @@ describe('flowing edges: what they cost', () => {
 
     // Zoomed out past the `block` threshold the dashes are not drawn at all,
     // so there is nothing to advance and the chart stops asking for frames.
-    // `quiet` rather than `settle`: the claim is that the frames STOP, so the
-    // measurement has to start after the zoom's own last frame rather than a
-    // fixed 300ms later — see `quiet`.
+    // The measurement has to start after the zoom's own last frame. `quiet`
+    // alone is not enough: midway out, one frame of twenty thousand nodes
+    // can take longer than its 300ms window (measured: ~300ms gaps between
+    // the zoom's frames), so it would call the zoom finished halfway and
+    // count the rest of it. Wait for the camera to arrive, then for quiet.
+    const arrived = new Promise<void>((resolve) => {
+      const stop = chart.subscribe((state) => {
+        if (Math.abs(state.camera.k - 0.1) < 1e-9) {
+          stop()
+          resolve()
+        }
+      })
+    })
     chart.api.zoomTo(0.1)
+    await arrived
     await quiet(chart)
     const farOut = await framesOver(400)
 

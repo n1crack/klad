@@ -3757,16 +3757,20 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
 
   /** `Options.links` resolved against an export's own pruned tree, each kept
    * link's arrows and label carried across. */
-  const exportLinks = (fromSource: Int32Array): Pick<ExportData, 'links' | 'linkArrows' | 'linkLabels'> => {
+  const exportLinks = (
+    fromSource: Int32Array,
+  ): Pick<ExportData, 'links' | 'linkArrows' | 'linkLabels' | 'linkFolded'> => {
     const source = linkSourcePairs()
-    if (source === null) return { links: null, linkArrows: null, linkLabels: null }
+    if (source === null) return { links: null, linkArrows: null, linkLabels: null, linkFolded: null }
     const kept: number[] = []
-    const links = resolveLinks(source.pairs, tree.parent, fromSource, kept)
+    const folded: number[] = []
+    const links = resolveLinks(source.pairs, tree.parent, fromSource, kept, folded)
     const { arrows, labels } = source.style
     return {
       links,
       linkArrows: arrows === null ? null : Uint8Array.from(kept, (k) => arrows[k] ?? 0),
       linkLabels: labels === null ? null : kept.map((k) => labels[k] ?? null),
+      linkFolded: folded.some((f) => f !== 0) ? Uint8Array.from(folded) : null,
     }
   }
 
@@ -6024,6 +6028,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         links: data.links ?? null,
         linkArrows: data.linkArrows ?? null,
         linkLabels: data.linkLabels ?? null,
+        linkFolded: data.linkFolded ?? null,
       }
       renderer.draw(frame)
       return surface.convertToBlob({ type: opts.format === 'jpeg' ? 'image/jpeg' : 'image/png' })

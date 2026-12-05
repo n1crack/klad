@@ -10,6 +10,7 @@
   - `arrow: 'start' | 'end' | 'both'` draws arrowheads, sized from `linkWidth` and constant on screen like the dash. `'none'` is the default.
   - `linkStroke` defaults to a soft violet (`#a78bfa`, in both themes) instead of slate grey, so a link reads as its own kind of line next to the grey connectors.
   - Lanes are now handed out per gap between rows, so the first link through any gap takes the first lane, and labels on neighbouring lanes sit at different points along them.
+  - An end drawn to a collapsed ancestor gets a small open ring instead of an arrowhead, so the link does not name the ancestor as its other side; `resolveLinks` reports such ends and `Frame` / `ExportData` carry them as `linkFolded`. Arrowheads follow the path's own tangent, and a label sits on the link's longest straight run — the lane between rows — rather than on a bend beside a card.
   - The engine's `setLinks` takes a second argument, `LinkStyle` (arrows and labels by link), `Frame` and `ExportData` gain `linkArrows` and `linkLabels`, `resolveLinks` can report which links it kept, and `LINK_ARROW_END` / `LINK_ARROW_START` are exported.
 
 - 91e83f9: **The `radial` layout is gone.** Released as a minor because it had no users; strictly, removing a layout name and the fields below is a breaking change. `layout` is now `'tidy' | 'file' | 'sunburst'`. A chart that still passes `layout: 'radial'` (a type error now) is drawn by `tidy`, the fallback for any unrecognised layout name, top-down because `orientation` only applies to a chart that asked for `tidy` by name.

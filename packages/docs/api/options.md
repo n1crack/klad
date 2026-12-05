@@ -187,7 +187,9 @@ parents that both decide where it goes is the subject of
 **An end that is not on screen moves to its branch.** Collapse the team a link
 leads into, and the link is drawn to the team; open it again and it goes back
 to the person. The same holds for a node behind a `maxChildren` cap or outside
-a filter. A link whose two ends fold into the same node is not drawn, and
+a filter. That end is marked with a small open ring instead of an arrowhead,
+so the link does not read as ending at the team itself: the person it means
+is inside it. A link whose two ends fold into the same node is not drawn, and
 neither is one with an end outside an [isolated](/api/chart) branch.
 
 **An id that is not in the tree is skipped**, quietly. With `loadChildren`

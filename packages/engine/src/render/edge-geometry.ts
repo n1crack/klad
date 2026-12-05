@@ -472,17 +472,17 @@ function arcLink(boxes: Float64Array, sectors: Float64Array | null, from: number
 }
 
 /**
- * Where along a link its label sits, as a fraction of its length, by the
- * link's slot — staggered like `LINK_LANES`, so two labels on neighbouring
+ * Where along a link its label sits — along its longest straight run, or its
+ * whole length when it has none — by the link's slot — staggered like `LINK_LANES`, so two labels on neighbouring
  * lanes do not land on top of each other.
  */
 export const LINK_LABEL_AT: readonly number[] = [0.5, 0.35, 0.65]
 
 /**
- * Where a link's decorations go, from its `linkPath`: the point `at` of the
- * way along it (for a label — see `LINK_LABEL_AT`), and each end with the unit direction the path arrives in
- * (for an arrowhead, whose tip sits on the end). Curves are measured as short
- * straight runs, which is plenty for placing a pill and a triangle.
+ * Where a link's decorations go, from its `linkPath`: a point for its label
+ * (`at` of the way along its longest straight run — see `LINK_LABEL_AT`), and
+ * each end with the unit direction the path arrives in, from the path's own
+ * tangent (for an arrowhead, whose tip sits on the end).
  */
 export interface LinkMarks {
   mx: number
@@ -502,15 +502,39 @@ export interface LinkMarks {
 const LINK_CURVE_STEPS = 8
 
 export function linkMarks(d: readonly number[], at = 0.5): LinkMarks {
+  // Every point the path names, control points included — a curve leaves its
+  // start toward its first control point and arrives from its last, so these
+  // give the true direction at each end however short the first leg is.
+  const raw: Array<[number, number]> = []
+  // The path as short straight runs, for measuring along it.
   const xs: number[] = []
   const ys: number[] = []
+  // The longest straight segment, where a label reads best.
+  let best = -1
+  let bx0 = 0
+  let by0 = 0
+  let bx1 = 0
+  let by1 = 0
   let x = 0
   let y = 0
   for (let j = 0; j < d.length;) {
     const op = d[j]!
     if (op === LINK_MOVE || op === LINK_LINE) {
-      x = d[j + 1]!
-      y = d[j + 2]!
+      const nx = d[j + 1]!
+      const ny = d[j + 2]!
+      if (op === LINK_LINE) {
+        const len = Math.hypot(nx - x, ny - y)
+        if (len > best) {
+          best = len
+          bx0 = x
+          by0 = y
+          bx1 = nx
+          by1 = ny
+        }
+      }
+      x = nx
+      y = ny
+      raw.push([x, y])
       xs.push(x)
       ys.push(y)
       j += 3
@@ -519,6 +543,7 @@ export function linkMarks(d: readonly number[], at = 0.5): LinkMarks {
     const quad = op === LINK_QUAD
     const x0 = x
     const y0 = y
+    for (let q = 0; q < (quad ? 2 : 3); q++) raw.push([d[j + 1 + q * 2]!, d[j + 2 + q * 2]!])
     for (let s = 1; s <= LINK_CURVE_STEPS; s++) {
       const t = s / LINK_CURVE_STEPS
       const u = 1 - t
@@ -534,45 +559,56 @@ export function linkMarks(d: readonly number[], at = 0.5): LinkMarks {
     }
     j += quad ? 5 : 7
   }
-  const n = xs.length
-  // `at` of the length, walked from the start.
-  let total = 0
-  for (let i = 1; i < n; i++) total += Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!)
-  let mx = xs[0]!
-  let my = ys[0]!
-  let walked = 0
-  for (let i = 1; i < n; i++) {
-    const step = Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!)
-    if (walked + step >= total * at && step > 0) {
-      const t = (total * at - walked) / step
-      mx = xs[i - 1]! + (xs[i]! - xs[i - 1]!) * t
-      my = ys[i - 1]! + (ys[i]! - ys[i - 1]!) * t
-      break
+
+  let mx: number
+  let my: number
+  if (best > 0) {
+    // On the longest straight run — the lane, on a chart of rows — so the
+    // label sits in the gap between rows rather than on a bend near a card.
+    mx = bx0 + (bx1 - bx0) * at
+    my = by0 + (by1 - by0) * at
+  } else {
+    // A curve throughout (a bracket, an arc): `at` of the way along it.
+    const n = xs.length
+    let total = 0
+    for (let i = 1; i < n; i++) total += Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!)
+    mx = xs[0]!
+    my = ys[0]!
+    let walked = 0
+    for (let i = 1; i < n; i++) {
+      const step = Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!)
+      if (walked + step >= total * at && step > 0) {
+        const t = (total * at - walked) / step
+        mx = xs[i - 1]! + (xs[i]! - xs[i - 1]!) * t
+        my = ys[i - 1]! + (ys[i]! - ys[i - 1]!) * t
+        break
+      }
+      walked += step
     }
-    walked += step
   }
-  // The arrival direction at each end, from the nearest point that is not on
-  // top of it (a rounded corner can start exactly where a leg ends).
-  const towards = (at: number, by: number): { dx: number; dy: number } => {
-    for (let i = at + by; i >= 0 && i < n; i += by) {
-      const dx = xs[at]! - xs[i]!
-      const dy = ys[at]! - ys[i]!
+
+  const towards = (from: number, by: number): { dx: number; dy: number } => {
+    const [ex, ey] = raw[from]!
+    for (let i = from + by; i >= 0 && i < raw.length; i += by) {
+      const dx = ex - raw[i]![0]
+      const dy = ey - raw[i]![1]
       const len = Math.hypot(dx, dy)
       if (len > 1e-9) return { dx: dx / len, dy: dy / len }
     }
     return { dx: 0, dy: 1 }
   }
+  const last = raw.length - 1
   const s = towards(0, 1)
-  const e = towards(n - 1, -1)
+  const e = towards(last, -1)
   return {
     mx,
     my,
-    sx: xs[0]!,
-    sy: ys[0]!,
+    sx: raw[0]![0],
+    sy: raw[0]![1],
     sdx: s.dx,
     sdy: s.dy,
-    ex: xs[n - 1]!,
-    ey: ys[n - 1]!,
+    ex: raw[last]![0],
+    ey: raw[last]![1],
     edx: e.dx,
     edy: e.dy,
   }
@@ -581,6 +617,12 @@ export function linkMarks(d: readonly number[], at = 0.5): LinkMarks {
 /** Arrowhead size in screen pixels, for a link drawn `width` pixels wide. */
 export function linkArrowLength(width: number): number {
   return 5 + width * 3
+}
+
+/** Radius in screen pixels of the open ring on an end that stands in for a
+ * hidden node — see `Frame.linkFolded`. */
+export function linkRingRadius(width: number): number {
+  return 2.5 + width
 }
 
 /** Arrow flags in `Frame.linkArrows`: a head on the `to` end, on the `from` end. */

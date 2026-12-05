@@ -54,6 +54,16 @@ describe('resolveLinks', () => {
     expect(kept).toEqual([1])
   })
 
+  it('says which ends were moved to an ancestor', () => {
+    const open = new Uint8Array(tree.count).fill(1)
+    open[at('d')] = 0
+    const v = pruneToVisible(tree, open)
+    const folded: number[] = []
+    // c -> e: `e` is inside closed `d`, so the `to` end moved (1). e -> c: the `from` end (2).
+    resolveLinks(pairs('c', 'e', 'e', 'c'), tree.parent, v.fromSource, [], folded)
+    expect(folded).toEqual([1, 2])
+  })
+
   it('drops a link with an end outside an isolated branch', () => {
     const v = pruneToVisible(tree, new Uint8Array(tree.count).fill(1), at('b'))
     expect(resolveLinks(pairs('c', 'e'), tree.parent, v.fromSource).length).toBe(0)
@@ -148,13 +158,21 @@ describe('linkPath', () => {
     for (const [x] of points(d)) expect(x).toBeGreaterThanOrEqual(200)
   })
 
-  it('finds the middle of a link and the way it arrives at each end', () => {
+  it('puts the label on the longest straight run and finds how each end is reached', () => {
     const m = linkMarks([LINK_MOVE, 0, 0, LINK_LINE, 0, 10, LINK_LINE, 30, 10])
-    expect([m.mx, m.my]).toEqual([10, 10])
+    expect([m.mx, m.my]).toEqual([15, 10])
     // Arrives at the `to` end travelling +x, at the `from` end (backwards) -y.
     expect([m.edx, m.edy]).toEqual([1, 0])
     expect([m.sdx, m.sdy]).toEqual([0, -1])
     expect(linkMarks([LINK_MOVE, 0, 0, LINK_LINE, 40, 0], 0.25).mx).toBe(10)
+  })
+
+  it('aims an arrowhead along the curve, however short the leg into the box', () => {
+    // A rounded corner that starts right on the end: the tangent there is the
+    // corner's control point, straight up, not the diagonal to the next sample.
+    const m = linkMarks([LINK_MOVE, 0, 0, LINK_QUAD, 0, 5, 5, 5, LINK_LINE, 50, 5])
+    expect(m.sdx).toBeCloseTo(0)
+    expect(m.sdy).toBeCloseTo(-1)
   })
 
   it('sits on the middle of a sector rather than its bounding box', () => {
@@ -199,6 +217,15 @@ describe('toSVG with links', () => {
     expect(svg.match(/<path class="ka" d="([^"]+)"/)?.[1]?.match(/Z/g)?.length).toBe(2)
     expect(svg).toContain('<rect class="kp"')
     expect(svg).toContain('>mentor &amp; &lt;b&gt;</text>')
+    // An end standing in for a hidden node gets a ring, not an arrowhead.
+    const folded = toSVG({
+      ...base,
+      links: Int32Array.from([0, 1]),
+      linkArrows: Uint8Array.from([3]),
+      linkFolded: Uint8Array.from([1]),
+    })
+    expect(folded.match(/<path class="ka" d="([^"]+)"/)?.[1]?.match(/Z/g)?.length).toBe(1)
+    expect(folded.match(/<circle class="kr"/g)?.length).toBe(1)
     const plain = toSVG({ ...base, links: Int32Array.from([0, 1]) })
     expect(plain).not.toContain('class="ka"')
     expect(plain).not.toContain('class="kp"')

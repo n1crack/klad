@@ -6700,6 +6700,8 @@ describe('links', () => {
     await nextFrame()
     expect(magentaOnCanvas()).toBe(true)
     expect(linkPaths(chart.api.toSVG())).toBe(1)
+    // The folded end is ringed, not left looking like it ends at `b`.
+    expect(chart.api.toSVG().match(/<circle class="kr"/g)?.length).toBe(1)
     chart.destroy()
   })
 

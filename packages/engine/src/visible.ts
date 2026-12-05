@@ -150,13 +150,16 @@ export function pruneToVisible(
  *
  * `kept`, when given, receives the position in `links` (pair number, not
  * array offset) of every link that survives, in output order — what lets a
- * caller carry each link's own label and arrows across.
+ * caller carry each link's own label and arrows across. `folded` receives,
+ * per surviving link, which of its ends had to move to an ancestor: `1` the
+ * `to` end, `2` the `from` end.
  */
 export function resolveLinks(
   links: Int32Array,
   sourceParent: Int32Array,
   fromSource: Int32Array,
   kept?: number[],
+  folded?: number[],
 ): Int32Array {
   const visibleOf = (source: number): number => {
     let at = source
@@ -174,6 +177,10 @@ export function resolveLinks(
     if (a === -1 || b === -1 || a === b) continue
     out.push(a, b)
     kept?.push(i / 2)
+    // Which ends were moved up to an ancestor: 1 the `to` end, 2 the `from`
+    // end — the same bits as an arrow's, so a renderer can mask one with the
+    // other.
+    folded?.push((b === fromSource[links[i + 1]!] ? 0 : 1) | (a === fromSource[links[i]!] ? 0 : 2))
   }
   return Int32Array.from(out)
 }
