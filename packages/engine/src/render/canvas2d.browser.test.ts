@@ -80,6 +80,42 @@ function pixelAt(canvas: HTMLCanvasElement, x: number, y: number): Uint8ClampedA
 }
 
 describe('createCanvas2DRenderer', () => {
+  it('fades the links that do not touch the focused node, and only with one to focus', () => {
+    const canvas = makeCanvas()
+    const ctx = canvas.getContext('2d')!
+    const strokes: Array<[string, number]> = []
+    const stroke = ctx.stroke.bind(ctx)
+    ctx.stroke = (...args: [Path2D?]) => {
+      strokes.push([String(ctx.strokeStyle), ctx.globalAlpha])
+      stroke(...(args as []))
+    }
+    const renderer = createCanvas2DRenderer(canvas, DEFAULT_THEME, measurerFor)
+    renderer.resize(400, 300, 1)
+    const three: Partial<Frame> = {
+      boxes: Float64Array.from([60, 0, 100, 50, 0, 100, 100, 50, 150, 100, 100, 50]),
+      parent: Int32Array.from([-1, 0, 0]),
+      visible: Uint32Array.from([0, 1, 2]),
+      visibleCount: 3,
+      edges: Uint32Array.from([0, 1, 2]),
+      edgeCount: 3,
+      labels: ['Root', 'A', 'B'],
+      links: Int32Array.from([1, 2, 0, 1]),
+      linkColors: ['#ff00ff', '#00ff00'],
+    }
+    const linkStrokes = (): Array<[string, number]> =>
+      strokes.filter(([c]) => c === '#ff00ff' || c === '#00ff00').sort(([a], [b]) => a.localeCompare(b))
+    renderer.draw(frame({ ...three, linkFocus: 2 }))
+    // Node 2 is on the magenta link only: magenta stays, green fades.
+    expect(linkStrokes()).toEqual([
+      ['#00ff00', 0.15],
+      ['#ff00ff', 1],
+    ])
+    strokes.length = 0
+    // Focus on a node no link touches: nothing fades.
+    renderer.draw(frame({ ...three, links: Int32Array.from([1, 2]), linkColors: ['#ff00ff'], linkFocus: 0 }))
+    expect(linkStrokes()).toEqual([['#ff00ff', 1]])
+  })
+
   it('draws a node where the camera puts it', () => {
     const canvas = makeCanvas()
     const renderer = createCanvas2DRenderer(canvas, DEFAULT_THEME, measurerFor)

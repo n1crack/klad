@@ -237,11 +237,12 @@ export const LINK_PORT_TO = 0.18
  * Where a link runs across the gap between two rows, as a fraction of that
  * gap measured from the upper row — one per link through that gap, in turn
  * (see `linkPaths`), so two links through the same gap run side by side
- * instead of on top of each other. The
- * tree's own crossbars run down the middle (`0.5`), so every lane keeps clear
- * of it.
+ * instead of on top of each other. The tree's own crossbars run down the
+ * middle (`0.5`), so every lane keeps clear of it; the first two sit a third
+ * of the way in from each row, which leaves the leg into a box long enough
+ * to turn smoothly and still arrive straight.
  */
-export const LINK_LANES: readonly number[] = [0.2, 0.8, 0.35, 0.65, 0.08, 0.92]
+export const LINK_LANES: readonly number[] = [0.3, 0.7, 0.2, 0.8, 0.12, 0.88]
 
 /**
  * How far a spoke or sector link bows away from the straight line between
@@ -387,7 +388,11 @@ function rowLink(
 
   const pt = (a: number, c: number): [number, number] => (horizontal ? [a, c] : [c, a])
   const run = Math.abs(ec - sc)
-  const r = Math.min(Math.abs(lane - sa), Math.abs(lane - ea), run / 2)
+  // At most half of each leg into a box, so the leg always ends in a straight
+  // stretch: an arrowhead sits on that, square to the box, rather than on
+  // the bend — which reads as the line snapping into the card at the last
+  // moment.
+  const r = Math.min(Math.abs(lane - sa) / 2, Math.abs(lane - ea) / 2, run / 2)
   const out: number[] = [LINK_MOVE, ...pt(sa, sc)]
   if (r <= 1e-9) {
     out.push(LINK_LINE, ...pt(lane, sc), LINK_LINE, ...pt(lane, ec), LINK_LINE, ...pt(ea, ec))
@@ -497,6 +502,10 @@ export interface LinkMarks {
   /** Direction into the `to` end. */
   edx: number
   edy: number
+  /** How long the straight stretch into each end is, in world units — what
+   * an arrowhead has to fit on; see `linkArrowFit`. */
+  sLeg: number
+  eLeg: number
 }
 
 const LINK_CURVE_STEPS = 8
@@ -587,15 +596,15 @@ export function linkMarks(d: readonly number[], at = 0.5): LinkMarks {
     }
   }
 
-  const towards = (from: number, by: number): { dx: number; dy: number } => {
+  const towards = (from: number, by: number): { dx: number; dy: number; leg: number } => {
     const [ex, ey] = raw[from]!
     for (let i = from + by; i >= 0 && i < raw.length; i += by) {
       const dx = ex - raw[i]![0]
       const dy = ey - raw[i]![1]
       const len = Math.hypot(dx, dy)
-      if (len > 1e-9) return { dx: dx / len, dy: dy / len }
+      if (len > 1e-9) return { dx: dx / len, dy: dy / len, leg: len }
     }
-    return { dx: 0, dy: 1 }
+    return { dx: 0, dy: 1, leg: 0 }
   }
   const last = raw.length - 1
   const s = towards(0, 1)
@@ -611,12 +620,28 @@ export function linkMarks(d: readonly number[], at = 0.5): LinkMarks {
     ey: raw[last]![1],
     edx: e.dx,
     edy: e.dy,
+    sLeg: s.leg,
+    eLeg: e.leg,
   }
 }
+
+/** How much of a link is left when another node's links are in focus — see
+ * `Frame.linkFocus`. */
+export const LINK_FADED_ALPHA = 0.15
 
 /** Arrowhead size in screen pixels, for a link drawn `width` pixels wide. */
 export function linkArrowLength(width: number): number {
   return 5 + width * 3
+}
+
+/**
+ * The arrowhead to draw on a straight leg `legPx` screen pixels long: full
+ * size when it fits in about half the leg, smaller when it does not. A head
+ * longer than its leg sits on the bend before it and reads as the line
+ * snapping into the box — which is what a short leg at a far zoom does.
+ */
+export function linkArrowFit(width: number, legPx: number): number {
+  return Math.max(Math.min(linkArrowLength(width), legPx * 0.55), width * 2)
 }
 
 /** Radius in screen pixels of the open ring on an end that stands in for a

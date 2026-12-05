@@ -14,7 +14,7 @@ import { isSectorVisible } from './render/sector.js'
 import type { ExportData } from './render/svg.js'
 import type { EngineOptions, WireTree } from './worker/protocol.js'
 import { wireTreeToTree } from './worker/protocol.js'
-import { pruneToVisible, resolveLinks } from './visible.js'
+import { pruneToVisible, resolveLinkSet, type LinkStyle } from './visible.js'
 import { edgeStyleForLayout, isPolarLayout, resolveLayout } from './layout/index.js'
 import { hitTestSector } from './layout/sunburst.js'
 import { applyOrientation } from './layout/orientation.js'
@@ -32,15 +32,7 @@ import { branchStructure, type Tree } from './tree.js'
 // the name into any other module in this package.
 declare const performance: { now(): number }
 
-/**
- * Per-link decoration for `setLinks`, indexed by pair number: arrowhead flags
- * (`LINK_ARROW_END` / `LINK_ARROW_START`) and the text on the link's middle.
- * Either may be `null` when no link has one.
- */
-export interface LinkStyle {
-  arrows: Uint8Array | null
-  labels: readonly (string | null)[] | null
-}
+export type { LinkStyle } from './visible.js'
 
 export interface ChartEngine {
   /**
@@ -161,6 +153,11 @@ export interface ChartEngine {
    * `style` carries each link's arrowheads and label, by pair number.
    */
   setLinks(links: Int32Array | null, style?: LinkStyle | null): void
+  /**
+   * The node whose links stand out — the rest fade — as a SOURCE index, or
+   * `-1` for none. A repaint, not a relayout.
+   */
+  setLinkFocus(sourceIndex: number): void
   /**
    * Removes the nodes in `hide` — 1 to go, SOURCE-indexed — or `null` for
    * none. See the field of the same name: the tree still contains them, only
@@ -1519,6 +1516,8 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   let linkArrowsPruned: Uint8Array | null = null
   let linkLabelsPruned: (string | null)[] | null = null
   let linkFoldedPruned: Uint8Array | null = null
+  let linkColorsPruned: (string | null)[] | null = null
+  let linkFocusSource = -1
   let linksPrunedFor: Int32Array | null = null
   /**
    * SOURCE-indexed: 1 for a node a capped level has pushed out of view.
@@ -1824,13 +1823,12 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   const linkPairs = (): Int32Array | null => {
     if (linksSource === null) return null
     if (linksPruned === null || linksPrunedFor !== prunedFromSource) {
-      const kept: number[] = []
-      const folded: number[] = []
-      linksPruned = resolveLinks(linksSource, sourceTree.parent, prunedFromSource, kept, folded)
-      linkFoldedPruned = folded.some((f) => f !== 0) ? Uint8Array.from(folded) : null
-      const style = linkStyleSource
-      linkArrowsPruned = style?.arrows == null ? null : Uint8Array.from(kept, (k) => style.arrows![k] ?? 0)
-      linkLabelsPruned = style?.labels == null ? null : kept.map((k) => style.labels![k] ?? null)
+      const set = resolveLinkSet(linksSource, linkStyleSource, sourceTree.parent, prunedFromSource)
+      linksPruned = set.pairs
+      linkArrowsPruned = set.arrows
+      linkLabelsPruned = set.labels
+      linkColorsPruned = set.colors
+      linkFoldedPruned = set.folded
       linksPrunedFor = prunedFromSource
     }
     return linksPruned
@@ -2592,6 +2590,8 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       linkArrows: linkArrowsPruned,
       linkLabels: linkLabelsPruned,
       linkFolded: linkFoldedPruned,
+      linkColors: linkColorsPruned,
+      linkFocus: linkFocusSource < 0 ? -1 : (prunedFromSource[linkFocusSource] ?? -1),
     })
 
     // Reports only the genuinely on-screen set (see the `ChartEngine.render`
@@ -2825,8 +2825,12 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
           : {
               arrows: style.arrows == null ? null : Uint8Array.from(style.arrows),
               labels: style.labels?.slice() ?? null,
+              colors: style.colors?.slice() ?? null,
             }
       linksPruned = null
+    },
+    setLinkFocus(sourceIndex) {
+      linkFocusSource = sourceIndex
     },
     setFilter(keep) {
       // Copied rather than aliased, like every other caller-owned buffer here:

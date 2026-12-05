@@ -25,7 +25,7 @@ import {
   pruneToVisible,
   LINK_ARROW_END,
   LINK_ARROW_START,
-  resolveLinks,
+  resolveLinkSet,
   resolveTheme,
   subtreeOf,
   screenToWorld,
@@ -229,12 +229,21 @@ export interface Link {
    * both. `'none'`, the default, draws a plain line.
    */
   arrow?: 'none' | 'start' | 'end' | 'both'
+  /**
+   * This link's colour — its line, arrowheads, the ring on a hidden end and
+   * its label's outline. Any CSS colour. Omitted, the theme's `linkStroke`.
+   */
+  color?: string
 }
 
 /** `Options.links` mapped onto the current tree, as the engine takes it. */
 interface SourceLinks {
   pairs: Int32Array
-  style: { arrows: Uint8Array | null; labels: (string | null)[] | null }
+  style: {
+    arrows: Uint8Array | null
+    labels: (string | null)[] | null
+    colors: (string | null)[] | null
+  }
 }
 
 export interface Options {
@@ -519,8 +528,9 @@ export interface Options {
    * parent, and a link is a line laid over the result, routed between the
    * rows the way the tree's own connectors are and dashed by default so it
    * does not read as one of them. Each link can carry a `label` on its middle
-   * and `arrow` heads. Colour, weight, dash and label font are theme tokens
-   * (`linkStroke`, `linkWidth`, `linkDash`, `linkLabelFont`).
+   * and `arrow` heads, and its own `color`. Colour, weight, dash and label
+   * font are theme tokens (`linkStroke`, `linkWidth`, `linkDash`,
+   * `linkLabelFont`).
    *
    * An end that is not on screen — inside a collapsed branch, behind a
    * `maxChildren` cap, outside a filter — is drawn to its nearest visible
@@ -532,6 +542,12 @@ export interface Options {
    * Drawn in SVG and PNG exports too.
    */
   links?: readonly Link[]
+  /**
+   * Point at a card and its links stand out while every other link fades, so
+   * in a busy chart you can see whose line is whose. Off by default: links
+   * are shown as they are, whatever is under the pointer.
+   */
+  linkHover?: boolean
   dragAndDrop?: boolean
   /**
    * Your rule on whether a move is allowed. `true` to permit it; omitted,
@@ -1660,7 +1676,8 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       ? a === b
       : sameArray(a.pairs, b.pairs) &&
         sameArray(a.style.arrows, b.style.arrows) &&
-        sameArray(a.style.labels, b.style.labels)
+        sameArray(a.style.labels, b.style.labels) &&
+        sameArray(a.style.colors, b.style.colors)
 
   /** `Options.links` as SOURCE-index pairs for the CURRENT tree, with each
    * kept link's arrows and label, or `null` when there are none. Ids not in
@@ -1671,8 +1688,10 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     const pairs: number[] = []
     const arrows: number[] = []
     const labels: (string | null)[] = []
+    const colors: (string | null)[] = []
     let anyArrow = false
     let anyLabel = false
+    let anyColor = false
     for (const link of links) {
       const from = tree.idToIndex.get(link.from)
       const to = tree.idToIndex.get(link.to)
@@ -1687,11 +1706,18 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       const label = link.label === undefined || link.label === '' ? null : link.label
       labels.push(label)
       if (label !== null) anyLabel = true
+      const color = link.color === undefined || link.color === '' ? null : link.color
+      colors.push(color)
+      if (color !== null) anyColor = true
     }
     if (pairs.length === 0) return null
     return {
       pairs: Int32Array.from(pairs),
-      style: { arrows: anyArrow ? Uint8Array.from(arrows) : null, labels: anyLabel ? labels : null },
+      style: {
+        arrows: anyArrow ? Uint8Array.from(arrows) : null,
+        labels: anyLabel ? labels : null,
+        colors: anyColor ? colors : null,
+      },
     }
   }
 
@@ -3759,18 +3785,18 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    * link's arrows and label carried across. */
   const exportLinks = (
     fromSource: Int32Array,
-  ): Pick<ExportData, 'links' | 'linkArrows' | 'linkLabels' | 'linkFolded'> => {
+  ): Pick<ExportData, 'links' | 'linkArrows' | 'linkLabels' | 'linkFolded' | 'linkColors'> => {
     const source = linkSourcePairs()
-    if (source === null) return { links: null, linkArrows: null, linkLabels: null, linkFolded: null }
-    const kept: number[] = []
-    const folded: number[] = []
-    const links = resolveLinks(source.pairs, tree.parent, fromSource, kept, folded)
-    const { arrows, labels } = source.style
+    if (source === null)
+      return { links: null, linkArrows: null, linkLabels: null, linkFolded: null, linkColors: null }
+    // The same merge the engine does, so the export shows what the screen does.
+    const set = resolveLinkSet(source.pairs, source.style, tree.parent, fromSource)
     return {
-      links,
-      linkArrows: arrows === null ? null : Uint8Array.from(kept, (k) => arrows[k] ?? 0),
-      linkLabels: labels === null ? null : kept.map((k) => labels[k] ?? null),
-      linkFolded: folded.some((f) => f !== 0) ? Uint8Array.from(folded) : null,
+      links: set.pairs,
+      linkArrows: set.arrows,
+      linkLabels: set.labels,
+      linkFolded: set.folded,
+      linkColors: set.colors,
     }
   }
 
@@ -4990,9 +5016,20 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   }
 
   let hoveredId: string | null = null
+  let linkFocusSent = -1
   const setHover = (id: string | null, item: NodeData | null): void => {
     if (id === hoveredId) return
     hoveredId = id
+    // Off, or with no links, nothing to send — one message less per hover.
+    const focus =
+      id !== null && currentOptions.linkHover === true && currentOptions.links?.length
+        ? (tree.idToIndex.get(id) ?? -1)
+        : -1
+    if (focus !== linkFocusSent) {
+      linkFocusSent = focus
+      chartHost.setLinkFocus(focus)
+      scheduleFrame()
+    }
     emit('nodeHover', id === null ? { id: null, item: null } : { id, item: item! })
   }
 
@@ -6029,6 +6066,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         linkArrows: data.linkArrows ?? null,
         linkLabels: data.linkLabels ?? null,
         linkFolded: data.linkFolded ?? null,
+        linkColors: data.linkColors ?? null,
       }
       renderer.draw(frame)
       return surface.convertToBlob({ type: opts.format === 'jpeg' ? 'image/jpeg' : 'image/png' })

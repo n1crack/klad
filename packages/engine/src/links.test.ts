@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { normalize } from './tree.js'
-import { pruneToVisible, resolveLinks } from './visible.js'
+import { pruneToVisible, resolveLinks, resolveLinkSet } from './visible.js'
 import { LINK_LINE, LINK_MOVE, LINK_QUAD, linkMarks, linkPath, linkPaths } from './render/edge-geometry.js'
 import { toSVG } from './render/svg.js'
 
@@ -70,6 +70,46 @@ describe('resolveLinks', () => {
   })
 })
 
+describe('resolveLinkSet', () => {
+  // a ─┬─ b ── c
+  //    └─ d ── e
+  const closed = (...ids: string[]): Int32Array => {
+    const open = new Uint8Array(tree.count).fill(1)
+    for (const id of ids) open[at(id)] = 0
+    return pruneToVisible(tree, open).fromSource
+  }
+  const style = {
+    arrows: Uint8Array.from([1, 1, 1]),
+    labels: ['Mentor', 'Mentor', 'On loan'],
+    colors: ['#f00', '#f00', '#0f0'],
+  }
+
+  it('keeps every link apart while both ends are on screen', () => {
+    const all = pruneToVisible(tree, new Uint8Array(tree.count).fill(1))
+    const set = resolveLinkSet(pairs('c', 'e', 'e', 'c', 'b', 'd'), style, tree.parent, all.fromSource)
+    expect(set.pairs.length).toBe(6)
+    expect(set.labels).toEqual(['Mentor', 'Mentor', 'On loan'])
+    expect(set.folded).toBe(null)
+  })
+
+  it('draws links that only meet because branches are closed as one, with a count', () => {
+    // With `b` and `d` closed, c -> e and e -> c both become b <-> d.
+    const set = resolveLinkSet(pairs('c', 'e', 'e', 'c'), style, tree.parent, closed('b', 'd'))
+    expect(set.pairs.length).toBe(2)
+    expect(set.labels).toEqual(['Mentor ×2'])
+    expect(set.colors).toEqual(['#f00'])
+    // Both ends folded; no arrowheads, since the two disagree on direction.
+    expect(Array.from(set.folded!)).toEqual([3])
+    expect(set.arrows).toBe(null)
+  })
+
+  it('names every label once, and drops the colour, when the merged links differ', () => {
+    const set = resolveLinkSet(pairs('c', 'e', 'e', 'c', 'c', 'e'), style, tree.parent, closed('b', 'd'))
+    expect(set.labels).toEqual(['Mentor ×2 · On loan'])
+    expect(set.colors).toBe(null)
+  })
+})
+
 describe('linkPath', () => {
   /** Every point a path passes through or bends toward, in order. */
   const points = (d: number[]): Array<[number, number]> => {
@@ -108,6 +148,15 @@ describe('linkPath', () => {
     expect(lane).toBeGreaterThan(40)
     expect(lane).toBeLessThan(100)
     expect(Math.abs(lane - 70)).toBeGreaterThan(10)
+  })
+
+  it('arrives at each box on a straight stretch, not on the bend', () => {
+    // The last op is a LINE into the box; the corner before it ends short of
+    // the box, so an arrowhead has a straight leg to sit on.
+    const d = route(0, 3)
+    expect(d.at(-3)).toBe(LINK_LINE)
+    const [, cornerEnd] = points(d).at(-2)!
+    expect(100 - cornerEnd).toBeGreaterThan(0)
   })
 
   it('runs two links through the same gap on different lanes', () => {
@@ -204,6 +253,27 @@ describe('toSVG with links', () => {
     const svg = toSVG({ ...base, links: Int32Array.from([0, 1]) })
     expect(svg.match(/<path class="k" d="M[^"]+"\/>/g)?.length).toBe(1)
     expect(svg).toContain('stroke-dasharray:5 4')
+  })
+
+  it('draws a link with its own colour apart from the rest, in that colour', () => {
+    const svg = toSVG({
+      ...base,
+      links: Int32Array.from([0, 1, 1, 0]),
+      linkArrows: Uint8Array.from([1, 1]),
+      linkLabels: [null, 'mentor'],
+      linkColors: [null, '#ec4899'],
+    })
+    // The first stays in the shared, class-coloured path; the second gets its own.
+    expect(svg.match(/<path class="k" d=/g)?.length).toBe(1)
+    expect(svg).toContain('<path class="k" style="stroke:#ec4899"')
+    expect(svg).toContain('<path class="ka" style="fill:#ec4899"')
+    expect(svg).toContain('<rect class="kp" style="stroke:#ec4899"')
+  })
+
+  it('cannot be broken out of by a colour string', () => {
+    const svg = toSVG({ ...base, links: Int32Array.from([0, 1]), linkColors: ['red"/><script>x</script>'] })
+    expect(svg).not.toContain('<script>')
+    expect(svg).not.toContain('red"/>')
   })
 
   it('draws arrowheads and a label pill when a link has them', () => {

@@ -6721,6 +6721,23 @@ describe('links', () => {
     chart.destroy()
   })
 
+  it('draws a link in its own colour on the canvas and in the export', async () => {
+    // The theme's magenta must not appear: the only link has a colour of its own.
+    const chart = make({ links: [{ from: 'd', to: 'c', color: '#00ff00' }], theme })
+    await settle()
+    await nextFrame()
+    expect(magentaOnCanvas()).toBe(false)
+    const canvas = document.querySelector('canvas') as HTMLCanvasElement
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    let green = false
+    for (let p = 0; p < data.length; p += 4) {
+      if (data[p]! < 60 && data[p + 1]! > 200 && data[p + 2]! < 60 && data[p + 3]! > 200) green = true
+    }
+    expect(green).toBe(true)
+    expect(chart.api.toSVG()).toContain('style="stroke:#00ff00"')
+    chart.destroy()
+  })
+
   it('draws nothing for an unknown id, and stops drawing when the option is cleared', async () => {
     const chart = make({ links: [{ from: 'd', to: 'nobody' }], theme })
     await settle()

@@ -16,7 +16,7 @@ import {
   LINK_LINE,
   LINK_MOVE,
   LINK_QUAD,
-  linkArrowLength,
+  linkArrowFit,
   linkRingRadius,
   linkMarks,
   linkPaths,
@@ -88,6 +88,8 @@ export interface ExportData {
   linkLabels?: readonly (string | null)[] | null
   /** Mirrors `Frame.linkFolded`. */
   linkFolded?: Uint8Array | null
+  /** Mirrors `Frame.linkColors`. */
+  linkColors?: readonly (string | null)[] | null
 }
 
 export interface SvgExportOptions {
@@ -704,11 +706,12 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
   let linkD = ''
   let linkHeads = ''
   let linkRings = ''
+  let linkOwn = ''
   let linkLabelParts = ''
   const links = data.links
   if (links != null) {
-    const head = linkArrowLength(theme.linkWidth)
-    const arrowAt = (x: number, y: number, dx: number, dy: number): string => {
+    const arrowAt = (x: number, y: number, dx: number, dy: number, leg: number): string => {
+      const head = linkArrowFit(theme.linkWidth, leg)
       const tx = x + offsetX
       const ty = y + offsetY
       const bx = tx - dx * head
@@ -728,28 +731,39 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     )
     for (let p = 0; p < paths.length; p++) {
       const d = paths[p]!
+      let pathD = ''
       for (let j = 0; j < d.length;) {
         const op = d[j]!
         const n = op === LINK_CUBIC ? 3 : op === LINK_QUAD ? 2 : 1
-        linkD += op === LINK_MOVE ? 'M' : op === LINK_LINE ? 'L' : op === LINK_QUAD ? 'Q' : 'C'
+        pathD += op === LINK_MOVE ? 'M' : op === LINK_LINE ? 'L' : op === LINK_QUAD ? 'Q' : 'C'
         for (let q = 0; q < n; q++) {
-          if (q > 0) linkD += ' '
-          linkD += `${fmt(d[j + 1 + q * 2]! + offsetX)} ${fmt(d[j + 2 + q * 2]! + offsetY)}`
+          if (q > 0) pathD += ' '
+          pathD += `${fmt(d[j + 1 + q * 2]! + offsetX)} ${fmt(d[j + 2 + q * 2]! + offsetY)}`
         }
         j += 1 + n * 2
       }
+      // A link with its own `color` gets its own elements, coloured inline —
+      // an inline style, because the class rules would beat an attribute.
+      const own = data.linkColors?.[p] ?? null
+      const ink = own === null ? null : escapeXml(css(own))
+      let heads = ''
+      if (ink === null) linkD += pathD
+      else linkOwn += `<path class="k" style="stroke:${ink}" d="${pathD}"/>`
       // Arrowheads and the label, as the canvas draws them — see `linkMarks`.
       const fold = data.linkFolded?.[p] ?? 0
       const flags = (data.linkArrows?.[p] ?? 0) & ~fold
       const text = data.linkLabels?.[p] ?? null
       if (flags !== 0 || fold !== 0 || (text != null && text !== '')) {
         const m = linkMarks(d, LINK_LABEL_AT[slots[p]! % LINK_LABEL_AT.length])
-        if (flags & LINK_ARROW_END) linkHeads += arrowAt(m.ex, m.ey, m.edx, m.edy)
-        if (flags & LINK_ARROW_START) linkHeads += arrowAt(m.sx, m.sy, m.sdx, m.sdy)
+        if (flags & LINK_ARROW_END) heads += arrowAt(m.ex, m.ey, m.edx, m.edy, m.eLeg)
+        if (flags & LINK_ARROW_START) heads += arrowAt(m.sx, m.sy, m.sdx, m.sdy, m.sLeg)
+        if (ink === null) linkHeads += heads
+        else if (heads.length > 0) linkOwn += `<path class="ka" style="fill:${ink}" d="${heads}"/>`
         const ring = linkRingRadius(theme.linkWidth)
         // Just outside the box, touching it, as on the canvas.
         const ringAt = (x: number, y: number, dx: number, dy: number): string =>
-          `<circle class="kr" cx="${fmt(x - dx * ring + offsetX)}" cy="${fmt(y - dy * ring + offsetY)}" r="${fmt(ring)}"/>`
+          `<circle class="kr"${ink === null ? '' : ` style="stroke:${ink}"`}` +
+          ` cx="${fmt(x - dx * ring + offsetX)}" cy="${fmt(y - dy * ring + offsetY)}" r="${fmt(ring)}"/>`
         if (fold & LINK_ARROW_END) linkRings += ringAt(m.ex, m.ey, m.edx, m.edy)
         if (fold & LINK_ARROW_START) linkRings += ringAt(m.sx, m.sy, m.sdx, m.sdy)
         if (text != null && text !== '') {
@@ -758,7 +772,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
           const cx = m.mx + offsetX
           const cy = m.my + offsetY
           linkLabelParts +=
-            `<rect class="kp" x="${fmt(cx - w / 2)}" y="${fmt(cy - h / 2)}" width="${fmt(w)}" height="${fmt(h)}"` +
+            `<rect class="kp"${ink === null ? '' : ` style="stroke:${ink}"`} x="${fmt(cx - w / 2)}" y="${fmt(cy - h / 2)}" width="${fmt(w)}" height="${fmt(h)}"` +
             ` rx="${fmt(h / 2)}"/>` +
             `<text class="kl" text-anchor="middle" x="${fmt(cx)}" y="${fmt(cy)}">${escapeXml(text)}</text>`
         }
@@ -768,6 +782,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
   const linkPart =
     (linkD.length > 0 ? `<path class="k" d="${linkD}"/>` : '') +
     (linkHeads.length > 0 ? `<path class="ka" d="${linkHeads}"/>` : '') +
+    linkOwn +
     linkRings +
     linkLabelParts
 

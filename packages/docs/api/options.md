@@ -168,7 +168,7 @@ createKlad(el, {
   data,
   links: [
     { from: 'ana', to: 'raj', label: 'Dotted line', arrow: 'end' }, // Ana also reports to Raj
-    { from: 'design', to: 'platform' },
+    { from: 'design', to: 'platform', color: '#14b8a6' },
   ],
 })
 ```
@@ -208,18 +208,30 @@ Between the same pair, one link each way draws as two paths rather than one.
 
 **A link can say what it is, and which way it points.**
 
-| Field   | Type                                   | Default  | Description                                                                                                                  |
-| ------- | -------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `from`  | `string`                               | —        | One end's id.                                                                                                                |
-| `to`    | `string`                               | —        | The other end's id.                                                                                                          |
-| `label` | `string`                               | —        | Text on the link's middle, on a small pill, in the theme's `linkLabelFont`. Shown from the zoom at which node labels appear. |
-| `arrow` | `'none' \| 'start' \| 'end' \| 'both'` | `'none'` | Arrowheads: `'end'` points at `to`, `'start'` at `from`. They keep their size at any zoom, like the line's width and dash.   |
+| Field   | Type                                   | Default            | Description                                                                                                                  |
+| ------- | -------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `from`  | `string`                               | —                  | One end's id.                                                                                                                |
+| `to`    | `string`                               | —                  | The other end's id.                                                                                                          |
+| `label` | `string`                               | —                  | Text on the link's middle, on a small pill, in the theme's `linkLabelFont`. Shown from the zoom at which node labels appear. |
+| `arrow` | `'none' \| 'start' \| 'end' \| 'both'` | `'none'`           | Arrowheads: `'end'` points at `to`, `'start'` at `from`. They keep their size at any zoom, like the line's width and dash.   |
+| `color` | `string`                               | theme `linkStroke` | This link's own colour, any CSS colour: its line, arrowheads, the ring on a hidden end and its label's outline.              |
 
 Colour, weight, dash and label font are [theme](/api/theme) tokens —
 `linkStroke`, `linkWidth`, `linkDash`, `linkLabelFont` — and an empty
 `linkDash` draws them solid. Links are drawn over
 the node shapes and under their labels; over your own [cards](/guide/node-content),
 they run underneath, from edge to edge. SVG and PNG exports include them.
+
+**Collapsed branches don't stack copies.** When closing branches lands
+several links on the same two cards, they are drawn as one: its label names
+each of theirs once, with a count where several share one
+(`Mentor ×2 · On loan`), its colour is theirs if they all agree, and it has no
+arrowheads, since they need not point the same way. Open a branch and they come
+apart again. Links whose two ends are both on screen are never merged.
+
+**`linkHover: true`** makes the links of the card under the pointer stand out
+while every other link fades — for a busy chart where it is hard to tell whose
+line is whose. Off by default. A card with no links fades nothing.
 
 Change them with `update()` like any other option.
 

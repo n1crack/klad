@@ -137,6 +137,7 @@ function optionsOf(snapshot: ConfigSnapshot): [key: string, value: unknown][] {
     'keyboardEditing',
     'edgeFlow',
     'links',
+    'linkHover',
   ]) {
     if (declared[key] === undefined) continue
     // The default, spelled out by `optionsForLayout` only so a layout switch

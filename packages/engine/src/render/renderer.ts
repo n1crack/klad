@@ -367,6 +367,11 @@ export interface Frame {
    * the link does not claim the ancestor as its end. `null` when no end is.
    */
   linkFolded?: Uint8Array | null
+  /** Per drawn link: its own colour, or `null` for `theme.linkStroke`. */
+  linkColors?: readonly (string | null)[] | null
+  /** The drawn node whose links stand out, the rest faded; `-1` or omitted
+   * for none. Ignored when none of the links touches it. */
+  linkFocus?: number
 }
 
 export interface DrawCallStats {

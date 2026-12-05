@@ -802,10 +802,12 @@ export function departmentOf(id: string): Department | null {
  * org is built at — and an id the data does not have is skipped by the chart
  * anyway, which is what keeps the empty data state quiet.
  */
-const LINK_LOOKS: Array<Pick<Link, 'label' | 'arrow'>> = [
+const LINK_LOOKS: Array<Pick<Link, 'label' | 'arrow' | 'color'>> = [
+  // The theme's own link colour — the Link colour control changes this one.
   { label: 'Dotted line', arrow: 'end' },
-  { label: 'On loan' },
-  { label: 'Mentor', arrow: 'both' },
+  // Colours of their own, which the theme leaves alone.
+  { label: 'On loan', color: '#14b8a6' },
+  { label: 'Mentor', arrow: 'both', color: '#ec4899' },
 ]
 
 const DOTTED_LINES: Link[] = (() => {
@@ -1749,9 +1751,9 @@ export const EXAMPLES: Example[] = [
     id: 'links',
     name: 'Dotted lines',
     description:
-      'The dashed lines are links \u2014 a second line between two people that the tree itself does not draw: here, people who also answer to the head of another division. Each can carry a label on its middle and an arrow at either end. They take no part in the layout; every card still sits under its one manager. Collapse a department and its links are drawn to the department instead, so the relationship stays on screen whatever is open.',
+      'The dashed lines are links \u2014 a second line between two people that the tree itself does not draw: here, people who also answer to the head of another division. Each can carry a label on its middle, an arrow at either end and a colour of its own. They take no part in the layout; every card still sits under its one manager. Point at a card and its own links stand out while the rest fade. Collapse a department and its links are drawn to the department instead, so the relationship stays on screen whatever is open; several that land on the same two cards are drawn as one, with every label on it.',
     data: SHARED_DATA,
-    options: { nodeSize: { w: 200, h: 72 }, links: DOTTED_LINES },
+    options: { nodeSize: { w: 200, h: 72 }, links: DOTTED_LINES, linkHover: true },
     content: 'card',
   },
   {

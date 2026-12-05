@@ -11,13 +11,14 @@ import {
   LINK_ARROW_END,
   LINK_ARROW_START,
   LINK_CUBIC,
+  LINK_FADED_ALPHA,
   LINK_LABEL_AT,
   LINK_LABEL_PAD_X,
   LINK_LABEL_PAD_Y,
   LINK_LINE,
   LINK_MOVE,
   LINK_QUAD,
-  linkArrowLength,
+  linkArrowFit,
   linkRingRadius,
   linkMarks,
   linkPaths,
@@ -943,25 +944,54 @@ export function createCanvas2DRenderer(
         frame.horizontal,
         frame.rtl,
       )
-      ctx.beginPath()
-      for (const d of paths) {
-        const X = (j: number): number => d[j]! * k + camera.x
-        const Y = (j: number): number => d[j]! * k + camera.y
-        for (let j = 0; j < d.length;) {
-          const op = d[j]!
-          if (op === LINK_MOVE) ctx.moveTo(X(j + 1), Y(j + 2))
-          else if (op === LINK_LINE) ctx.lineTo(X(j + 1), Y(j + 2))
-          else if (op === LINK_QUAD) ctx.quadraticCurveTo(X(j + 1), Y(j + 2), X(j + 3), Y(j + 4))
-          else ctx.bezierCurveTo(X(j + 1), Y(j + 2), X(j + 3), Y(j + 4), X(j + 5), Y(j + 6))
-          j += op === LINK_CUBIC ? 7 : op === LINK_QUAD ? 5 : 3
+      // One stroke per colour: every link in the theme's colour together, and
+      // each group a link's own `color` makes on its own.
+      const colours = frame.linkColors ?? null
+      const colourOf = (p: number): string => colours?.[p] ?? theme.linkStroke
+      // With a focused node, its links as usual and every other one faded —
+      // unless it has none, when fading them all would only be noise.
+      const focus = frame.linkFocus ?? -1
+      let focused = false
+      if (focus >= 0) {
+        for (let p = 0; p < paths.length && !focused; p++) {
+          focused = links[p * 2] === focus || links[p * 2 + 1] === focus
         }
       }
+      const fadedOf = (p: number): boolean => focused && links[p * 2] !== focus && links[p * 2 + 1] !== focus
+      const alphaOf = (faded: boolean): number => (faded ? LINK_FADED_ALPHA : 1)
+      // Keyed by colour and whether faded: `0#a78bfa`, `1#14b8a6`.
+      const groups = new Map<string, number[]>()
+      for (let p = 0; p < paths.length; p++) {
+        const key = (fadedOf(p) ? '1' : '0') + colourOf(p)
+        const group = groups.get(key)
+        if (group === undefined) groups.set(key, [p])
+        else group.push(p)
+      }
+      ctx.save()
       ctx.setLineDash(theme.linkDash)
-      ctx.strokeStyle = theme.linkStroke
       ctx.lineWidth = theme.linkWidth
-      ctx.stroke()
+      for (const [key, group] of groups) {
+        const colour = key.slice(1)
+        ctx.globalAlpha = alphaOf(key[0] === '1')
+        ctx.beginPath()
+        for (const p of group) {
+          const d = paths[p]!
+          const X = (j: number): number => d[j]! * k + camera.x
+          const Y = (j: number): number => d[j]! * k + camera.y
+          for (let j = 0; j < d.length;) {
+            const op = d[j]!
+            if (op === LINK_MOVE) ctx.moveTo(X(j + 1), Y(j + 2))
+            else if (op === LINK_LINE) ctx.lineTo(X(j + 1), Y(j + 2))
+            else if (op === LINK_QUAD) ctx.quadraticCurveTo(X(j + 1), Y(j + 2), X(j + 3), Y(j + 4))
+            else ctx.bezierCurveTo(X(j + 1), Y(j + 2), X(j + 3), Y(j + 4), X(j + 5), Y(j + 6))
+            j += op === LINK_CUBIC ? 7 : op === LINK_QUAD ? 5 : 3
+          }
+        }
+        ctx.strokeStyle = colour
+        ctx.stroke()
+        calls.edgeStrokes += 1
+      }
       ctx.setLineDash(EMPTY_DASH)
-      calls.edgeStrokes += 1
 
       // Arrowheads and labels, solid, in screen pixels so they keep their
       // size at any zoom — see `linkMarks`.
@@ -970,8 +1000,8 @@ export function createCanvas2DRenderer(
       const labels =
         frame.tier === 'block' || theme.labelColour === 'transparent' ? null : (frame.linkLabels ?? null)
       if (arrows !== null || folded !== null || labels !== null) {
-        const head = linkArrowLength(theme.linkWidth)
-        const arrowAt = (x: number, y: number, dx: number, dy: number): void => {
+        const arrowAt = (x: number, y: number, dx: number, dy: number, leg: number): void => {
+          const head = linkArrowFit(theme.linkWidth, leg * k)
           const tx = x * k + camera.x
           const ty = y * k + camera.y
           const bx = tx - dx * head
@@ -981,46 +1011,50 @@ export function createCanvas2DRenderer(
           ctx.lineTo(bx + dy * head * 0.45, by - dx * head * 0.45)
           ctx.closePath()
         }
-        if (arrows !== null) {
-          // Not on an end that stands in for a hidden node: the arrow would
-          // name the collapsed ancestor as the other side.
-          ctx.beginPath()
-          for (let p = 0; p < paths.length; p++) {
-            const flags = (arrows[p] ?? 0) & ~(folded?.[p] ?? 0)
-            if (flags === 0) continue
-            const m = linkMarks(paths[p]!)
-            if (flags & LINK_ARROW_END) arrowAt(m.ex, m.ey, m.edx, m.edy)
-            if (flags & LINK_ARROW_START) arrowAt(m.sx, m.sy, m.sdx, m.sdy)
-          }
-          ctx.fillStyle = theme.linkStroke
-          ctx.fill()
-        }
-        if (folded !== null) {
-          // An open ring where an end went into a collapsed branch: the node
-          // it means is in there, not the card it touches.
-          const ring = linkRingRadius(theme.linkWidth)
-          ctx.beginPath()
-          for (let p = 0; p < paths.length; p++) {
-            const flags = folded[p] ?? 0
-            if (flags === 0) continue
-            const m = linkMarks(paths[p]!)
-            // Just outside the box, touching it, so a card drawn over the
-            // canvas does not hide half of it.
-            const ends: Array<[number, number, number, number]> = []
-            if (flags & LINK_ARROW_END) ends.push([m.ex, m.ey, m.edx, m.edy])
-            if (flags & LINK_ARROW_START) ends.push([m.sx, m.sy, m.sdx, m.sdy])
-            for (const [x, y, dx, dy] of ends) {
-              const cx = x * k + camera.x - dx * ring
-              const cy = y * k + camera.y - dy * ring
-              ctx.moveTo(cx + ring, cy)
-              ctx.arc(cx, cy, ring, 0, Math.PI * 2)
+        const ring = linkRingRadius(theme.linkWidth)
+        for (const [key, group] of groups) {
+          const colour = key.slice(1)
+          ctx.globalAlpha = alphaOf(key[0] === '1')
+          if (arrows !== null) {
+            // Not on an end that stands in for a hidden node: the arrow would
+            // name the collapsed ancestor as the other side.
+            ctx.beginPath()
+            for (const p of group) {
+              const flags = (arrows[p] ?? 0) & ~(folded?.[p] ?? 0)
+              if (flags === 0) continue
+              const m = linkMarks(paths[p]!)
+              if (flags & LINK_ARROW_END) arrowAt(m.ex, m.ey, m.edx, m.edy, m.eLeg)
+              if (flags & LINK_ARROW_START) arrowAt(m.sx, m.sy, m.sdx, m.sdy, m.sLeg)
             }
+            ctx.fillStyle = colour
+            ctx.fill()
           }
-          ctx.fillStyle = theme.surface
-          ctx.fill()
-          ctx.lineWidth = theme.linkWidth
-          ctx.strokeStyle = theme.linkStroke
-          ctx.stroke()
+          if (folded !== null) {
+            // An open ring where an end went into a collapsed branch: the
+            // node it means is in there, not the card it touches. Just
+            // outside the box, touching it, so a card drawn over the canvas
+            // does not hide half of it.
+            ctx.beginPath()
+            for (const p of group) {
+              const flags = folded[p] ?? 0
+              if (flags === 0) continue
+              const m = linkMarks(paths[p]!)
+              const ends: Array<[number, number, number, number]> = []
+              if (flags & LINK_ARROW_END) ends.push([m.ex, m.ey, m.edx, m.edy])
+              if (flags & LINK_ARROW_START) ends.push([m.sx, m.sy, m.sdx, m.sdy])
+              for (const [x, y, dx, dy] of ends) {
+                const cx = x * k + camera.x - dx * ring
+                const cy = y * k + camera.y - dy * ring
+                ctx.moveTo(cx + ring, cy)
+                ctx.arc(cx, cy, ring, 0, Math.PI * 2)
+              }
+            }
+            ctx.fillStyle = theme.surface
+            ctx.fill()
+            ctx.lineWidth = theme.linkWidth
+            ctx.strokeStyle = colour
+            ctx.stroke()
+          }
         }
         if (labels !== null) {
           // Saved so the text state set here cannot leak into the label pass.
@@ -1037,12 +1071,13 @@ export function createCanvas2DRenderer(
             const cy = m.my * k + camera.y
             const w = ctx.measureText(text).width + LINK_LABEL_PAD_X * 2
             const h = lineHeight + LINK_LABEL_PAD_Y * 2
+            ctx.globalAlpha = alphaOf(fadedOf(p))
             ctx.beginPath()
             ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2)
             ctx.fillStyle = theme.surface
             ctx.fill()
             ctx.lineWidth = 1
-            ctx.strokeStyle = theme.linkStroke
+            ctx.strokeStyle = colourOf(p)
             ctx.stroke()
             ctx.fillStyle = theme.labelColour
             ctx.fillText(text, cx, cy)
@@ -1050,6 +1085,7 @@ export function createCanvas2DRenderer(
           ctx.restore()
         }
       }
+      ctx.restore()
     }
 
     // "There is more inside this." Drawn between the nodes and the labels, so

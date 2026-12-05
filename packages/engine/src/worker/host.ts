@@ -43,6 +43,8 @@ export interface ChartHost {
   setEdgeFlow(flow: Uint8Array | null): void
   /** Extra links — see `ChartEngine.setLinks`. */
   setLinks(links: Int32Array | null, style?: LinkStyle | null): void
+  /** See `ChartEngine.setLinkFocus`. */
+  setLinkFocus(sourceIndex: number): void
   /** Removes the nodes a capped level pushed out of view — see
    * `ChartEngine.setOverflow`. */
   setOverflow(hide: Uint8Array | null): void
@@ -401,6 +403,10 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
     setLinks(links, style = null) {
       engine?.setLinks(links, style)
       post({ t: 'links', links, style })
+    },
+    setLinkFocus(sourceIndex) {
+      engine?.setLinkFocus(sourceIndex)
+      post({ t: 'linkFocus', index: sourceIndex })
     },
     setOverflow(hide) {
       engine?.setOverflow(hide)

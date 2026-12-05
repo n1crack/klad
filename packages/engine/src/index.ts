@@ -46,8 +46,8 @@ export {
   zoomAt,
 } from './viewport.js'
 
-export type { VisibleTree } from './visible.js'
-export { pruneToVisible, resolveLinks } from './visible.js'
+export type { ResolvedLinks, VisibleTree } from './visible.js'
+export { pruneToVisible, resolveLinks, resolveLinkSet } from './visible.js'
 
 export type { MinimapSize, MinimapTransform, SilhouetteOptions, Silhouette } from './minimap.js'
 export {

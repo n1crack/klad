@@ -184,3 +184,122 @@ export function resolveLinks(
   }
   return Int32Array.from(out)
 }
+
+/**
+ * Per-link decoration for `setLinks`, indexed by pair number: arrowhead flags
+ * (`LINK_ARROW_END` / `LINK_ARROW_START`) and the text on the link's middle.
+ * Either may be `null` when no link has one.
+ */
+export interface LinkStyle {
+  arrows: Uint8Array | null
+  labels: readonly (string | null)[] | null
+  /** Each link's own colour, or `null` for the theme's `linkStroke`. */
+  colors?: readonly (string | null)[] | null
+}
+
+/** `links` resolved against what is on screen, with each kept link's style
+ * carried across — see `resolveLinkSet`. Arrays are per output link. */
+export interface ResolvedLinks {
+  pairs: Int32Array
+  arrows: Uint8Array | null
+  labels: (string | null)[] | null
+  colors: (string | null)[] | null
+  /** Which ends stand in for a hidden node — see `resolveLinks`' `folded`. */
+  folded: Uint8Array | null
+}
+
+/**
+ * `resolveLinks`, plus each link's style, plus one more step: links that only
+ * meet because the chart is folded are drawn as one.
+ *
+ * Close a few branches and several links can land on the same two visible
+ * nodes — three people in one department each linked to someone in another
+ * all become "this department to that one". Drawn separately they are three
+ * copies of one line, on top of each other, with their labels stacked on the
+ * same spot. So links with at least one folded end that land on the same
+ * pair (either way round) become a single link: its label is each member's
+ * label once, with a count where several share it (`Mentor ×2 · On loan`),
+ * or just the count (`×3`) when none has one; its
+ * colour the shared colour or the theme's, its folded ends ringed, and no
+ * arrowheads, since the members need not agree on a direction. Open a
+ * branch and they come apart again. Links whose two ends are both on screen
+ * are never merged: those were drawn between those two nodes on purpose.
+ */
+export function resolveLinkSet(
+  links: Int32Array,
+  style: LinkStyle | null,
+  sourceParent: Int32Array,
+  fromSource: Int32Array,
+): ResolvedLinks {
+  const kept: number[] = []
+  const foldedAll: number[] = []
+  const resolved = resolveLinks(links, sourceParent, fromSource, kept, foldedAll)
+  const groups = new Map<string, number[]>()
+  const order: Array<number | number[]> = []
+  for (let i = 0; i < kept.length; i++) {
+    if (foldedAll[i] === 0) {
+      order.push(i)
+      continue
+    }
+    const a = resolved[i * 2]!
+    const b = resolved[i * 2 + 1]!
+    const key = a < b ? `${a},${b}` : `${b},${a}`
+    const group = groups.get(key)
+    if (group === undefined) {
+      const fresh = [i]
+      groups.set(key, fresh)
+      order.push(fresh)
+    } else group.push(i)
+  }
+
+  const pairs: number[] = []
+  const arrows: number[] = []
+  const labels: (string | null)[] = []
+  const colors: (string | null)[] = []
+  const folded: number[] = []
+  const styleOf = <T>(list: readonly (T | null)[] | null | undefined, i: number): T | null =>
+    list == null ? null : (list[kept[i]!] ?? null)
+  for (const entry of order) {
+    const members = typeof entry === 'number' ? [entry] : entry
+    const first = members[0]!
+    const a = resolved[first * 2]!
+    const b = resolved[first * 2 + 1]!
+    pairs.push(a, b)
+    if (members.length === 1) {
+      arrows.push(style?.arrows?.[kept[first]!] ?? 0)
+      labels.push(styleOf(style?.labels, first))
+      colors.push(styleOf(style?.colors, first))
+      folded.push(foldedAll[first]!)
+      continue
+    }
+    // Folded ends, turned to the merged link's own direction and pooled.
+    let fold = 0
+    for (const m of members) {
+      const f = foldedAll[m]!
+      const same = resolved[m * 2] === a
+      fold |= same ? f : ((f & 1) << 1) | ((f & 2) >> 1)
+    }
+    folded.push(fold)
+    arrows.push(0)
+    // Each label once, with how many carry it: `Mentor ×2 · On loan`.
+    const counts = new Map<string, number>()
+    for (const m of members) {
+      const l = styleOf(style?.labels, m)
+      if (l != null && l !== '') counts.set(l, (counts.get(l) ?? 0) + 1)
+    }
+    labels.push(
+      counts.size === 0
+        ? `×${members.length}`
+        : [...counts].map(([l, c]) => (c > 1 ? `${l} ×${c}` : l)).join(' · '),
+    )
+    const memberColors = members.map((m) => styleOf(style?.colors, m))
+    colors.push(memberColors.every((c) => c === memberColors[0]) ? memberColors[0]! : null)
+  }
+  return {
+    pairs: Int32Array.from(pairs),
+    arrows: arrows.some((f) => f !== 0) ? Uint8Array.from(arrows) : null,
+    labels: labels.some((l) => l !== null) ? labels : null,
+    colors: colors.some((c) => c !== null) ? colors : null,
+    folded: folded.some((f) => f !== 0) ? Uint8Array.from(folded) : null,
+  }
+}
