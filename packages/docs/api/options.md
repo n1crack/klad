@@ -174,8 +174,8 @@ createKlad(el, {
 
 A tree gives every node one parent, and most organisations have a second line
 somewhere: a dotted-line report, someone on loan to another team, a project
-that draws from two departments. `links` draws those as curves laid over the
-chart, dashed so they do not read as part of the tree.
+that draws from two departments. `links` draws those as dashed lines laid over
+the chart, routed the way the tree's own connectors are.
 
 **They take no part in the layout.** Every node is still placed by its one
 parent; a link only says that two of them are related. That is what keeps this
@@ -193,8 +193,16 @@ neither is one with an end outside an [isolated](/api/chart) branch.
 that includes a node that has not been fetched yet: the link appears once its
 branch has been opened.
 
-Each link bows to the left of `from → to`, so two links between the same pair
-of nodes, one each way, draw as two arcs rather than one line. Colour, weight
+**A link runs between the rows, not through them.** On a chart of rows it
+leaves a box off the middle (the middle is where the tree's own connector
+attaches), turns into the gap between the rows and runs along it, clear of the
+tree's crossbars, then turns into the other box — a dotted-line report as a
+printed org chart draws one. Two nodes in the same row are bridged through the
+gap above it, and two links through the same gap take separate lanes. In a
+[`file`](/guide/layouts) list a link is a bracket out past the rows' right
+edge; on a `radial` or `sunburst` wheel, which has no rows, it is an arc.
+Between the same pair, one link each way draws as two paths rather than one.
+Colour, weight
 and dash are [theme](/api/theme) tokens — `linkStroke`, `linkWidth`,
 `linkDash` — and an empty `linkDash` draws them solid. Links are drawn over
 the node shapes and under their labels; over your own [cards](/guide/node-content),

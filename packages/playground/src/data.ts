@@ -1749,7 +1749,7 @@ export const EXAMPLES: Example[] = [
     id: 'links',
     name: 'Dotted lines',
     description:
-      'The dashed curves are links \u2014 a second line between two people that the tree itself does not draw: here, people who also answer to the head of another division. They take no part in the layout; every card still sits under its one manager. Collapse a department and its links are drawn to the department instead, so the relationship stays on screen whatever is open.',
+      'The dashed lines are links \u2014 a second line between two people that the tree itself does not draw: here, people who also answer to the head of another division. They take no part in the layout; every card still sits under its one manager. Collapse a department and its links are drawn to the department instead, so the relationship stays on screen whatever is open.',
     data: SHARED_DATA,
     options: { nodeSize: { w: 200, h: 72 }, links: DOTTED_LINES },
     content: 'card',

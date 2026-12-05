@@ -297,7 +297,7 @@ consumer imports moves.
 
 A tree gives every node one parent, and most organisations have a second line
 somewhere — a dotted-line report, someone on loan to another team.
-[`links`](/api/options#links-across-the-tree) draws those as dashed curves
+[`links`](/api/options#links-across-the-tree) draws those as dashed lines
 over the chart, without taking any part in where a node sits. An end inside a
 collapsed branch is drawn to the branch, so the relationship stays visible
 whatever is open.

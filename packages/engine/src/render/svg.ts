@@ -7,7 +7,11 @@ import {
   edgeAnchors,
   edgeStyleDrawsConnectors,
   hiddenStub,
-  linkCurve,
+  LINK_CUBIC,
+  LINK_LINE,
+  LINK_MOVE,
+  LINK_QUAD,
+  linkPath,
 } from './edge-geometry.js'
 import { computeNodeFills, inkOn } from './palette.js'
 import { HIDDEN_DOT_PX, HIDDEN_STUB_PX } from './canvas2d.js'
@@ -709,17 +713,34 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
 
   // Extra links, between the shapes and the labels as on the canvas — see
   // `Frame.links`. One path for all of them, since they share one look.
-  let linkPath = ''
+  let linkD = ''
   const links = data.links
   if (links != null) {
     for (let l = 0; l + 1 < links.length; l += 2) {
-      const c = linkCurve(boxes, sectors, links[l]!, links[l + 1]!)
-      linkPath +=
-        `M${fmt(c.sx + offsetX)} ${fmt(c.sy + offsetY)}` +
-        `Q${fmt(c.qx + offsetX)} ${fmt(c.qy + offsetY)} ${fmt(c.ex + offsetX)} ${fmt(c.ey + offsetY)}`
+      const d = linkPath(
+        boxes,
+        data.parent,
+        sectors,
+        links[l]!,
+        links[l + 1]!,
+        data.edgeStyle,
+        data.horizontal,
+        data.rtl,
+        l / 2,
+      )
+      for (let j = 0; j < d.length;) {
+        const op = d[j]!
+        const n = op === LINK_CUBIC ? 3 : op === LINK_QUAD ? 2 : 1
+        linkD += op === LINK_MOVE ? 'M' : op === LINK_LINE ? 'L' : op === LINK_QUAD ? 'Q' : 'C'
+        for (let q = 0; q < n; q++) {
+          if (q > 0) linkD += ' '
+          linkD += `${fmt(d[j + 1 + q * 2]! + offsetX)} ${fmt(d[j + 2 + q * 2]! + offsetY)}`
+        }
+        j += 1 + n * 2
+      }
     }
   }
-  const linkPart = linkPath.length > 0 ? `<path class="k" d="${linkPath}"/>` : ''
+  const linkPart = linkD.length > 0 ? `<path class="k" d="${linkD}"/>` : ''
 
   const labelParts: string[] = []
   if (sectors !== null) {

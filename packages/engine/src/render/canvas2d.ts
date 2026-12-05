@@ -8,7 +8,11 @@ import {
   hiddenStub,
   HIDDEN_DOT_PX,
   HIDDEN_STUB_PX,
-  linkCurve,
+  LINK_CUBIC,
+  LINK_LINE,
+  LINK_MOVE,
+  LINK_QUAD,
+  linkPath,
 } from './edge-geometry.js'
 import { computeNodeFills, inkOn, lift } from './palette.js'
 import {
@@ -931,14 +935,27 @@ export function createCanvas2DRenderer(
     if (links != null && links.length > 0) {
       ctx.beginPath()
       for (let l = 0; l + 1 < links.length; l += 2) {
-        const c = linkCurve(boxes, frame.sectors, links[l]!, links[l + 1]!)
-        ctx.moveTo(c.sx * k + camera.x, c.sy * k + camera.y)
-        ctx.quadraticCurveTo(
-          c.qx * k + camera.x,
-          c.qy * k + camera.y,
-          c.ex * k + camera.x,
-          c.ey * k + camera.y,
+        const d = linkPath(
+          boxes,
+          frame.parent,
+          frame.sectors,
+          links[l]!,
+          links[l + 1]!,
+          frame.edgeStyle,
+          frame.horizontal,
+          frame.rtl,
+          l / 2,
         )
+        const X = (j: number): number => d[j]! * k + camera.x
+        const Y = (j: number): number => d[j]! * k + camera.y
+        for (let j = 0; j < d.length;) {
+          const op = d[j]!
+          if (op === LINK_MOVE) ctx.moveTo(X(j + 1), Y(j + 2))
+          else if (op === LINK_LINE) ctx.lineTo(X(j + 1), Y(j + 2))
+          else if (op === LINK_QUAD) ctx.quadraticCurveTo(X(j + 1), Y(j + 2), X(j + 3), Y(j + 4))
+          else ctx.bezierCurveTo(X(j + 1), Y(j + 2), X(j + 3), Y(j + 4), X(j + 5), Y(j + 6))
+          j += op === LINK_CUBIC ? 7 : op === LINK_QUAD ? 5 : 3
+        }
       }
       ctx.setLineDash(theme.linkDash)
       ctx.strokeStyle = theme.linkStroke

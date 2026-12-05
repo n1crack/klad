@@ -216,33 +216,178 @@ export function edgeBBox(a: EdgeAnchors): { x: number; y: number; w: number; h: 
 }
 
 /**
- * How far an extra link bows away from the straight line between its ends,
- * as a fraction of that line's length. Enough that a link running along a row
- * of cards reads as a curve laid over the tree rather than as one of its own
- * connectors, which are all straight runs.
+ * An extra link — see `Options.links` in core — as a path in world units,
+ * flattened into one number array so the canvas and the SVG export walk the
+ * same thing: an opcode, then its points. `LINK_MOVE x y`, `LINK_LINE x y`,
+ * `LINK_QUAD cx cy x y`, `LINK_CUBIC c1x c1y c2x c2y x y`.
+ */
+export const LINK_MOVE = 0
+export const LINK_LINE = 1
+export const LINK_QUAD = 2
+export const LINK_CUBIC = 3
+
+/**
+ * How far along a box's side a link attaches, from the middle toward the
+ * other end of the link, as a fraction of that side. Off the middle because
+ * the middle is where the box's own tree connectors attach, and a dashed line
+ * laid over a solid one disappears into it. The `from` end and the `to` end
+ * sit at different fractions so that two links between the same pair, one
+ * each way, come out as two paths rather than one.
+ */
+export const LINK_PORT_FROM = 0.3
+export const LINK_PORT_TO = 0.18
+
+/**
+ * Where a link runs across the gap between two rows, as a fraction of that
+ * gap measured from the upper row — one per link, in turn, so two links
+ * through the same gap run side by side instead of on top of each other. The
+ * tree's own crossbars run down the middle (`0.5`), so every lane keeps clear
+ * of it.
+ */
+export const LINK_LANES: readonly number[] = [0.25, 0.75, 0.14, 0.86, 0.36, 0.64]
+
+/**
+ * How far a spoke or sector link bows away from the straight line between
+ * its ends, as a fraction of that line's length — a wheel has no rows to route
+ * along, so the link is an arc laid over it.
  */
 export const LINK_BOW = 0.2
 
 /**
- * An extra link — see `Options.links` in core — as one quadratic curve, in
- * world units: start, control, end.
+ * Routes one extra link, the way the chart's own connectors run, so it reads
+ * as a second line of the same tree rather than a scribble over it:
  *
- * Bowed to the left of `from -> to`, so two links running opposite ways
- * between the same pair of nodes come out as two arcs rather than one line.
- * On a rectangle each end is moved out to where the curve crosses the box's
- * edge, aimed at the control point, so it leaves the node at the angle it is
- * already travelling. On a sector (a sunburst, where the boxes are only
- * bounds) each end sits on the sector's middle, since the bounding box of an
- * arc says nothing about where the arc is.
+ * - **Rows** (`tiered`, `bezier`, `none`): out of the box toward the other
+ *   end, into the gap between the rows, along it, and into the other box —
+ *   an elbow with rounded corners, like a dotted-line report on a printed org
+ *   chart. Between two rows it runs in the gap above the lower box; within
+ *   one row, in the gap above that row. Either way along one of `LINK_LANES`, clear
+ *   of the tree's crossbars and never through a card in either row.
+ * - **A list** (`folder`): a bracket out beyond the rows' trailing edge, so it
+ *   never crosses the names.
+ * - **A wheel** (`spoke`, or `sectors` for a sunburst): an arc bowed to the
+ *   left of `from -> to`, ends on the boxes' edges (or a sector's middle).
  *
+ * `parent` is the frame's parent array, for the size of the gap above a box;
+ * `slot` is the link's position in the list, which picks its lane.
  * `sectors` uses `Frame.sectors`' layout; `null` for rectangular layouts.
  */
-export function linkCurve(
+export function linkPath(
   boxes: Float64Array,
+  parent: Int32Array,
   sectors: Float64Array | null,
   from: number,
   to: number,
-): { sx: number; sy: number; qx: number; qy: number; ex: number; ey: number } {
+  style: EdgeStyle,
+  horizontal: boolean,
+  rtl: boolean,
+  slot: number,
+): number[] {
+  if (sectors !== null || style === 'spoke') return arcLink(boxes, sectors, from, to)
+  if (style === 'folder') return listLink(boxes, from, to, rtl, slot)
+  return rowLink(boxes, parent, from, to, horizontal, LINK_LANES[slot % LINK_LANES.length]!)
+}
+
+/**
+ * The rows case, worked in growth-axis terms: `a` along the growth axis
+ * (down a top-down chart), `c` across it. `horizontal` swaps which of x and y
+ * each one is.
+ */
+function rowLink(
+  boxes: Float64Array,
+  parent: Int32Array,
+  from: number,
+  to: number,
+  horizontal: boolean,
+  laneAt: number,
+): number[] {
+  const A = horizontal ? 0 : 1
+  const C = horizontal ? 1 : 0
+  const a0 = (i: number): number => boxes[i * 4 + A]!
+  const a1 = (i: number): number => boxes[i * 4 + A]! + boxes[i * 4 + A + 2]!
+  const mid = (i: number): number => boxes[i * 4 + C]! + boxes[i * 4 + C + 2]! / 2
+  const across = (i: number): number => boxes[i * 4 + C + 2]!
+  // The gap above a box: down from its parent's far side. A root has none, so
+  // it borrows its own depth, which is the right order of size.
+  const gapAbove = (i: number): number => {
+    const p = parent[i]!
+    const g = p < 0 ? 0 : a0(i) - a1(p)
+    return g > 0 ? g : a1(i) - a0(i)
+  }
+
+  // Toward the other end; a link straight down a column leans the same way at
+  // both ends so it still clears the connector in the middle.
+  const fc = mid(from)
+  const tc = mid(to)
+  const side = tc > fc ? 1 : tc < fc ? -1 : 1
+  const sc = fc + side * across(from) * LINK_PORT_FROM
+  const ec = tc - (tc === fc ? -1 : side) * across(to) * LINK_PORT_TO
+
+  let sa: number, ea: number, lane: number
+  if (a1(from) <= a0(to)) {
+    // `to` is a row further on: out of `from`'s far side, along the gap above
+    // `to`, into its near side.
+    sa = a1(from)
+    ea = a0(to)
+    lane = ea - gapAbove(to) * (1 - laneAt)
+  } else if (a1(to) <= a0(from)) {
+    sa = a0(from)
+    ea = a1(to)
+    lane = sa - gapAbove(from) * (1 - laneAt)
+  } else {
+    // One row: up off both into the gap above it.
+    sa = a0(from)
+    ea = a0(to)
+    const top = Math.min(sa, ea)
+    lane = top - Math.min(gapAbove(from), gapAbove(to)) * (1 - laneAt)
+  }
+
+  const pt = (a: number, c: number): [number, number] => (horizontal ? [a, c] : [c, a])
+  const run = Math.abs(ec - sc)
+  const r = Math.min(Math.abs(lane - sa), Math.abs(lane - ea), run / 2)
+  const out: number[] = [LINK_MOVE, ...pt(sa, sc)]
+  if (r <= 1e-9) {
+    out.push(LINK_LINE, ...pt(lane, sc), LINK_LINE, ...pt(lane, ec), LINK_LINE, ...pt(ea, ec))
+    return out
+  }
+  // Two rounded corners at (lane, sc) and (lane, ec).
+  const toLane1 = Math.sign(lane - sa)
+  const fromLane2 = Math.sign(ea - lane)
+  const dir = Math.sign(ec - sc)
+  out.push(
+    LINK_LINE,
+    ...pt(lane - toLane1 * r, sc),
+    LINK_QUAD,
+    ...pt(lane, sc),
+    ...pt(lane, sc + dir * r),
+    LINK_LINE,
+    ...pt(lane, ec - dir * r),
+    LINK_QUAD,
+    ...pt(lane, ec),
+    ...pt(lane + fromLane2 * r, ec),
+    LINK_LINE,
+    ...pt(ea, ec),
+  )
+  return out
+}
+
+/** The list case: out of each row's trailing edge, into the margin and back. */
+function listLink(boxes: Float64Array, from: number, to: number, rtl: boolean, slot: number): number[] {
+  const f = from * 4
+  const t = to * 4
+  const fy = boxes[f + 1]! + boxes[f + 3]! / 2
+  const ty = boxes[t + 1]! + boxes[t + 3]! / 2
+  const fx = rtl ? boxes[f]! : boxes[f]! + boxes[f + 2]!
+  const tx = rtl ? boxes[t]! : boxes[t]! + boxes[t + 2]!
+  // Each link a step further out than the last, so brackets nest instead of
+  // running down the same line.
+  const reach = Math.min(boxes[f + 3]!, boxes[t + 3]!) * (1 + (slot % 4) * 0.75)
+  const x = rtl ? Math.min(fx, tx) - reach : Math.max(fx, tx) + reach
+  return [LINK_MOVE, fx, fy, LINK_CUBIC, x, fy, x, ty, tx, ty]
+}
+
+/** The wheel case: one quadratic arc. */
+function arcLink(boxes: Float64Array, sectors: Float64Array | null, from: number, to: number): number[] {
   const centre = (i: number): { x: number; y: number } => {
     if (sectors !== null) {
       const s = i * 6
@@ -266,8 +411,8 @@ export function linkCurve(
   // Left of the direction of travel: (dy, -dx) rotated from (dx, dy).
   const qx = (a.x + b.x) / 2 + dy * LINK_BOW
   const qy = (a.y + b.y) / 2 - dx * LINK_BOW
-  if (sectors !== null) return { sx: a.x, sy: a.y, qx, qy, ex: b.x, ey: b.y }
   const toEdge = (c: { x: number; y: number }, i: number): { x: number; y: number } => {
+    if (sectors !== null) return c
     const b4 = i * 4
     const hw = boxes[b4 + 2]! / 2
     const hh = boxes[b4 + 3]! / 2
@@ -280,5 +425,5 @@ export function linkCurve(
   }
   const s = toEdge(a, from)
   const e = toEdge(b, to)
-  return { sx: s.x, sy: s.y, qx, qy, ex: e.x, ey: e.y }
+  return [LINK_MOVE, s.x, s.y, LINK_QUAD, qx, qy, e.x, e.y]
 }
