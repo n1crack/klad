@@ -274,6 +274,13 @@ describe('toSVG with links', () => {
     const svg = toSVG({ ...base, links: Int32Array.from([0, 1]), linkColors: ['red"/><script>x</script>'] })
     expect(svg).not.toContain('<script>')
     expect(svg).not.toContain('red"/>')
+    const styled = toSVG({
+      ...base,
+      links: Int32Array.from([0, 1]),
+      linkColors: ['red;fill:url(https://x/y)'],
+    })
+    expect(styled).not.toContain('url(')
+    expect(styled).not.toContain('red;')
   })
 
   it('draws arrowheads and a label pill when a link has them', () => {

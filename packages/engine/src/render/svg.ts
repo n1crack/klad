@@ -39,6 +39,9 @@ import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sec
  * no LOD tier, and none of the transition/ghost/ring/highlight/drag fields a
  * live frame carries. Just geometry, labels, and orientation.
  */
+/** What a link's own colour may look like in an export — see `toSVG`. */
+const SAFE_COLOUR = /^[#a-zA-Z0-9(),.%\s/+-]+$/
+
 export interface ExportData {
   /**
    * `[x, y, w, h]` per node, world units, length `4 * parent.length`. Must
@@ -744,8 +747,11 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
       }
       // A link with its own `color` gets its own elements, coloured inline —
       // an inline style, because the class rules would beat an attribute.
+      // Only something shaped like a colour — `#hex`, a name, `rgb(…)` — goes
+      // into the style: a `;` or `url(` would let a caller's string add rules
+      // of its own, so anything else falls back to the theme's colour.
       const own = data.linkColors?.[p] ?? null
-      const ink = own === null ? null : escapeXml(css(own))
+      const ink = own === null || !SAFE_COLOUR.test(own) || /url/i.test(own) ? null : escapeXml(own)
       let heads = ''
       if (ink === null) linkD += pathD
       else linkOwn += `<path class="k" style="stroke:${ink}" d="${pathD}"/>`
