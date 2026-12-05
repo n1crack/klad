@@ -147,11 +147,16 @@ export function pruneToVisible(
  * ends land on the same node says nothing and is dropped; so is one with an
  * end that has no visible ancestor at all, which is what an isolated branch
  * makes of everything outside it.
+ *
+ * `kept`, when given, receives the position in `links` (pair number, not
+ * array offset) of every link that survives, in output order — what lets a
+ * caller carry each link's own label and arrows across.
  */
 export function resolveLinks(
   links: Int32Array,
   sourceParent: Int32Array,
   fromSource: Int32Array,
+  kept?: number[],
 ): Int32Array {
   const visibleOf = (source: number): number => {
     let at = source
@@ -168,6 +173,7 @@ export function resolveLinks(
     const b = visibleOf(links[i + 1]!)
     if (a === -1 || b === -1 || a === b) continue
     out.push(a, b)
+    kept?.push(i / 2)
   }
   return Int32Array.from(out)
 }

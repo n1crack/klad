@@ -1,4 +1,4 @@
-import { createChartEngine, type ChartEngine } from '../engine.js'
+import { createChartEngine, type ChartEngine, type LinkStyle } from '../engine.js'
 import { createCanvas2DRenderer } from '../render/canvas2d.js'
 import { createTextMeasurer } from '../text/measure.js'
 import { buildQuadTree, type QuadTree } from '../spatial/quadtree.js'
@@ -42,7 +42,7 @@ export interface ChartHost {
    * `ChartEngine.setEdgeFlow`. */
   setEdgeFlow(flow: Uint8Array | null): void
   /** Extra links — see `ChartEngine.setLinks`. */
-  setLinks(links: Int32Array | null): void
+  setLinks(links: Int32Array | null, style?: LinkStyle | null): void
   /** Removes the nodes a capped level pushed out of view — see
    * `ChartEngine.setOverflow`. */
   setOverflow(hide: Uint8Array | null): void
@@ -398,9 +398,9 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
       engine?.setEdgeFlow(flow)
       post({ t: 'edgeFlow', flow })
     },
-    setLinks(links) {
-      engine?.setLinks(links)
-      post({ t: 'links', links })
+    setLinks(links, style = null) {
+      engine?.setLinks(links, style)
+      post({ t: 'links', links, style })
     },
     setOverflow(hide) {
       engine?.setOverflow(hide)

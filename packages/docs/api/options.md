@@ -69,7 +69,7 @@ what each shape is for.
 | `history`           | `number \| false`                             | `100`   | How many edits `undo` can walk back. `false` turns it off, for an app with its own undo stack. See [Undo, redo](/api/chart#undo-redo-and-what-to-save).                                                             |
 | `keyboardEditing`   | `boolean`                                     | `false` | Reorder, indent, outdent and delete the focused node from the keyboard. See [Without a pointer](/api/chart#without-a-pointer).                                                                                      |
 | `edgeFlow`          | `(parent, child) => boolean`                  | —       | Which connectors are drawn as a travelling dash. **Keeps the chart redrawing** — see [Edges that flow](#edges-that-flow).                                                                                           |
-| `links`             | `{ from: string; to: string }[]`              | —       | Lines between nodes that are not parent and child — a dotted-line report, a matrix relationship. Drawn over the layout, never part of it. See [Links across the tree](#links-across-the-tree).                      |
+| `links`             | `Link[]`                                      | —       | Lines between nodes that are not parent and child — a dotted-line report, a matrix relationship. Drawn over the layout, never part of it. See [Links across the tree](#links-across-the-tree).                      |
 | `selection`         | `boolean`                                     | `false` | Selecting nodes with the pointer — click, ctrl/cmd-click, shift-click, shift-drag for a box, alt-drag for a lasso. `select()` and `selectionChange` work either way; this is only about the pointer.                |
 | `keyboard`          | `boolean`                                     | `true`  | Camera control from the keyboard, and the tab stop that makes the chart reachable at all — see [Navigating](/guide/navigating#keyboard).                                                                            |
 | `animate`           | `boolean`                                     | `true`  | Every animation this layer starts on its own: the expand/collapse transition, camera eases, kinetic panning. `prefers-reduced-motion: reduce` forces it off regardless.                                             |
@@ -166,7 +166,7 @@ createKlad(el, { data, ...(still ? {} : { edgeFlow: isLive }) })
 createKlad(el, {
   data,
   links: [
-    { from: 'ana', to: 'raj' }, // Ana also reports to Raj
+    { from: 'ana', to: 'raj', label: 'Dotted line', arrow: 'end' }, // Ana also reports to Raj
     { from: 'design', to: 'platform' },
   ],
 })
@@ -202,9 +202,19 @@ gap above it, and two links through the same gap take separate lanes. In a
 [`file`](/guide/layouts) list a link is a bracket out past the rows' right
 edge; on a `radial` or `sunburst` wheel, which has no rows, it is an arc.
 Between the same pair, one link each way draws as two paths rather than one.
-Colour, weight
-and dash are [theme](/api/theme) tokens — `linkStroke`, `linkWidth`,
-`linkDash` — and an empty `linkDash` draws them solid. Links are drawn over
+
+**A link can say what it is, and which way it points.**
+
+| Field   | Type                                   | Default  | Description                                                                                                                  |
+| ------- | -------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `from`  | `string`                               | —        | One end's id.                                                                                                                |
+| `to`    | `string`                               | —        | The other end's id.                                                                                                          |
+| `label` | `string`                               | —        | Text on the link's middle, on a small pill, in the theme's `linkLabelFont`. Shown from the zoom at which node labels appear. |
+| `arrow` | `'none' \| 'start' \| 'end' \| 'both'` | `'none'` | Arrowheads: `'end'` points at `to`, `'start'` at `from`. They keep their size at any zoom, like the line's width and dash.   |
+
+Colour, weight, dash and label font are [theme](/api/theme) tokens —
+`linkStroke`, `linkWidth`, `linkDash`, `linkLabelFont` — and an empty
+`linkDash` draws them solid. Links are drawn over
 the node shapes and under their labels; over your own [cards](/guide/node-content),
 they run underneath, from edge to edge. SVG and PNG exports include them.
 

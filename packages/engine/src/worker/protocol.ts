@@ -6,6 +6,7 @@ import type { DropMode } from '../drag/drop-target.js'
 import type { LodThresholds } from '../render/lod.js'
 import type { EdgeStyle } from '../render/renderer.js'
 import type { Bounds } from '../types.js'
+import type { LinkStyle } from '../engine.js'
 
 /**
  * The structural half of a `Tree` — every field is a transferable typed array.
@@ -201,7 +202,7 @@ export type MainToWorkerMessage =
    * `ChartEngine.setEdgeFlow`. `null` for none. */
   | { t: 'edgeFlow'; flow: Uint8Array | null }
   /** Extra links, SOURCE-indexed pairs — see `ChartEngine.setLinks`. */
-  | { t: 'links'; links: Int32Array | null }
+  | { t: 'links'; links: Int32Array | null; style: LinkStyle | null }
   /** Removes the nodes a capped level pushed out of view — see
    * `ChartEngine.setOverflow`. */
   | { t: 'overflow'; hide: Uint8Array | null }

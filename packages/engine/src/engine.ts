@@ -32,6 +32,16 @@ import { branchStructure, type Tree } from './tree.js'
 // the name into any other module in this package.
 declare const performance: { now(): number }
 
+/**
+ * Per-link decoration for `setLinks`, indexed by pair number: arrowhead flags
+ * (`LINK_ARROW_END` / `LINK_ARROW_START`) and the text on the link's middle.
+ * Either may be `null` when no link has one.
+ */
+export interface LinkStyle {
+  arrows: Uint8Array | null
+  labels: readonly (string | null)[] | null
+}
+
 export interface ChartEngine {
   /**
    * `unloaded` is SOURCE-indexed and marks nodes whose children the host has
@@ -147,8 +157,10 @@ export interface ChartEngine {
    * `resolveLinks` — so an end inside a collapsed branch follows it.
    *
    * Does not relayout: links take no part in where a node sits.
+   *
+   * `style` carries each link's arrowheads and label, by pair number.
    */
-  setLinks(links: Int32Array | null): void
+  setLinks(links: Int32Array | null, style?: LinkStyle | null): void
   /**
    * Removes the nodes in `hide` — 1 to go, SOURCE-indexed — or `null` for
    * none. See the field of the same name: the tree still contains them, only
@@ -1498,9 +1510,14 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   let edgeFlowPruned: Uint8Array | null = null
   /** Extra links, SOURCE-indexed pairs — see `setLinks`. */
   let linksSource: Int32Array | null = null
-  /** `linksSource` resolved against the pruned tree, and the
-   * `prunedFromSource` it was resolved against; rebuilt when either changes. */
+  /** Each source link's arrows and label, by pair number — see `setLinks`. */
+  let linkStyleSource: LinkStyle | null = null
+  /** `linksSource` resolved against the pruned tree, its style carried
+   * across, and the `prunedFromSource` it was resolved against; rebuilt when
+   * either changes. */
   let linksPruned: Int32Array | null = null
+  let linkArrowsPruned: Uint8Array | null = null
+  let linkLabelsPruned: (string | null)[] | null = null
   let linksPrunedFor: Int32Array | null = null
   /**
    * SOURCE-indexed: 1 for a node a capped level has pushed out of view.
@@ -1815,7 +1832,11 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   const linkPairs = (): Int32Array | null => {
     if (linksSource === null) return null
     if (linksPruned === null || linksPrunedFor !== prunedFromSource) {
-      linksPruned = resolveLinks(linksSource, sourceTree.parent, prunedFromSource)
+      const kept: number[] = []
+      linksPruned = resolveLinks(linksSource, sourceTree.parent, prunedFromSource, kept)
+      const style = linkStyleSource
+      linkArrowsPruned = style?.arrows == null ? null : Uint8Array.from(kept, (k) => style.arrows![k] ?? 0)
+      linkLabelsPruned = style?.labels == null ? null : kept.map((k) => style.labels![k] ?? null)
       linksPrunedFor = prunedFromSource
     }
     return linksPruned
@@ -2578,6 +2599,8 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       // inputs without this layer needing to know about dashes.
       edgeFlowSeconds: now / 1000,
       links: linkPairs(),
+      linkArrows: linkArrowsPruned,
+      linkLabels: linkLabelsPruned,
     })
 
     // Reports only the genuinely on-screen set (see the `ChartEngine.render`
@@ -2802,9 +2825,16 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       // node sits depends on whether its edge is dashed.
       edgeFlowPruned = null
     },
-    setLinks(links) {
+    setLinks(links, style) {
       // Copied for the same reason `setFilter` copies its mask.
       linksSource = links === null || links.length === 0 ? null : Int32Array.from(links)
+      linkStyleSource =
+        style == null
+          ? null
+          : {
+              arrows: style.arrows == null ? null : Uint8Array.from(style.arrows),
+              labels: style.labels?.slice() ?? null,
+            }
       linksPruned = null
     },
     setFilter(keep) {

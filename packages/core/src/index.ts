@@ -23,6 +23,8 @@ import {
   overlayEnabled,
   pan,
   pruneToVisible,
+  LINK_ARROW_END,
+  LINK_ARROW_START,
   resolveLinks,
   resolveTheme,
   subtreeOf,
@@ -211,13 +213,28 @@ export interface NodePlace {
 
 /**
  * A line between two nodes that is not a parent-child edge — see
- * `Options.links`. Directional only in that it bows to the left of
- * `from -> to`, so two links between the same pair in opposite directions
- * draw as two arcs.
+ * `Options.links`.
  */
 export interface Link {
   from: string
   to: string
+  /**
+   * Text on the middle of the link, on a small pill — what the relationship
+   * is ("dotted line", "mentor", "on loan"). Drawn from the `label` zoom tier
+   * up, like node labels, in the theme's `linkLabelFont`.
+   */
+  label?: string
+  /**
+   * Arrowheads: `'end'` points at `to`, `'start'` at `from`, `'both'` at
+   * both. `'none'`, the default, draws a plain line.
+   */
+  arrow?: 'none' | 'start' | 'end' | 'both'
+}
+
+/** `Options.links` mapped onto the current tree, as the engine takes it. */
+interface SourceLinks {
+  pairs: Int32Array
+  style: { arrows: Uint8Array | null; labels: (string | null)[] | null }
 }
 
 export interface Options {
@@ -501,9 +518,11 @@ export interface Options {
    * ```
    *
    * They take no part in the layout: every node is still placed by its one
-   * parent, and a link is a curve laid over the result, dashed by default so
-   * it does not read as one of the tree's connectors. Colour, weight and dash
-   * are theme tokens (`linkStroke`, `linkWidth`, `linkDash`).
+   * parent, and a link is a line laid over the result, routed between the
+   * rows the way the tree's own connectors are and dashed by default so it
+   * does not read as one of them. Each link can carry a `label` on its middle
+   * and `arrow` heads. Colour, weight, dash and label font are theme tokens
+   * (`linkStroke`, `linkWidth`, `linkDash`, `linkLabelFont`).
    *
    * An end that is not on screen — inside a collapsed branch, behind a
    * `maxChildren` cap, outside a filter — is drawn to its nearest visible
@@ -1631,26 +1650,51 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   }
 
   /** What `setLinks` was last given — see `applyData`. */
-  let sentLinks: Int32Array | null = null
-  const sameLinks = (a: Int32Array | null, b: Int32Array | null): boolean => {
+  let sentLinks: SourceLinks | null = null
+  const sameArray = (a: ArrayLike<unknown> | null, b: ArrayLike<unknown> | null): boolean => {
     if (a === null || b === null) return a === b
     if (a.length !== b.length) return false
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
     return true
   }
+  const sameLinks = (a: SourceLinks | null, b: SourceLinks | null): boolean =>
+    a === null || b === null
+      ? a === b
+      : sameArray(a.pairs, b.pairs) &&
+        sameArray(a.style.arrows, b.style.arrows) &&
+        sameArray(a.style.labels, b.style.labels)
 
-  /** `Options.links` as SOURCE-index pairs for the CURRENT tree, or `null`
-   * when there are none. Ids not in the tree are skipped — see the option. */
-  const linkSourcePairs = (): Int32Array | null => {
+  /** `Options.links` as SOURCE-index pairs for the CURRENT tree, with each
+   * kept link's arrows and label, or `null` when there are none. Ids not in
+   * the tree are skipped — see the option. */
+  const linkSourcePairs = (): SourceLinks | null => {
     const links = currentOptions.links
     if (links === undefined || links.length === 0) return null
     const pairs: number[] = []
+    const arrows: number[] = []
+    const labels: (string | null)[] = []
+    let anyArrow = false
+    let anyLabel = false
     for (const link of links) {
       const from = tree.idToIndex.get(link.from)
       const to = tree.idToIndex.get(link.to)
-      if (from !== undefined && to !== undefined && from !== to) pairs.push(from, to)
+      if (from === undefined || to === undefined || from === to) continue
+      pairs.push(from, to)
+      const arrow = link.arrow ?? 'none'
+      const flags =
+        (arrow === 'end' || arrow === 'both' ? LINK_ARROW_END : 0) |
+        (arrow === 'start' || arrow === 'both' ? LINK_ARROW_START : 0)
+      arrows.push(flags)
+      if (flags !== 0) anyArrow = true
+      const label = link.label === undefined || link.label === '' ? null : link.label
+      labels.push(label)
+      if (label !== null) anyLabel = true
     }
-    return pairs.length === 0 ? null : Int32Array.from(pairs)
+    if (pairs.length === 0) return null
+    return {
+      pairs: Int32Array.from(pairs),
+      style: { arrows: anyArrow ? Uint8Array.from(arrows) : null, labels: anyLabel ? labels : null },
+    }
   }
 
   /** `edgeFlow` for the CURRENT tree, or `null` when nothing flows. */
@@ -2106,7 +2150,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     const links = linkSourcePairs()
     if (!sameLinks(links, sentLinks)) {
       sentLinks = links
-      chartHost.setLinks(links)
+      chartHost.setLinks(links?.pairs ?? null, links?.style ?? null)
     }
     // The THIRD thing in this function subject to that same hazard, and the
     // one that was quietly carrying a stale index: `isolatedIndex`. Held by
@@ -3711,14 +3755,23 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       branchOf: branches?.branchOf ?? null,
       branchDepth: branches?.branchDepth ?? null,
       branchShift: branches?.branchShift ?? null,
-      links: exportLinks(visible.fromSource),
+      ...exportLinks(visible.fromSource),
     }
   }
 
-  /** `Options.links` resolved against an export's own pruned tree. */
-  const exportLinks = (fromSource: Int32Array): Int32Array | null => {
-    const pairs = linkSourcePairs()
-    return pairs === null ? null : resolveLinks(pairs, tree.parent, fromSource)
+  /** `Options.links` resolved against an export's own pruned tree, each kept
+   * link's arrows and label carried across. */
+  const exportLinks = (fromSource: Int32Array): Pick<ExportData, 'links' | 'linkArrows' | 'linkLabels'> => {
+    const source = linkSourcePairs()
+    if (source === null) return { links: null, linkArrows: null, linkLabels: null }
+    const kept: number[] = []
+    const links = resolveLinks(source.pairs, tree.parent, fromSource, kept)
+    const { arrows, labels } = source.style
+    return {
+      links,
+      linkArrows: arrows === null ? null : Uint8Array.from(kept, (k) => arrows[k] ?? 0),
+      linkLabels: labels === null ? null : kept.map((k) => labels[k] ?? null),
+    }
   }
 
   // `overlay` and `a11y` both call into `api`, so they are created after it —
@@ -5975,6 +6028,8 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         edgeFlow: null,
         edgeFlowSeconds: 0,
         links: data.links ?? null,
+        linkArrows: data.linkArrows ?? null,
+        linkLabels: data.linkLabels ?? null,
       }
       renderer.draw(frame)
       return surface.convertToBlob({ type: opts.format === 'jpeg' ? 'image/jpeg' : 'image/png' })

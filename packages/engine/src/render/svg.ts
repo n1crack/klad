@@ -7,11 +7,18 @@ import {
   edgeAnchors,
   edgeStyleDrawsConnectors,
   hiddenStub,
+  LINK_ARROW_END,
+  LINK_ARROW_START,
   LINK_CUBIC,
+  LINK_LABEL_AT,
+  LINK_LABEL_PAD_X,
+  LINK_LABEL_PAD_Y,
   LINK_LINE,
   LINK_MOVE,
   LINK_QUAD,
-  linkPath,
+  linkArrowLength,
+  linkMarks,
+  linkPaths,
 } from './edge-geometry.js'
 import { computeNodeFills, inkOn } from './palette.js'
 import { HIDDEN_DOT_PX, HIDDEN_STUB_PX } from './canvas2d.js'
@@ -87,6 +94,10 @@ export interface ExportData {
   branchShift?: Float32Array | null
   /** Mirrors `Frame.links`. */
   links?: Int32Array | null
+  /** Mirrors `Frame.linkArrows`. */
+  linkArrows?: Uint8Array | null
+  /** Mirrors `Frame.linkLabels`. */
+  linkLabels?: readonly (string | null)[] | null
 }
 
 export interface SvgExportOptions {
@@ -714,20 +725,31 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
   // Extra links, between the shapes and the labels as on the canvas — see
   // `Frame.links`. One path for all of them, since they share one look.
   let linkD = ''
+  let linkHeads = ''
+  let linkLabelParts = ''
   const links = data.links
   if (links != null) {
-    for (let l = 0; l + 1 < links.length; l += 2) {
-      const d = linkPath(
-        boxes,
-        data.parent,
-        sectors,
-        links[l]!,
-        links[l + 1]!,
-        data.edgeStyle,
-        data.horizontal,
-        data.rtl,
-        l / 2,
-      )
+    const head = linkArrowLength(theme.linkWidth)
+    const arrowAt = (x: number, y: number, dx: number, dy: number): string => {
+      const tx = x + offsetX
+      const ty = y + offsetY
+      const bx = tx - dx * head
+      const by = ty - dy * head
+      const w = head * 0.45
+      return `M${fmt(tx)} ${fmt(ty)}L${fmt(bx - dy * w)} ${fmt(by + dx * w)}L${fmt(bx + dy * w)} ${fmt(by - dx * w)}Z`
+    }
+    const lineHeight = lineHeightOf(theme.linkLabelFont)
+    const { paths, slots } = linkPaths(
+      boxes,
+      data.parent,
+      sectors,
+      links,
+      data.edgeStyle,
+      data.horizontal,
+      data.rtl,
+    )
+    for (let p = 0; p < paths.length; p++) {
+      const d = paths[p]!
       for (let j = 0; j < d.length;) {
         const op = d[j]!
         const n = op === LINK_CUBIC ? 3 : op === LINK_QUAD ? 2 : 1
@@ -738,9 +760,30 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
         }
         j += 1 + n * 2
       }
+      // Arrowheads and the label, as the canvas draws them — see `linkMarks`.
+      const flags = data.linkArrows?.[p] ?? 0
+      const text = data.linkLabels?.[p] ?? null
+      if (flags !== 0 || (text != null && text !== '')) {
+        const m = linkMarks(d, LINK_LABEL_AT[slots[p]! % LINK_LABEL_AT.length])
+        if (flags & LINK_ARROW_END) linkHeads += arrowAt(m.ex, m.ey, m.edx, m.edy)
+        if (flags & LINK_ARROW_START) linkHeads += arrowAt(m.sx, m.sy, m.sdx, m.sdy)
+        if (text != null && text !== '') {
+          const w = estimateWidth(text, theme.linkLabelFont) + LINK_LABEL_PAD_X * 2
+          const h = lineHeight + LINK_LABEL_PAD_Y * 2
+          const cx = m.mx + offsetX
+          const cy = m.my + offsetY
+          linkLabelParts +=
+            `<rect class="kp" x="${fmt(cx - w / 2)}" y="${fmt(cy - h / 2)}" width="${fmt(w)}" height="${fmt(h)}"` +
+            ` rx="${fmt(h / 2)}"/>` +
+            `<text class="kl" text-anchor="middle" x="${fmt(cx)}" y="${fmt(cy)}">${escapeXml(text)}</text>`
+        }
+      }
     }
   }
-  const linkPart = linkD.length > 0 ? `<path class="k" d="${linkD}"/>` : ''
+  const linkPart =
+    (linkD.length > 0 ? `<path class="k" d="${linkD}"/>` : '') +
+    (linkHeads.length > 0 ? `<path class="ka" d="${linkHeads}"/>` : '') +
+    linkLabelParts
 
   const labelParts: string[] = []
   if (sectors !== null) {
@@ -836,7 +879,10 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     // exactly as it did before links existed.
     (linkPart.length > 0
       ? `.k{fill:none;stroke:${css(theme.linkStroke)};stroke-width:${css(theme.linkWidth)};` +
-        `stroke-dasharray:${theme.linkDash.length > 0 ? theme.linkDash.map((d) => css(d)).join(' ') : 'none'}}`
+        `stroke-dasharray:${theme.linkDash.length > 0 ? theme.linkDash.map((d) => css(d)).join(' ') : 'none'}}` +
+        `.ka{fill:${css(theme.linkStroke)};stroke:none}` +
+        `.kp{fill:${css(theme.surface)};stroke:${css(theme.linkStroke)};stroke-width:1}` +
+        `.kl{fill:${css(theme.labelColour)};font:${css(theme.linkLabelFont)};dominant-baseline:middle}`
       : '') +
     `.l{fill:${css(theme.labelColour)};font:${css(theme.labelFont)};dominant-baseline:middle}`
 

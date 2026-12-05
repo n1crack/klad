@@ -8,11 +8,18 @@ import {
   hiddenStub,
   HIDDEN_DOT_PX,
   HIDDEN_STUB_PX,
+  LINK_ARROW_END,
+  LINK_ARROW_START,
   LINK_CUBIC,
+  LINK_LABEL_AT,
+  LINK_LABEL_PAD_X,
+  LINK_LABEL_PAD_Y,
   LINK_LINE,
   LINK_MOVE,
   LINK_QUAD,
-  linkPath,
+  linkArrowLength,
+  linkMarks,
+  linkPaths,
 } from './edge-geometry.js'
 import { computeNodeFills, inkOn, lift } from './palette.js'
 import {
@@ -933,19 +940,17 @@ export function createCanvas2DRenderer(
     // no culling: they come from the host one by one, not from the tree.
     const links = frame.links
     if (links != null && links.length > 0) {
+      const { paths, slots } = linkPaths(
+        boxes,
+        frame.parent,
+        frame.sectors,
+        links,
+        frame.edgeStyle,
+        frame.horizontal,
+        frame.rtl,
+      )
       ctx.beginPath()
-      for (let l = 0; l + 1 < links.length; l += 2) {
-        const d = linkPath(
-          boxes,
-          frame.parent,
-          frame.sectors,
-          links[l]!,
-          links[l + 1]!,
-          frame.edgeStyle,
-          frame.horizontal,
-          frame.rtl,
-          l / 2,
-        )
+      for (const d of paths) {
         const X = (j: number): number => d[j]! * k + camera.x
         const Y = (j: number): number => d[j]! * k + camera.y
         for (let j = 0; j < d.length;) {
@@ -963,6 +968,64 @@ export function createCanvas2DRenderer(
       ctx.stroke()
       ctx.setLineDash(EMPTY_DASH)
       calls.edgeStrokes += 1
+
+      // Arrowheads and labels, solid, in screen pixels so they keep their
+      // size at any zoom — see `linkMarks`.
+      const arrows = frame.linkArrows ?? null
+      const labels =
+        frame.tier === 'block' || theme.labelColour === 'transparent' ? null : (frame.linkLabels ?? null)
+      if (arrows !== null || labels !== null) {
+        const head = linkArrowLength(theme.linkWidth)
+        const arrowAt = (x: number, y: number, dx: number, dy: number): void => {
+          const tx = x * k + camera.x
+          const ty = y * k + camera.y
+          const bx = tx - dx * head
+          const by = ty - dy * head
+          ctx.moveTo(tx, ty)
+          ctx.lineTo(bx - dy * head * 0.45, by + dx * head * 0.45)
+          ctx.lineTo(bx + dy * head * 0.45, by - dx * head * 0.45)
+          ctx.closePath()
+        }
+        if (arrows !== null) {
+          ctx.beginPath()
+          for (let p = 0; p < paths.length; p++) {
+            const flags = arrows[p] ?? 0
+            if (flags === 0) continue
+            const m = linkMarks(paths[p]!)
+            if (flags & LINK_ARROW_END) arrowAt(m.ex, m.ey, m.edx, m.edy)
+            if (flags & LINK_ARROW_START) arrowAt(m.sx, m.sy, m.sdx, m.sdy)
+          }
+          ctx.fillStyle = theme.linkStroke
+          ctx.fill()
+        }
+        if (labels !== null) {
+          // Saved so the text state set here cannot leak into the label pass.
+          ctx.save()
+          ctx.font = theme.linkLabelFont
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          const lineHeight = lineHeightOf(theme.linkLabelFont)
+          for (let p = 0; p < paths.length; p++) {
+            const text = labels[p]
+            if (text == null || text === '') continue
+            const m = linkMarks(paths[p]!, LINK_LABEL_AT[slots[p]! % LINK_LABEL_AT.length])
+            const cx = m.mx * k + camera.x
+            const cy = m.my * k + camera.y
+            const w = ctx.measureText(text).width + LINK_LABEL_PAD_X * 2
+            const h = lineHeight + LINK_LABEL_PAD_Y * 2
+            ctx.beginPath()
+            ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2)
+            ctx.fillStyle = theme.surface
+            ctx.fill()
+            ctx.lineWidth = 1
+            ctx.strokeStyle = theme.linkStroke
+            ctx.stroke()
+            ctx.fillStyle = theme.labelColour
+            ctx.fillText(text, cx, cy)
+          }
+          ctx.restore()
+        }
+      }
     }
 
     // "There is more inside this." Drawn between the nodes and the labels, so

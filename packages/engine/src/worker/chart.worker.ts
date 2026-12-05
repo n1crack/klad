@@ -81,7 +81,7 @@ self.onmessage = (event: MessageEvent<MainToWorker>): void => {
         engine?.setEdgeFlow(message.flow)
         break
       case 'links':
-        engine?.setLinks(message.links)
+        engine?.setLinks(message.links, message.style)
         break
       case 'overflow':
         engine?.setOverflow(message.hide)

@@ -239,12 +239,13 @@ export const LINK_PORT_TO = 0.18
 
 /**
  * Where a link runs across the gap between two rows, as a fraction of that
- * gap measured from the upper row — one per link, in turn, so two links
- * through the same gap run side by side instead of on top of each other. The
+ * gap measured from the upper row — one per link through that gap, in turn
+ * (see `linkPaths`), so two links through the same gap run side by side
+ * instead of on top of each other. The
  * tree's own crossbars run down the middle (`0.5`), so every lane keeps clear
  * of it.
  */
-export const LINK_LANES: readonly number[] = [0.25, 0.75, 0.14, 0.86, 0.36, 0.64]
+export const LINK_LANES: readonly number[] = [0.2, 0.8, 0.35, 0.65, 0.08, 0.92]
 
 /**
  * How far a spoke or sector link bows away from the straight line between
@@ -286,6 +287,52 @@ export function linkPath(
   if (sectors !== null || style === 'spoke') return arcLink(boxes, sectors, from, to)
   if (style === 'folder') return listLink(boxes, from, to, rtl, slot)
   return rowLink(boxes, parent, from, to, horizontal, LINK_LANES[slot % LINK_LANES.length]!)
+}
+
+/**
+ * Every link in `links` (pairs, as `Frame.links`) routed, with the slot each
+ * one was given: on a chart of rows, its turn among the links crossing the
+ * same gap, which picks its lane and where its label sits; elsewhere, its
+ * turn among all of them. Canvas and SVG both route through here, so both
+ * hand out the same lanes.
+ */
+export function linkPaths(
+  boxes: Float64Array,
+  parent: Int32Array,
+  sectors: Float64Array | null,
+  links: Int32Array,
+  style: EdgeStyle,
+  horizontal: boolean,
+  rtl: boolean,
+): { paths: number[][]; slots: number[] } {
+  const rows = sectors === null && style !== 'spoke' && style !== 'folder'
+  const taken = new Map<number, number>()
+  const paths: number[][] = []
+  const slots: number[] = []
+  for (let l = 0; l + 1 < links.length; l += 2) {
+    const from = links[l]!
+    const to = links[l + 1]!
+    let slot = l / 2
+    if (rows) {
+      const key = Math.round(rowChannel(boxes, from, to, horizontal) * 1000)
+      slot = taken.get(key) ?? 0
+      taken.set(key, slot + 1)
+    }
+    slots.push(slot)
+    paths.push(linkPath(boxes, parent, sectors, from, to, style, horizontal, rtl, slot))
+  }
+  return { paths, slots }
+}
+
+/** Which gap a row link runs through, named by the near side of the row
+ * below it — the same choice `rowLink` makes. */
+function rowChannel(boxes: Float64Array, from: number, to: number, horizontal: boolean): number {
+  const A = horizontal ? 0 : 1
+  const a0 = (i: number): number => boxes[i * 4 + A]!
+  const a1 = (i: number): number => boxes[i * 4 + A]! + boxes[i * 4 + A + 2]!
+  if (a1(from) <= a0(to)) return a0(to)
+  if (a1(to) <= a0(from)) return a0(from)
+  return Math.min(a0(from), a0(to))
 }
 
 /**
@@ -427,3 +474,123 @@ function arcLink(boxes: Float64Array, sectors: Float64Array | null, from: number
   const e = toEdge(b, to)
   return [LINK_MOVE, s.x, s.y, LINK_QUAD, qx, qy, e.x, e.y]
 }
+
+/**
+ * Where along a link its label sits, as a fraction of its length, by the
+ * link's slot — staggered like `LINK_LANES`, so two labels on neighbouring
+ * lanes do not land on top of each other.
+ */
+export const LINK_LABEL_AT: readonly number[] = [0.5, 0.35, 0.65]
+
+/**
+ * Where a link's decorations go, from its `linkPath`: the point `at` of the
+ * way along it (for a label — see `LINK_LABEL_AT`), and each end with the unit direction the path arrives in
+ * (for an arrowhead, whose tip sits on the end). Curves are measured as short
+ * straight runs, which is plenty for placing a pill and a triangle.
+ */
+export interface LinkMarks {
+  mx: number
+  my: number
+  sx: number
+  sy: number
+  /** Direction INTO the `from` end, i.e. travelling backwards along the path. */
+  sdx: number
+  sdy: number
+  ex: number
+  ey: number
+  /** Direction into the `to` end. */
+  edx: number
+  edy: number
+}
+
+const LINK_CURVE_STEPS = 8
+
+export function linkMarks(d: readonly number[], at = 0.5): LinkMarks {
+  const xs: number[] = []
+  const ys: number[] = []
+  let x = 0
+  let y = 0
+  for (let j = 0; j < d.length;) {
+    const op = d[j]!
+    if (op === LINK_MOVE || op === LINK_LINE) {
+      x = d[j + 1]!
+      y = d[j + 2]!
+      xs.push(x)
+      ys.push(y)
+      j += 3
+      continue
+    }
+    const quad = op === LINK_QUAD
+    const x0 = x
+    const y0 = y
+    for (let s = 1; s <= LINK_CURVE_STEPS; s++) {
+      const t = s / LINK_CURVE_STEPS
+      const u = 1 - t
+      if (quad) {
+        x = u * u * x0 + 2 * u * t * d[j + 1]! + t * t * d[j + 3]!
+        y = u * u * y0 + 2 * u * t * d[j + 2]! + t * t * d[j + 4]!
+      } else {
+        x = u * u * u * x0 + 3 * u * u * t * d[j + 1]! + 3 * u * t * t * d[j + 3]! + t * t * t * d[j + 5]!
+        y = u * u * u * y0 + 3 * u * u * t * d[j + 2]! + 3 * u * t * t * d[j + 4]! + t * t * t * d[j + 6]!
+      }
+      xs.push(x)
+      ys.push(y)
+    }
+    j += quad ? 5 : 7
+  }
+  const n = xs.length
+  // `at` of the length, walked from the start.
+  let total = 0
+  for (let i = 1; i < n; i++) total += Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!)
+  let mx = xs[0]!
+  let my = ys[0]!
+  let walked = 0
+  for (let i = 1; i < n; i++) {
+    const step = Math.hypot(xs[i]! - xs[i - 1]!, ys[i]! - ys[i - 1]!)
+    if (walked + step >= total * at && step > 0) {
+      const t = (total * at - walked) / step
+      mx = xs[i - 1]! + (xs[i]! - xs[i - 1]!) * t
+      my = ys[i - 1]! + (ys[i]! - ys[i - 1]!) * t
+      break
+    }
+    walked += step
+  }
+  // The arrival direction at each end, from the nearest point that is not on
+  // top of it (a rounded corner can start exactly where a leg ends).
+  const towards = (at: number, by: number): { dx: number; dy: number } => {
+    for (let i = at + by; i >= 0 && i < n; i += by) {
+      const dx = xs[at]! - xs[i]!
+      const dy = ys[at]! - ys[i]!
+      const len = Math.hypot(dx, dy)
+      if (len > 1e-9) return { dx: dx / len, dy: dy / len }
+    }
+    return { dx: 0, dy: 1 }
+  }
+  const s = towards(0, 1)
+  const e = towards(n - 1, -1)
+  return {
+    mx,
+    my,
+    sx: xs[0]!,
+    sy: ys[0]!,
+    sdx: s.dx,
+    sdy: s.dy,
+    ex: xs[n - 1]!,
+    ey: ys[n - 1]!,
+    edx: e.dx,
+    edy: e.dy,
+  }
+}
+
+/** Arrowhead size in screen pixels, for a link drawn `width` pixels wide. */
+export function linkArrowLength(width: number): number {
+  return 5 + width * 3
+}
+
+/** Arrow flags in `Frame.linkArrows`: a head on the `to` end, on the `from` end. */
+export const LINK_ARROW_END = 1
+export const LINK_ARROW_START = 2
+
+/** Padding inside a link label's pill, in screen pixels. */
+export const LINK_LABEL_PAD_X = 6
+export const LINK_LABEL_PAD_Y = 2

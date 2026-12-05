@@ -6703,6 +6703,22 @@ describe('links', () => {
     chart.destroy()
   })
 
+  it("carries each link's label and arrows to the export, past a link that is skipped", async () => {
+    const chart = make({
+      links: [
+        { from: 'd', to: 'nobody', label: 'skipped' },
+        { from: 'd', to: 'c', label: 'Dotted line', arrow: 'both' },
+      ],
+      theme,
+    })
+    await settle()
+    const svg = chart.api.toSVG()
+    expect(svg).toContain('>Dotted line</text>')
+    expect(svg).not.toContain('skipped')
+    expect(svg.match(/<path class="ka" d="([^"]+)"/)?.[1]?.match(/Z/g)?.length).toBe(2)
+    chart.destroy()
+  })
+
   it('draws nothing for an unknown id, and stops drawing when the option is cleared', async () => {
     const chart = make({ links: [{ from: 'd', to: 'nobody' }], theme })
     await settle()

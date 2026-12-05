@@ -802,6 +802,12 @@ export function departmentOf(id: string): Department | null {
  * org is built at — and an id the data does not have is skipped by the chart
  * anyway, which is what keeps the empty data state quiet.
  */
+const LINK_LOOKS: Array<Pick<Link, 'label' | 'arrow'>> = [
+  { label: 'Dotted line', arrow: 'end' },
+  { label: 'On loan' },
+  { label: 'Mentor', arrow: 'both' },
+]
+
 const DOTTED_LINES: Link[] = (() => {
   const heads = SHARED_DATA.filter((item) => item.parentId === 'ceo')
   const links: Link[] = []
@@ -813,7 +819,25 @@ const DOTTED_LINES: Link[] = (() => {
     const other = heads[(own + 1) % heads.length]
     if (own === -1 || other === undefined || other.department === item.department) continue
     used.add(item.department)
-    links.push({ from: String(item.id), to: String(other.id) })
+    // One of each look, so the example shows what a link can carry: a label
+    // and an arrow at the manager, a label alone, and both ends pointed.
+    const look = LINK_LOOKS[links.length % LINK_LOOKS.length]!
+    links.push({ from: String(item.id), to: String(other.id), ...look })
+  }
+  // And one across a row: the last of one department's third row and the
+  // first of the next's, neighbours the link bridges through the gap above.
+  const parentOf = new Map<string, string>()
+  for (const item of SHARED_DATA) if (item.parentId != null) parentOf.set(item.id, item.parentId)
+  const depthOf = (id: string): number => {
+    let depth = 0
+    for (let at = parentOf.get(id); at !== undefined; at = parentOf.get(at)) depth++
+    return depth
+  }
+  const third = SHARED_DATA.filter((item) => depthOf(item.id) === 3)
+  const mentor = third.findLast((item) => item.department === heads[0]?.department)
+  const mentee = third.find((item) => item.department === heads[1]?.department)
+  if (mentor !== undefined && mentee !== undefined) {
+    links.push({ from: String(mentor.id), to: String(mentee.id), ...LINK_LOOKS[2]! })
   }
   return links
 })()
@@ -1749,7 +1773,7 @@ export const EXAMPLES: Example[] = [
     id: 'links',
     name: 'Dotted lines',
     description:
-      'The dashed lines are links \u2014 a second line between two people that the tree itself does not draw: here, people who also answer to the head of another division. They take no part in the layout; every card still sits under its one manager. Collapse a department and its links are drawn to the department instead, so the relationship stays on screen whatever is open.',
+      'The dashed lines are links \u2014 a second line between two people that the tree itself does not draw: here, people who also answer to the head of another division. Each can carry a label on its middle and an arrow at either end. They take no part in the layout; every card still sits under its one manager. Collapse a department and its links are drawn to the department instead, so the relationship stays on screen whatever is open.',
     data: SHARED_DATA,
     options: { nodeSize: { w: 200, h: 72 }, links: DOTTED_LINES },
     content: 'card',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { normalize } from './tree.js'
 import { pruneToVisible, resolveLinks } from './visible.js'
-import { LINK_LINE, LINK_MOVE, LINK_QUAD, linkPath } from './render/edge-geometry.js'
+import { LINK_LINE, LINK_MOVE, LINK_QUAD, linkMarks, linkPath, linkPaths } from './render/edge-geometry.js'
 import { toSVG } from './render/svg.js'
 
 // a ─┬─ b ── c
@@ -38,6 +38,20 @@ describe('resolveLinks', () => {
     open[at('a')] = 0
     const v = pruneToVisible(tree, open)
     expect(resolveLinks(pairs('c', 'e'), tree.parent, v.fromSource).length).toBe(0)
+  })
+
+  it('reports which links survived, so their labels and arrows can follow', () => {
+    const open = new Uint8Array(tree.count).fill(1)
+    open[at('a')] = 0
+    const v = pruneToVisible(tree, open)
+    const kept: number[] = []
+    // With `a` closed, both links fold into `a` and neither survives.
+    resolveLinks(pairs('c', 'e', 'b', 'a'), tree.parent, v.fromSource, kept)
+    expect(kept).toEqual([])
+    const all = pruneToVisible(tree, new Uint8Array(tree.count).fill(1))
+    // Everything open: the first link is a node to itself, the second is kept.
+    resolveLinks(pairs('c', 'c', 'c', 'e'), tree.parent, all.fromSource, kept)
+    expect(kept).toEqual([1])
   })
 
   it('drops a link with an end outside an isolated branch', () => {
@@ -91,6 +105,25 @@ describe('linkPath', () => {
     expect(lane(route(0, 3, 0))).not.toBe(lane(route(0, 3, 1)))
   })
 
+  it('counts lanes per gap, so a link alone in its gap gets the first lane', () => {
+    // 0 -> 3 and 1 -> 2 share the gap above row two; 2 -> 3 runs in the same
+    // gap too (above row two). A link in a different gap would start again.
+    const { slots } = linkPaths(
+      rows,
+      parent,
+      null,
+      Int32Array.from([0, 3, 1, 2, 2, 3]),
+      'tiered',
+      false,
+      false,
+    )
+    expect(slots).toEqual([0, 1, 2])
+    const below = Float64Array.from([...rows, 0, 200, 100, 40, 400, 200, 100, 40])
+    const deeper = Int32Array.from([-1, -1, 0, 1, 2, 3])
+    const split = linkPaths(below, deeper, null, Int32Array.from([0, 3, 4, 5]), 'tiered', false, false)
+    expect(split.slots).toEqual([0, 0])
+  })
+
   it('bridges two boxes in one row through the gap above it, not through the row', () => {
     for (const [, y] of points(route(2, 3))) expect(y).toBeLessThanOrEqual(100)
     expect(Math.min(...points(route(2, 3)).map(([, y]) => y))).toBeGreaterThan(40)
@@ -113,6 +146,15 @@ describe('linkPath', () => {
     expect(first(d)).toEqual([200, 10])
     expect(last(d)).toEqual([200, 70])
     for (const [x] of points(d)) expect(x).toBeGreaterThanOrEqual(200)
+  })
+
+  it('finds the middle of a link and the way it arrives at each end', () => {
+    const m = linkMarks([LINK_MOVE, 0, 0, LINK_LINE, 0, 10, LINK_LINE, 30, 10])
+    expect([m.mx, m.my]).toEqual([10, 10])
+    // Arrives at the `to` end travelling +x, at the `from` end (backwards) -y.
+    expect([m.edx, m.edy]).toEqual([1, 0])
+    expect([m.sdx, m.sdy]).toEqual([0, -1])
+    expect(linkMarks([LINK_MOVE, 0, 0, LINK_LINE, 40, 0], 0.25).mx).toBe(10)
   })
 
   it('sits on the middle of a sector rather than its bounding box', () => {
@@ -146,5 +188,21 @@ describe('toSVG with links', () => {
     const svg = toSVG({ ...base, links: Int32Array.from([0, 1]) })
     expect(svg.match(/<path class="k" d="M[^"]+"\/>/g)?.length).toBe(1)
     expect(svg).toContain('stroke-dasharray:5 4')
+  })
+
+  it('draws arrowheads and a label pill when a link has them', () => {
+    const svg = toSVG({
+      ...base,
+      links: Int32Array.from([0, 1]),
+      linkArrows: Uint8Array.from([3]),
+      linkLabels: ['mentor & <b>'],
+    })
+    // Both ends: two closed triangles in one path.
+    expect(svg.match(/<path class="ka" d="([^"]+)"/)?.[1]?.match(/Z/g)?.length).toBe(2)
+    expect(svg).toContain('<rect class="kp"')
+    expect(svg).toContain('>mentor &amp; &lt;b&gt;</text>')
+    const plain = toSVG({ ...base, links: Int32Array.from([0, 1]) })
+    expect(plain).not.toContain('class="ka"')
+    expect(plain).not.toContain('class="kp"')
   })
 })

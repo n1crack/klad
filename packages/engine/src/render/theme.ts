@@ -181,6 +181,12 @@ export interface Theme {
   linkStroke: string
   linkWidth: number
   linkDash: number[]
+  /**
+   * The font of a link's `label`, drawn on a pill at the link's middle: the
+   * pill is `surface` with a `linkStroke` outline, the text `labelColour`.
+   * Smaller than `labelFont` because it annotates a line, not a node.
+   */
+  linkLabelFont: string
   /** Alpha applied to a node while it is being dragged. */
   dragGhostAlpha: number
   /**
@@ -337,9 +343,14 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   edgeFlowStroke: '#2563eb',
   edgeFlowWidth: 2,
   edgeFlowDash: [6, 6],
-  linkStroke: '#64748b',
+  // A soft violet: coloured enough to read as its own kind of line against
+  // the grey connectors, light enough not to compete with the cards. Free of
+  // every other accent's meaning (blue selects, amber highlights, green and
+  // red judge a drop).
+  linkStroke: '#a78bfa',
   linkWidth: 1.5,
   linkDash: [5, 4],
+  linkLabelFont: '12px system-ui, -apple-system, Segoe UI, sans-serif',
   edgeFlowSpeed: 24,
   dragGhostAlpha: 0.6,
   palette: DEFAULT_PALETTE,
@@ -410,7 +421,7 @@ export const DARK_THEME: Readonly<Theme> = Object.freeze({
   dropRefusedStroke: '#f87171',
   // Lifted like the rest: the default blue disappears into a dark connector.
   edgeFlowStroke: '#60a5fa',
-  linkStroke: '#94a3b8',
+  linkStroke: '#a78bfa',
 })
 
 /** Assigns `value` into `target[key]` only when it is not `undefined`. */
