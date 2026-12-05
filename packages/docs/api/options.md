@@ -201,7 +201,7 @@ tree's crossbars, then turns into the other box — a dotted-line report as a
 printed org chart draws one. Two nodes in the same row are bridged through the
 gap above it, and two links through the same gap take separate lanes. In a
 [`file`](/guide/layouts) list a link is a bracket out past the rows' right
-edge; on a `radial` or `sunburst` wheel, which has no rows, it is an arc.
+edge; on a `sunburst`, which has no rows, it is an arc.
 Between the same pair, one link each way draws as two paths rather than one.
 
 **A link can say what it is, and which way it points.**
