@@ -331,6 +331,14 @@ stacks several links on the same two cards: they are drawn as one, carrying
 every label. And an arrowhead now sits on a straight stretch into its box
 rather than on the bend before it.
 
+## 1.17 — released: lines you can follow off the screen
+
+Where a connector or link runs off the screen with its end out of sight, it
+stops at a small arrow pointing the way to that end, turning as you pan past
+it. Link labels scale with the zoom and stick to the edge rather than leaving
+with their spot. The minimap takes the theme's card colours and can fade
+while it is not in use.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways
