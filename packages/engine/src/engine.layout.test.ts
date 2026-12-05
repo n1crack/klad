@@ -24,7 +24,6 @@ function fakeRenderer(): Renderer & { frames: Frame[] } {
         visible: f.visible.slice(0, f.visibleCount),
         edges: f.edges.slice(0, f.edgeCount),
         sectors: f.sectors === null ? null : f.sectors.slice(),
-        angles: f.angles === null ? null : f.angles.slice(),
         branchOf: f.branchOf === null ? null : f.branchOf.slice(),
         branchDepth: f.branchDepth === null ? null : f.branchDepth.slice(),
         camera: { ...f.camera },
@@ -125,14 +124,13 @@ describe('layout option', () => {
   it('reports the connector style each layout asks for', () => {
     const renderer = fakeRenderer()
     const { engine } = seed(renderer)
-    const styleAfter = (layout: 'tidy' | 'file' | 'radial' | 'sunburst', now: number) => {
+    const styleAfter = (layout: 'tidy' | 'file' | 'sunburst', now: number) => {
       engine.setOptions({ layout })
       engine.render(now)
       return renderer.frames.at(-1)!
     }
     expect(styleAfter('tidy', 0).edgeStyle).toBe('tiered')
     expect(styleAfter('file', 1).edgeStyle).toBe('folder')
-    expect(styleAfter('radial', 2).edgeStyle).toBe('spoke')
 
     const wheel = styleAfter('sunburst', 3)
     expect(wheel.edgeStyle).toBe('none')
@@ -356,16 +354,6 @@ describe('export data', () => {
     // mid-animation should not produce a still of a wheel caught between two
     // layouts.
     expect(Array.from(data.sectors!)).toEqual(Array.from(engine.sectors!))
-  })
-
-  it('carries the radial label reserve so the export can place names', () => {
-    const renderer = fakeRenderer()
-    const { engine } = seed(renderer)
-    engine.setOptions({ layout: 'radial', layoutStep: 100 })
-    engine.render(0)
-    const data = engine.getExportData()
-    expect(data.angles).not.toBeNull()
-    expect(data.labelSpace).toBeGreaterThan(0)
   })
 })
 

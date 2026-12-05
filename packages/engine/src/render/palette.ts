@@ -1,6 +1,6 @@
 /**
- * Colour for the layouts that fill their nodes — the sunburst's sectors, and a
- * radial chart's cards when a host asks for it. Everything here is pure maths
+ * Colour for the layouts that fill their nodes — the sunburst's sectors, and
+ * any other chart's cards when a host asks for it. Everything here is pure maths
  * over hex strings: no DOM, no `getComputedStyle`, nothing that would stop this
  * module running inside a Web Worker alongside the engine that calls it.
  *

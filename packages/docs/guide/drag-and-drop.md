@@ -28,7 +28,7 @@ it a sibling instead.
 Which axis those quarters run along is the layout's answer, not yours. A
 `file` list is a column of rows, so its bands are top and bottom. A `tidy`
 chart pointing down has siblings left and right, so its bands are left and
-right — and pointing left or right, they flip. A `radial` or `sunburst` wheel
+right — and pointing left or right, they flip. A `sunburst` wheel
 has no sibling axis a pointer could aim along at all, so it offers only
 "into". You do not configure this; each layout already knows.
 

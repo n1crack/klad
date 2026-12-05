@@ -54,7 +54,7 @@ gtag('config', '${GA_ID}')`,
 // org chart is what somebody is looking for when they need one, and a
 // description that never says the words is a description no query matches.
 const DESCRIPTION =
-  'An org chart and tree diagram library for very large hierarchies. Four layouts — tiered, indented file rows, radial and sunburst — drawn on a canvas in a Web Worker, with your Vue, React or plain-DOM components mounted only where they can be read.'
+  'An org chart and tree diagram library for very large hierarchies. Three layouts — tiered, indented file rows and sunburst — drawn on a canvas in a Web Worker, with your Vue, React or plain-DOM components mounted only where they can be read.'
 
 /**
  * Schema.org structured data (JSON-LD), site-wide. It does not by itself change

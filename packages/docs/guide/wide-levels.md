@@ -43,7 +43,7 @@ of the parent:
 maxChildren: (item) => (item.kind === 'department' ? 12 : 6)
 ```
 
-On a `radial` or `sunburst` wheel it caps a ring the same way, and the node
+On a `sunburst` wheel it caps a ring the same way, and the node
 standing for the rest takes a segment of its own.
 
 It caps **children**, so it does not cap the roots — they are nobody's

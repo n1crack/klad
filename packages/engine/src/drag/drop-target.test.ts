@@ -51,14 +51,12 @@ describe('resolveDropMode', () => {
     // Sibling segments are arranged by ANGLE, and "the segment three degrees
     // anticlockwise" is not a position anyone is trying to express with a
     // pointer. Reducing to `into` is the honest answer, not a guess.
-    for (const layout of ['radial', 'sunburst'] as const) {
-      for (const [x, y] of [
-        [2, 2],
-        [50, 20],
-        [98, 38],
-      ] as const) {
-        expect(resolveDropMode(layout, false, ROW, x, y)).toBe('into')
-      }
+    for (const [x, y] of [
+      [2, 2],
+      [50, 20],
+      [98, 38],
+    ] as const) {
+      expect(resolveDropMode('sunburst', false, ROW, x, y)).toBe('into')
     }
   })
 

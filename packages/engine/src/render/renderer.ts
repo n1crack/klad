@@ -42,7 +42,7 @@ export interface RenderContext2D {
   globalAlpha: number
   textBaseline: string
   /** `'left' | 'center' | 'right'` — widened for the same reason `fillStyle`
-   * is. Sector and radial labels are centred on a point rather than inset from
+   * is. Sector labels are centred on a point rather than inset from
    * a box edge, so they set this; every rectangular layout leaves it alone. */
   textAlign: string
   save(): void
@@ -50,8 +50,7 @@ export interface RenderContext2D {
   scale(x: number, y: number): void
   translate(x: number, y: number): void
   /** Radians, clockwise. Used to turn a label to follow the geometry under it —
-   * a radial chart's outward-radiating names, a sunburst's along-the-arc
-   * labels. Always inside a `save()`/`restore()` pair. */
+   * a sunburst's along-the-arc labels. Always inside a `save()`/`restore()` pair. */
   rotate(angle: number): void
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void
   clearRect(x: number, y: number, w: number, h: number): void
@@ -115,9 +114,9 @@ export interface RenderSurface {
  *                 only style that honours `Frame.horizontal`.
  *  - `folder`   — the file-explorer spine: straight down the gutter under the
  *                 parent, then a short stub right into each child's left edge.
- *  - `spoke`    — a straight line from the parent's centre to the child's, for
- *                 a radial chart, where the shortest path between two rings IS
- *                 the relationship.
+ *  - `spoke`    — a straight line from the parent's centre to the child's.
+ *                 No layout asks for it; a chart opts in with
+ *                 `edgeStyle: 'spoke'`.
  *  - `bezier`   — the same two ends as `tiered`, joined by a curve instead of
  *                 an elbow. No layout asks for it; it is there for a chart
  *                 that wants a softer line than a right angle, and it honours
@@ -177,26 +176,13 @@ export interface Frame {
    */
   sectors: Float64Array | null
   /**
-   * Per-node outward angle in radians for a radial chart, so a label can be
-   * turned to run along its own ray; `null` for every layout whose text is
-   * horizontal. Not interpolated — where a label points is settled by the
-   * layout, not by a transition.
-   */
-  angles: Float64Array | null
-  /**
-   * World-unit room the layout reserved outside each node for its label — see
-   * `LayoutResult.labelSpace`. `0` for every layout whose text sits inside the
-   * node box, which is all of them but `radial`.
-   */
-  labelSpace: number
-  /**
    * 1 per node that HAS children, none of which are on screen — `null` when
    * nothing is hiding anything, which is the whole steady state of a fully
    * expanded chart.
    *
-   * It exists because the two layouts that draw their own nodes have no room
-   * for a disclosure control: a radial marker is a dot, and a sunburst
-   * segment is a slice of a ring. Without a mark, a collapsed branch there
+   * It exists because the sunburst draws its own nodes and has no room for a
+   * disclosure control: a segment is a slice of a ring. Without a mark, a
+   * collapsed branch there
    * looks exactly like a leaf — the chart simply omits the fact that there is
    * more, which is worse than showing less.
    *

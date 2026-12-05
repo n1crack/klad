@@ -2,7 +2,6 @@ import type { LayoutFn } from './types.js'
 import type { EdgeStyle } from '../render/renderer.js'
 import { layout as tidy } from './tidy.js'
 import { file } from './file.js'
-import { radial } from './radial.js'
 import { sunburst } from './sunburst.js'
 
 /**
@@ -15,7 +14,7 @@ import { sunburst } from './sunburst.js'
  * themselves; there is no way to smuggle one through `EngineOptions`, and
  * pretending otherwise would work in-process and fail in a worker.
  */
-export const LAYOUTS = { tidy, file, radial, sunburst } satisfies Record<string, LayoutFn>
+export const LAYOUTS = { tidy, file, sunburst } satisfies Record<string, LayoutFn>
 
 export type LayoutName = keyof typeof LAYOUTS
 
@@ -32,7 +31,7 @@ export function resolveLayout(layout: LayoutName | LayoutFn | undefined): Layout
 }
 
 /**
- * True for the layouts that place their nodes on a circle. Two things follow
+ * True for the layout that places its nodes on a circle (`sunburst`). Two things follow
  * from it, both in the engine:
  *
  *  - orientation and RTL are meaningless (a wheel has no reading direction to
@@ -42,7 +41,7 @@ export function resolveLayout(layout: LayoutName | LayoutFn | undefined): Layout
  *    the centre in the middle, instead of a tight box.
  */
 export function isPolarLayout(layout: LayoutName | undefined): boolean {
-  return layout === 'radial' || layout === 'sunburst'
+  return layout === 'sunburst'
 }
 
 /**
@@ -55,8 +54,6 @@ export function edgeStyleForLayout(layout: LayoutName | undefined): EdgeStyle {
   switch (layout) {
     case 'file':
       return 'folder'
-    case 'radial':
-      return 'spoke'
     case 'sunburst':
       return 'none'
     default:

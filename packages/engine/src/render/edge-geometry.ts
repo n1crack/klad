@@ -82,9 +82,7 @@ export function edgeAnchors(
       }
     }
     case 'spoke':
-      // Centre to centre. A radial chart's rings are concentric, so the
-      // straight line between two node centres is already radial-ish and
-      // never crosses a third ring.
+      // Centre to centre: the shortest straight line between the two nodes.
       return { px: px0 + pw / 2, py: py0 + ph / 2, cx: cx0 + cw / 2, cy: cy0 + ch / 2 }
     case 'none':
       // Degenerate but well-defined: a zero-length connector at the parent's
@@ -147,14 +145,12 @@ export const HIDDEN_DOT_PX = 2.5
  * question the layout has settled.
  *
  * Only ever asked about a RECTANGULAR chart: both callers reach this after
- * ruling out sectors and angles, because a wheel marks its own nodes in its
- * own geometry (an arc inside the segment, a halo around the dot) and a stub
+ * ruling out sectors, because a wheel marks its own nodes in its own
+ * geometry (an arc inside the segment) and a stub
  * poking out of a sector would point at the ring that is already there.
  *
  * That is why `spoke` and `none` answer the same as `tiered` here rather than
- * `null`. Both used to mean "this is a wheel" — `spoke` came only from
- * `radial` and `none` only from `sunburst` — so the question never reached
- * them. Now that `edgeStyle` can be chosen on its own, a tidy chart can ask
+ * `null`. `none` comes from `sunburst`, which never reaches this question. Now that `edgeStyle` can be chosen on its own, a tidy chart can ask
  * for either, and it still has a branch continuing downward whether or not a
  * line is drawn to it. Returning `null` there would delete the only thing
  * saying so at a zoom where the cards and their toggles are gone.

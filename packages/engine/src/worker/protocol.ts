@@ -90,7 +90,7 @@ export interface EngineOptions {
   edgeStyle?: EdgeStyle | undefined
   /**
    * Per-level step in world units, whose meaning is per-layout — the `file`
-   * indent, the `radial`/`sunburst` ring thickness. `undefined` lets each
+   * indent, the `sunburst` ring thickness. `undefined` lets each
    * layout derive one from the node sizes it was handed. See
    * `LayoutOptions.step`.
    */

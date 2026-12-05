@@ -20,7 +20,6 @@ export { layout } from './layout/tidy.js'
 export type { LayoutName } from './layout/index.js'
 export { LAYOUTS, edgeStyleForLayout, isPolarLayout, resolveLayout } from './layout/index.js'
 export { file } from './layout/file.js'
-export { radial } from './layout/radial.js'
 export { hitTestSector, sunburst } from './layout/sunburst.js'
 
 export type { DropMode, DropTarget } from './drag/drop-target.js'

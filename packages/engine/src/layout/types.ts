@@ -12,7 +12,7 @@ export interface LayoutOptions {
    * along, and a single well-named knob beats three near-identical ones:
    *
    *  - `file`: horizontal indent added per depth level.
-   *  - `radial` / `sunburst`: radial distance between consecutive rings.
+   *  - `sunburst`: distance between consecutive rings.
    *
    * Omitted, each layout derives a value from the node sizes it was handed, so
    * the step scales with how big the cards actually are. Ignored by `tidy`.
@@ -71,26 +71,6 @@ export interface LayoutResult {
    * every rectangular layout.
    */
   sectors?: Float64Array | undefined
-  /**
-   * Optional per-node facing angle, in radians, for a layout that wants its
-   * labels turned to follow the geometry (`radial`'s outward-radiating labels).
-   * Absent for every layout whose text is simply horizontal.
-   */
-  angles?: Float64Array | undefined
-  /**
-   * Room, in world units, that this layout reserved OUTSIDE its nodes for
-   * their labels — `radial`'s outward-radiating names. Absent (and meaningless)
-   * for a layout whose text sits inside the node box.
-   *
-   * It has to come from the layout because the layout is what decided it: the
-   * bounds already include this allowance, and a renderer that guessed a
-   * different number would either truncate names the frame has room for or
-   * draw ones that run outside it and get clipped by `fit()`. Guessing from
-   * the node's own width is the specific trap — the natural way to use a
-   * radial chart is a small marker with the LABEL carrying the content, and
-   * then the node's width is a dot's width.
-   */
-  labelSpace?: number | undefined
 }
 
 /**

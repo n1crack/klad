@@ -902,7 +902,6 @@ const PROJECT: FileSpec[] = [
             'layout',
             [
               ['tidy.ts', 96],
-              ['radial.ts', 38],
               ['sunburst.ts', 44],
             ],
           ],
@@ -1230,20 +1229,16 @@ export const FILE_INDENT = 18
 export const FILE_ROW_MIN = 190
 
 /**
- * Node sizes for the wheel layouts. Neither draws these as cards — a radial
- * chart puts a small marker at each ring position and radiates the name out
- * from it, and a sunburst draws sectors and ignores the box entirely — so what
- * these numbers actually control is the derived ring spacing and, for radial,
- * how much room the layout reserves outside the last ring for labels. See
+ * Node size for the wheel layout. A sunburst draws sectors and ignores the box
+ * entirely, so what this actually controls is the derived ring thickness. See
  * `LayoutOptions.step`.
  */
-export const RADIAL_NODE = { w: 18, h: 18 }
 export const SUNBURST_NODE = { w: 40, h: 40 }
 
 // ---------------------------------------------------------------------------
 // Presentation follows the LAYOUT, not the example.
 //
-// Every example is a tree, and all four layouts can draw any tree — so in
+// Every example is a tree, and all three layouts can draw any tree — so in
 // principle the layout picker should be free. In practice it wasn't: each
 // example carried its own node size, content treatment and theme overrides,
 // and those are the things that stop making sense when the shape changes.
@@ -1255,7 +1250,7 @@ export const SUNBURST_NODE = { w: 40, h: 40 }
 // merged over whatever the example itself declared. An example then only says
 // what it is ABOUT — its data, and any behaviour peculiar to it — and every
 // combination of example and layout produces something worth looking at.
-// Which is the library's actual claim: the same tree, drawn four ways.
+// Which is the library's actual claim: the same tree, drawn three ways.
 // ---------------------------------------------------------------------------
 
 export interface LayoutPreset {
@@ -1268,9 +1263,9 @@ export interface LayoutPreset {
    * The node-content treatment this layout needs, or `null` to keep whatever
    * the example asked for.
    *
-   * `'none'` for the two wheel layouts is not an omission: they draw their own
+   * `'none'` for the wheel layout is not an omission: it draws its own
    * text on the canvas, positioned against geometry a DOM element cannot
-   * follow (turned along a spoke, laid on an arc). An overlay card there would
+   * follow (laid on an arc). An overlay card there would
    * be a second, unaligned copy of the same name.
    */
   content: NodeContentKind | null
@@ -1322,24 +1317,6 @@ export const LAYOUT_PRESETS: Record<LayoutName, LayoutPreset> = {
     theme: { nodeFill: 'transparent', nodeStroke: 'transparent' },
     blurb: 'One indented row per node. The only layout whose width does not grow with the tree.',
   },
-  radial: {
-    options: {
-      nodeSize: RADIAL_NODE,
-      layoutStep: 190,
-      colourBranches: true,
-      // Click a marker to open or close it. Not a stylistic choice: the node
-      // IS an 18px dot, so there is nowhere to put a disclosure control, and
-      // without this the one thing every other layout lets you do — fold a
-      // branch away — is unreachable on a wheel.
-      toggleOnNodeClick: true,
-    },
-    content: 'none',
-    // A marker, not a card: the name radiating out of it carries the content,
-    // which is what leaves the ring spacing free to be set by how much room
-    // the NAMES need rather than by how wide a card is.
-    theme: { cornerRadius: RADIAL_NODE.w / 2, nodeStroke: 'transparent' },
-    blurb: 'Root at the centre, generations as rings. For trees that are wide and shallow.',
-  },
   sunburst: {
     options: {
       nodeSize: SUNBURST_NODE,
@@ -1360,12 +1337,11 @@ export const LAYOUT_PRESETS: Record<LayoutName, LayoutPreset> = {
 
 /** The layout picker's own order and labels — the order they were added to
  * the library, which is also roughly least to most specialised. */
-export const LAYOUT_ORDER: LayoutName[] = ['tidy', 'file', 'radial', 'sunburst']
+export const LAYOUT_ORDER: LayoutName[] = ['tidy', 'file', 'sunburst']
 
 export const LAYOUT_LABELS: Record<LayoutName, string> = {
   tidy: 'Tidy',
   file: 'File',
-  radial: 'Radial',
   sunburst: 'Sunburst',
 }
 
@@ -1875,63 +1851,6 @@ export const EXAMPLES: Example[] = [
       collapsedByDefault: (item) => String(item.id).split('/').length > 2,
     },
     content: 'row',
-  },
-  {
-    id: 'radial',
-    name: 'Radial',
-    description:
-      'Root at the centre, each generation a ring further out, and every name turned to run along its own spoke — flipped on the left-hand side so nothing reads upside down. Each spoke takes the colour of the node it reaches, and hovering one lights the whole run back to the centre. For trees that are wide and shallow, where a tiered chart runs off the side of the screen.',
-    data: SHARED_DATA,
-    options: {
-      layout: 'radial',
-      colourBranches: true,
-      toggleOnNodeClick: true,
-      zoomLimits: { minK: 0.3, maxK: 6 },
-      // Names are the content here — the nodes are 18px markers — so the text
-      // tier has to survive being fitted into a small frame. The default
-      // (0.25) drops it at exactly the zoom a whole wheel arrives at, which
-      // leaves a diagram of unlabelled dots.
-      lodThresholds: { text: 0.06, overlay: 0.9 },
-      // Two generations open, not four. A radial's names run OUTWARD along
-      // their own spoke, so every extra ring puts another word on the same
-      // line — three deep and the names on one arm run into each other at any
-      // zoom that fits the wheel. Closed, the wheel is legible and the branches
-      // are an invitation; what is inside a shut one is what the read-out
-      // panel is for.
-      collapsedByDefault: (_item, at) => at.depth >= 2,
-      theme: {
-        palette: [...SLOT_PALETTE],
-        // The same paper as the org-chart showcase, for the same reason: a
-        // grid on the canvas cannot lag the diagram on a pan.
-        gridDot: 'rgba(128, 132, 148, 0.22)',
-        gridSpacing: 26,
-        gridDotSize: 1,
-        // Every spoke in the colour of the node it reaches, and a hover lights
-        // the whole run back to the centre WITHOUT repainting it — on a wheel
-        // the colour is which branch you are in, which is the thing a viewer
-        // tracing a spoke inward is asking about.
-        edgeBranchColours: true,
-        edgeHighlightRecolours: false,
-        edgeHighlightGlow: 3,
-        edgeWidth: 1.25,
-        edgeHighlightWidth: 2.5,
-        // The markers: dots, not boxes. A radius past half the node's size is
-        // clamped to a circle, so one number covers it.
-        cornerRadius: 9,
-        nodeStroke: 'transparent',
-        nodeBranchColours: true,
-        // A lit marker brightens rather than turning one flat accent colour —
-        // see `nodeHighlightRecolours`.
-        nodeHighlightRecolours: false,
-        highlightLift: 0.16,
-        highlightFill: 'transparent',
-        highlightStroke: 'transparent',
-        labelFont: '12px system-ui, -apple-system, Segoe UI, sans-serif',
-      },
-    },
-    hoverTrail: true,
-    hoverPanel: true,
-    content: 'none',
   },
   {
     id: 'sunburst',

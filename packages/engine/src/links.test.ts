@@ -85,10 +85,8 @@ describe('toSVG with links', () => {
     horizontal: false,
     rtl: false,
     edgeStyle: 'tiered' as const,
-    labelSpace: 0,
     hasHidden: null,
     sectors: null,
-    angles: null,
     branchOf: null,
     branchDepth: null,
   }

@@ -67,7 +67,6 @@ checkbox, a badge or a size column. See [Node content](/guide/node-content).
 
 ## The same tree, other shapes
 
-The same data can also be drawn as an [org chart](/org-chart), a radial
-dendrogram, or a sunburst that shows how much each branch holds. Change
+The same data can also be drawn as an [org chart](/org-chart) or a sunburst that shows how much each branch holds. Change
 `layout` and nothing else. See [Layouts](/guide/layouts). For product
 categories, menus and taxonomies, see [Nested category tree](/category-tree).
