@@ -5,7 +5,7 @@
 [![licence](https://img.shields.io/npm/l/@klad/engine?label=licence)](https://github.com/n1crack/klad/blob/main/LICENSE)
 
 The pure-logic layer of [Klad](https://github.com/n1crack/klad): tree
-normalization, the layout registry (tidy, file, radial and sunburst),
+normalization, the layout registry (tidy, file and sunburst),
 orientation/RTL mirroring, the
 viewport (pan/zoom/inertia) math, a quadtree for hit-testing, the Canvas2D
 renderer, and the typed worker protocol. No DOM dependency in the main entry,

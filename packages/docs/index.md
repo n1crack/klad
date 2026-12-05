@@ -10,7 +10,7 @@ hero:
   name: Klad
   # Part of the page's <h1>, so it carries the words people search for.
   text: Org Chart & Tree View Engine
-  tagline: Draw a tree the way it wants to be read — tiered, indented, radial or as a wheel
+  tagline: Draw a tree the way it wants to be read — tiered, indented or as a wheel
   image:
     src: /hero.png
     alt: A tree of six cards in perspective, floating above their connectors
@@ -31,7 +31,7 @@ features:
     link: /org-chart
     linkText: Org chart
   - title: 🌳 The shape is a setting
-    details: An org chart, a file explorer, a radial dendrogram, a wheel you can drill into. Change one option; the data stays exactly as it was.
+    details: An org chart, a file explorer, a wheel you can drill into. Change one option; the data stays exactly as it was.
     link: /tree-view
     linkText: Tree view
   - title: 🗂️ Nested categories as they are stored
@@ -55,9 +55,7 @@ import { withBase } from 'vitepress'
 // mode; switching one swaps the frame's `src`, and the app's bundle is already
 // cached by then.
 //
-// Three, not every layout: the radial is left to the playground. Its names
-// run outward along their own spokes, and in a frame this size they crowd
-// each other — the one tab that showed the library at less than its best.
+// One tab per layout.
 const demos = [
   { id: 'slots', label: 'Org chart', alt: 'An org chart of coloured cards you can pan, zoom and expand' },
   { id: 'file-tree', label: 'File tree', alt: 'A tree as indented file-explorer rows' },

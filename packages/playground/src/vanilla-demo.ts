@@ -758,7 +758,7 @@ export function mountVanilla(
       // which on `lr` put the root in the middle of the width with the entire
       // tree off the right-hand edge — one card and a blank screen.
       const mounted = optionsForLayout(example, layout)
-      const polar = layout === 'radial' || layout === 'sunburst'
+      const polar = layout === 'sunburst'
       const orientation = layout === 'tidy' ? (mounted.orientation ?? 'tb') : 'tb'
       // A file list is read from its first row down, so it starts at the top
       // edge — a fifth of the way in wasted a hundred pixels of a phone on

@@ -58,8 +58,8 @@ Vue and React the options are the same, passed to a `<Klad>` component. See
   See [Very wide levels](/guide/wide-levels).
 - **Loading on demand.** Fetch a department the first time someone opens it.
   See [Children on demand](/guide/children-on-demand).
-- **Any direction.** Top-down, bottom-up or left-to-right, and a
-  [radial](/guide/layouts#radial) view of the whole company.
+- **Any direction.** Top-down, bottom-up or left-to-right, or a
+  [sunburst](/guide/layouts#sunburst) view of the whole company.
 - **Export.** Save the chart, or one branch of it, as SVG or PNG.
   See [Export](/api/chart#export).
 

@@ -22,14 +22,7 @@ import {
   linkPaths,
 } from './edge-geometry.js'
 import { computeNodeFills, inkOn, lift } from './palette.js'
-import {
-  isSectorVisible,
-  labelPlacement,
-  lineHeightOf,
-  normaliseUpright,
-  SECTOR_LABEL_PAD,
-  sectorPath,
-} from './sector.js'
+import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
 
 // Re-exported from where the mark's GEOMETRY lives, so the numbers and the
 // function that places them cannot drift apart — and so the engine can read
@@ -390,8 +383,8 @@ export function createCanvas2DRenderer(
             cy,
           )
         } else if (frame.edgeStyle === 'spoke') {
-          // Centre to centre, straight. On concentric rings that line is
-          // already radial, so nothing is gained by bending it.
+          // Centre to centre, straight: the shortest path between the two
+          // nodes, with nothing gained by bending it.
           ctx.lineTo(cx, cy)
         } else {
           // 'folder': straight down the gutter under the parent, then a short
@@ -1030,7 +1023,7 @@ export function createCanvas2DRenderer(
 
     // "There is more inside this." Drawn between the nodes and the labels, so
     // it sits over its own node and under the text — see `Frame.hasHidden` for
-    // why the wheel layouts need a mark at all.
+    // why the wheel needs a mark at all.
     //
     // Skipped at the `block` tier along with the labels: at a zoom where a node
     // is a few pixels of colour, a mark on it is a few pixels of noise.
@@ -1062,30 +1055,6 @@ export function createCanvas2DRenderer(
           )
           ctx.strokeStyle = inkOn(fillFor(i), theme.labelColour, theme.labelColourInverse)
           ctx.globalAlpha = 0.55
-          ctx.stroke()
-          ctx.globalAlpha = 1
-        } else if (frame.angles !== null) {
-          // A halo around the marker — the same "there is a ring here you
-          // cannot see" idea, at the scale of a dot.
-          const o = i * 4
-          const w = boxes[o + 2]! * k
-          const h = boxes[o + 3]! * k
-          // Clear of the marker, not hugging it: at three pixels out, in the
-          // marker's own colour, the ring read as a soft edge on the dot
-          // rather than as a second thing — which is the one reading it must
-          // not have. Five and most of the way opaque, so it is a RING with a
-          // gap inside it.
-          ctx.beginPath()
-          ctx.arc(
-            (boxes[o]! + boxes[o + 2]! / 2) * k + camera.x,
-            (boxes[o + 1]! + boxes[o + 3]! / 2) * k + camera.y,
-            Math.max(w, h) / 2 + 5,
-            0,
-            Math.PI * 2,
-            false,
-          )
-          ctx.strokeStyle = fills !== null ? fillFor(i) : theme.labelColour
-          ctx.globalAlpha = 0.85
           ctx.stroke()
           ctx.globalAlpha = 1
         } else {
@@ -1180,86 +1149,6 @@ export function createCanvas2DRenderer(
               ? theme.labelColour
               : inkOn(lift(fillFor(i), theme.highlightLift), theme.labelColour, theme.labelColourInverse)
           ctx.fillText(text, 0, 0)
-          ctx.restore()
-          calls.labels++
-        }
-        ctx.textAlign = 'left'
-      } else if (frame.angles !== null) {
-        // --- Radial: the card stays axis-aligned, the NAME radiates.
-        //
-        // Laid just outside the card along its own ray and turned to follow
-        // it, flipping on the left-hand side of the wheel so nothing reads
-        // upside down. This is the difference between a radial chart whose
-        // outer ring is a crowd of overlapping horizontal labels and one you
-        // can actually read: at a constant angular spacing, tangentially
-        // crowded text has room to run outward instead.
-        const angles = frame.angles
-        // Screen-space room for one radiating name: what the layout reserved
-        // outside the outermost ring, minus the marker's own half-width the
-        // text starts after.
-        const radialRoom = frame.labelSpace * k
-        ctx.textAlign = 'left'
-        for (let n = 0; n < visibleCount; n++) {
-          const i = visible[n]!
-          const label = frame.labels[i]
-          if (label === undefined || label === '') continue
-          const o = i * 4
-          const w = boxes[o + 2]! * k
-          const h = boxes[o + 3]! * k
-          const cx = (boxes[o]! + boxes[o + 2]! / 2) * k + camera.x
-          const cy = (boxes[o + 1]! + boxes[o + 3]! / 2) * k + camera.y
-          // Room to run outward: whatever the label allowance the layout
-          // reserved outside the last ring is, in screen units. Bounded by the
-          // card's own width as a proxy, which is exactly what `radial`'s
-          // bounds reserved for it.
-          const angle = angles[i]!
-          const revealAlpha = frame.revealAlpha !== null ? frame.revealAlpha[n]! : 1
-          // No ray — the node is ON the centre (see `radial`'s `NaN`). Its
-          // name goes horizontally through the middle of it, like the label
-          // in the hole of a donut chart.
-          if (Number.isNaN(angle)) {
-            // The hub's name runs across the middle. Truncated, unlike the
-            // radiating ones below: this one DOES have something to collide
-            // with — the innermost ring, all the way around it.
-            const text = measurer.truncate(label, Math.max(0, w + radialRoom))
-            if (text === '') continue
-            ctx.save()
-            if (revealAlpha < 1) ctx.globalAlpha = revealAlpha
-            ctx.textAlign = 'center'
-            ctx.fillText(text, cx, cy)
-            ctx.restore()
-            calls.labels++
-            continue
-          }
-          const offsetFromCentre = Math.max(w, h) / 2 + SECTOR_LABEL_PAD
-          // NOT truncated, deliberately — the one label in this renderer that
-          // isn't.
-          //
-          // Every other label sits inside a box, so overflowing it is a
-          // visible defect and cutting the text is the lesser harm. A
-          // radiating name has no box: it points outward into open space, and
-          // consecutive names on a ring fan APART as they go, so there is
-          // nothing for it to overlap. What it could be cut against is the
-          // layout's world-unit reserve — but labels are drawn at a fixed
-          // screen size while that reserve shrinks with the zoom, so bounding
-          // by it means every name on the chart collapses to an ellipsis the
-          // moment a viewer zooms out far enough to see the whole wheel. Which
-          // is the default view. And a radial node is usually a bare marker
-          // (see the layout's docblock), so its name is the ONLY thing it
-          // carries: "Person …" is not a shortened label, it is a blank one.
-          //
-          // A host that wants shorter names supplies them through `label`.
-          const upright = normaliseUpright(angle)
-          const flipped = upright !== angle
-          ctx.save()
-          if (revealAlpha < 1) ctx.globalAlpha = revealAlpha
-          ctx.translate(cx, cy)
-          ctx.rotate(upright)
-          // The marker's own half-width clears it before the text starts; a
-          // flipped label runs the other way, so it is right-aligned at the
-          // mirrored offset instead.
-          ctx.textAlign = flipped ? 'right' : 'left'
-          ctx.fillText(label, flipped ? -offsetFromCentre : offsetFromCentre, 0)
           ctx.restore()
           calls.labels++
         }

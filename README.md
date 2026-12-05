@@ -10,7 +10,7 @@ A framework-agnostic tree engine. The tree is laid out and drawn on a
 the handful of nodes actually on screen and zoomed in far enough to read.
 
 **The shape is a setting.** `{ id, parentId }` in; a tiered org chart, an
-indented file explorer, a radial dendrogram, or a wheel you can drill into —
+indented file explorer, or a wheel you can drill into —
 whichever reads best for what you are showing. Change `layout` and nothing
 else.
 

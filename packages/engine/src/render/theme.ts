@@ -205,7 +205,7 @@ export interface Theme {
   selectionStrokeWidth: number
   /**
    * Categorical hues for the layouts that fill their nodes by branch — the
-   * sunburst's sectors, and a radial chart's cards when asked. Slot order is
+   * sunburst's sectors, and any other chart's cards when asked. Slot order is
    * meaningful and the list is never cycled; see `render/palette.ts` for the
    * rules and for what happens past the last slot.
    */

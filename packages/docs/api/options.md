@@ -24,19 +24,19 @@ also be changed after construction with
 [`setLayoutOptions`](/api/chart#layout) — see [Layouts](/guide/layouts) for
 what each shape is for.
 
-| Option               | Type                                                    | Default            |                                                                                                                                                               |
-| -------------------- | ------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layout`             | `'tidy' \| 'file' \| 'radial' \| 'sunburst'`            | `'tidy'`           | Which shape. `tidy` is the tiered chart; `file` indented rows; `radial` concentric rings; `sunburst` nested arcs.                                             |
-| `edgeStyle`          | `'tiered' \| 'folder' \| 'spoke' \| 'bezier' \| 'none'` | per-layout         | The line drawn between a parent and a child, overriding the one the layout would pick — see [Choosing the connector](#choosing-the-connector).                |
-| `layoutStep`         | `number`                                                | derived            | The per-level step, whose meaning is per-layout: the `file` indent, the `radial`/`sunburst` ring size. Omitted, each layout derives one from your `nodeSize`. |
-| `rowGap`             | `number`                                                | `spacing.y`        | `file` only: the gap between consecutive rows.                                                                                                                |
-| `maxRings`           | `number`                                                | `3`                | `sunburst` only: how many rings are drawn around the centre. Deeper nodes are still there — drilling in reveals them.                                         |
-| `centre`             | `string \| null`                                        | `null`             | `sunburst` only: the id at the middle of the wheel. Changing it animates; see [`setCentre`](/api/chart#layout).                                               |
-| `colourBranches`     | `boolean`                                               | per-layout         | Fill nodes by which top-level branch they belong to, from `theme.palette`. On for `sunburst`, off elsewhere.                                                  |
-| `orientation`        | `'tb' \| 'bt' \| 'lr' \| 'rl'`                          | `'tb'`             | Which way the tree grows. **`tidy` only** — a file list is a vertical list of rows whatever you set, and a wheel has no reading direction.                    |
-| `rtl`                | `boolean`                                               | `false`            | Mirrors sibling order; the growth direction is unaffected.                                                                                                    |
-| `spacing`            | `{ x?, y?: number }`                                    | `{ x: 16, y: 48 }` | Gaps between siblings and between levels, in world units.                                                                                                     |
-| `collapsedByDefault` | `boolean \| (item, at) => boolean`                      | `false`            | Which nodes start closed. Often a question about depth — see [Where a node sits](#where-a-node-sits).                                                         |
+| Option               | Type                                                    | Default            |                                                                                                                                                      |
+| -------------------- | ------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `layout`             | `'tidy' \| 'file' \| 'sunburst'`                        | `'tidy'`           | Which shape. `tidy` is the tiered chart; `file` indented rows; `sunburst` nested arcs.                                                               |
+| `edgeStyle`          | `'tiered' \| 'folder' \| 'spoke' \| 'bezier' \| 'none'` | per-layout         | The line drawn between a parent and a child, overriding the one the layout would pick — see [Choosing the connector](#choosing-the-connector).       |
+| `layoutStep`         | `number`                                                | derived            | The per-level step, whose meaning is per-layout: the `file` indent, the `sunburst` ring size. Omitted, each layout derives one from your `nodeSize`. |
+| `rowGap`             | `number`                                                | `spacing.y`        | `file` only: the gap between consecutive rows.                                                                                                       |
+| `maxRings`           | `number`                                                | `3`                | `sunburst` only: how many rings are drawn around the centre. Deeper nodes are still there — drilling in reveals them.                                |
+| `centre`             | `string \| null`                                        | `null`             | `sunburst` only: the id at the middle of the wheel. Changing it animates; see [`setCentre`](/api/chart#layout).                                      |
+| `colourBranches`     | `boolean`                                               | per-layout         | Fill nodes by which top-level branch they belong to, from `theme.palette`. On for `sunburst`, off elsewhere.                                         |
+| `orientation`        | `'tb' \| 'bt' \| 'lr' \| 'rl'`                          | `'tb'`             | Which way the tree grows. **`tidy` only** — a file list is a vertical list of rows whatever you set, and a wheel has no reading direction.           |
+| `rtl`                | `boolean`                                               | `false`            | Mirrors sibling order; the growth direction is unaffected.                                                                                           |
+| `spacing`            | `{ x?, y?: number }`                                    | `{ x: 16, y: 48 }` | Gaps between siblings and between levels, in world units.                                                                                            |
+| `collapsedByDefault` | `boolean \| (item, at) => boolean`                      | `false`            | Which nodes start closed. Often a question about depth — see [Where a node sits](#where-a-node-sits).                                                |
 
 ## Content
 
@@ -52,7 +52,7 @@ what each shape is for.
 | `theme`      | `Partial<Theme>`            | —                         | Colours and weights the canvas draws with. See [Theme](/api/theme).                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `minimap`    | `boolean \| MinimapOptions` | `false`                   | `{ position, width, height, silhouetteColour }`. `silhouetteColour` is the one piece your own CSS cannot restyle — set it for a dark host.                                                                                                                                                                                                                                                                                                                                 |
 | `zoomLimits` | `{ minK, maxK: number }`    | `{ minK: 0.05, maxK: 4 }` | The floor is lowered automatically — never raised — when the tree is wider than the viewport, so `fit()` can always show everything.                                                                                                                                                                                                                                                                                                                                       |
-| `lockPan`    | `boolean`                   | `false`                   | Holds the chart centred and refuses to pan; zoom still works, anchored on the middle of the viewport rather than the pointer. For a diagram that IS its bounds — a sunburst, a radial — where a pan can only take a disc that was fully on screen off the side of it. Usually set with a `zoomLimits` floor.                                                                                                                                                               |
+| `lockPan`    | `boolean`                   | `false`                   | Holds the chart centred and refuses to pan; zoom still works, anchored on the middle of the viewport rather than the pointer. For a diagram that IS its bounds — a sunburst — where a pan can only take a disc that was fully on screen off the side of it. Usually set with a `zoomLimits` floor.                                                                                                                                                                         |
 | `scroll`     | `boolean`                   | `false`                   | Reads the chart as a scrolling list: zoom held at 1:1, the content kept inside the box, the wheel and trackpad scrolling instead of zooming, and a scrollbar on the right once it runs past the bottom. For the `file` layout above all. A wheel turned at the end of the list goes on to the page. `zoomLimits` are ignored while it is on, and `fit()` scrolls to the top.                                                                                               |
 | `weight`     | `(item) => number`          | —                         | What a node is worth, for the layouts that divide a fixed extent between siblings — the sunburst today. Read on the **leaves**; a parent's share is the sum of what is under it. Zero, negative and non-finite all count as zero — there is no per-leaf default of `1`, which would be an arbitrary quantity in somebody else's units. A tree where nothing is measured falls back to counting leaves. Turns a wheel of a file tree into a picture of where the disk went. |
 
@@ -81,7 +81,8 @@ what each shape is for.
 ## Choosing the connector
 
 Each layout comes with the line that reads correctly on it: an org chart's
-elbow, a file list's guide line down the gutter, a wheel's spoke. `edgeStyle`
+elbow, a file list's guide line down the gutter, nothing between a sunburst's
+arcs. `edgeStyle`
 overrides that when your chart wants a different answer.
 
 ```ts
@@ -89,13 +90,13 @@ createKlad(el, { data, edgeStyle: 'spoke' }) // tidy, but straight lines
 createKlad(el, { data, edgeStyle: 'none' }) // no connectors at all
 ```
 
-|            |                                                                                            |
-| ---------- | ------------------------------------------------------------------------------------------ |
-| `'tiered'` | Down, across, down — the org chart elbow. The default everywhere except the three below.   |
-| `'folder'` | A guide line down the indent gutter. What `file` uses.                                     |
-| `'spoke'`  | Straight, centre to centre. What `radial` uses.                                            |
-| `'bezier'` | The same two ends as `'tiered'`, curved instead of bent. The one style no layout asks for. |
-| `'none'`   | Nothing is drawn between nodes. What `sunburst` uses, since its arcs already touch.        |
+|            |                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------- |
+| `'tiered'` | Down, across, down — the org chart elbow. The default everywhere except `file` and `sunburst`. |
+| `'folder'` | A guide line down the indent gutter. What `file` uses.                                         |
+| `'spoke'`  | Straight, centre to centre. No layout picks it on its own.                                     |
+| `'bezier'` | The same two ends as `'tiered'`, curved instead of bent. No layout picks it on its own.        |
+| `'none'`   | Nothing is drawn between nodes. What `sunburst` uses, since its arcs already touch.            |
 
 Leaving it out is right almost every time — a folder guide line on a tiered
 chart is not a style choice, it is a mistake. Reach for it when your own cards

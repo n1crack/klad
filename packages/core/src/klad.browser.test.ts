@@ -4790,7 +4790,7 @@ describe('the wheels, with the 1.5 masks', () => {
     })
   }
 
-  for (const layout of ['sunburst', 'radial'] as const) {
+  for (const layout of ['sunburst'] as const) {
     it(`filters a ${layout} without leaving it mid-animation`, async () => {
       // A filter is a hard cut, like `isolate`: the nodes that leave have
       // nowhere to animate FROM. On a wheel that matters more than on a tier,
@@ -6626,10 +6626,10 @@ describe('weight', () => {
 describe('lockPan and the opening view', () => {
   it('still frames the whole chart on mount', async () => {
     // The lock throws away x/y, never k — so the opening fit's ZOOM has to
-    // survive it. It did not: a locked radial came up at 1x with its centre
+    // survive it. It did not: a locked wheel came up at 1x with its centre
     // off the bottom of the frame, because the re-centre ran against bounds
     // from a layout that was no longer the one being drawn.
-    const chart = make({ layout: 'radial', lockPan: true, nodeSize: { w: 18, h: 18 } })
+    const chart = make({ layout: 'sunburst', lockPan: true, nodeSize: { w: 18, h: 18 } })
     await settle()
     const { camera, bounds } = chart.api.getState()
     const width = (bounds.maxX - bounds.minX) * camera.k
@@ -6646,7 +6646,7 @@ describe('lockPan and the opening view', () => {
     // What the playground actually does on mount: apply the layout preset's
     // own step, with a fit. The lock must not eat that fit's zoom.
     const chart = make({
-      layout: 'radial',
+      layout: 'sunburst',
       lockPan: true,
       nodeSize: { w: 18, h: 18 },
       // The floor the showcase sets. A wheel that needs LESS than this to fit

@@ -376,7 +376,7 @@ const exampleSelect = radioPicker(
  * The shape the current example is drawn in.
  *
  * A picker rather than a per-example fixture because the library's actual
- * claim is that these are four views of the SAME tree, and a viewer can only
+ * claim is that these are three views of the SAME tree, and a viewer can only
  * check that by switching one while the data stays put. What makes every
  * combination worth looking at is that the presentation a shape needs — node
  * size, content treatment, colour — travels with the LAYOUT rather than with
@@ -512,29 +512,23 @@ function syncLayoutKnobs(example: Example, layout: LayoutName): void {
         }),
       ),
     )
-  } else if (layout === 'radial' || layout === 'sunburst') {
+  } else if (layout === 'sunburst') {
+    knobs.push(
+      layoutRange('Ring thickness', 'layout-ring', { min: 20, max: 300, step: 2 }, step ?? 100, (v) => ({
+        layoutStep: v,
+      })),
+    )
     knobs.push(
       layoutRange(
-        layout === 'radial' ? 'Ring spacing' : 'Ring thickness',
-        'layout-ring',
-        { min: 20, max: 300, step: 2 },
-        step ?? 100,
-        (v) => ({ layoutStep: v }),
+        'Rings shown',
+        'layout-rings',
+        { min: 1, max: 8, step: 1 },
+        layoutState.maxRings ?? preset.maxRings ?? 3,
+        (v) => ({
+          maxRings: v,
+        }),
       ),
     )
-    if (layout === 'sunburst') {
-      knobs.push(
-        layoutRange(
-          'Rings shown',
-          'layout-rings',
-          { min: 1, max: 8, step: 1 },
-          layoutState.maxRings ?? preset.maxRings ?? 3,
-          (v) => ({
-            maxRings: v,
-          }),
-        ),
-      )
-    }
   } else {
     knobs.push(
       layoutRange(
@@ -2321,7 +2315,7 @@ function syncViewControl(example: Example): void {
 function syncOrientationControl(example: Example, layout: LayoutName): void {
   orientationField.remove()
   if (example.orientationControl !== true) return
-  if (layout === 'radial' || layout === 'sunburst') return
+  if (layout === 'sunburst') return
   const preset = optionsForLayout(example, layout)
   orientationPicker.value = preset.orientation ?? 'tb'
   setRtl(preset.rtl === true, false)
@@ -3020,7 +3014,7 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
   // these classes is what keeps each example's look from leaking into the
   // others.
   surface.classList.toggle('is-file', layout === 'file')
-  surface.classList.toggle('is-wheel', layout === 'sunburst' || layout === 'radial')
+  surface.classList.toggle('is-wheel', layout === 'sunburst')
   descriptionText.textContent = example.description
   description.classList.remove('is-expanded')
 

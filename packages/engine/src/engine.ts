@@ -1541,15 +1541,6 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
    * per-frame interpolated copy is `renderSectors`.
    */
   let sectors: Float64Array | null = null
-  /** Per-node outward facing angle for a `radial` layout, so labels can be
-   * turned to follow the ring; `null` for every layout whose text is simply
-   * horizontal. Never interpolated — a node's angle is where its label points,
-   * and that is settled by the layout, not by a transition. */
-  let angles: Float64Array | null = null
-  /** World-unit label reserve this layout asked for — see
-   * `LayoutResult.labelSpace`. 0 for every layout that keeps its text inside
-   * the node box. */
-  let labelSpace = 0
   /**
    * The sectors actually handed to the renderer this frame. Aliases `sectors`
    * (zero extra cost) whenever no focus transition is running; a real mutable
@@ -1927,8 +1918,6 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     })
     boxes = result.boxes
     sectors = result.sectors ?? null
-    angles = result.angles ?? null
-    labelSpace = result.labelSpace ?? 0
 
     // Branch colours. Defaults on for the sunburst — its sectors have no
     // position or connector to carry structure, so colour is the only thing
@@ -2564,8 +2553,6 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       // geometry while a drill-down is in flight — the same discipline
       // `renderBoxes` follows for rectangular layouts.
       sectors: renderSectors,
-      angles,
-      labelSpace,
       hasHidden,
       branchOf,
       branchDepth,
@@ -2972,8 +2959,6 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         // would produce a still of a wheel caught between two layouts, which
         // is nobody's intent when they press export.
         sectors,
-        angles,
-        labelSpace,
         hasHidden,
         branchOf,
         branchDepth,

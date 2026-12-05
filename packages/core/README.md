@@ -10,7 +10,7 @@ out and drawing the tree on a `<canvas>` inside a Web Worker, overlaying real DO
 nodes currently on screen and zoomed in far enough to read.
 
 One flat array of `{ id, parentId }` in; whichever shape reads best out —
-tiered, indented rows, radial rings, or a wheel you can drill into.
+tiered, indented rows, or a wheel you can drill into.
 
 This package is one function.
 

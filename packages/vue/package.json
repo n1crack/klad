@@ -1,7 +1,7 @@
 {
   "name": "@klad/vue",
   "version": "1.14.0",
-  "description": "Klad for Vue 3 — a canvas tree engine for tens of thousands of nodes. Tiered, file, radial and sunburst layouts, with your own components on the nodes.",
+  "description": "Klad for Vue 3 — a canvas tree engine for tens of thousands of nodes. Tiered, file and sunburst layouts, with your own components on the nodes.",
   "keywords": [
     "tree",
     "tree-view",
@@ -9,7 +9,6 @@
     "hierarchy",
     "canvas",
     "sunburst",
-    "radial-tree",
     "file-tree",
     "dendrogram",
     "org-chart",

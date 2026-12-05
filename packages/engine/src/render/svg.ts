@@ -22,14 +22,7 @@ import {
 } from './edge-geometry.js'
 import { computeNodeFills, inkOn } from './palette.js'
 import { HIDDEN_DOT_PX, HIDDEN_STUB_PX } from './canvas2d.js'
-import {
-  isSectorVisible,
-  labelPlacement,
-  lineHeightOf,
-  normaliseUpright,
-  SECTOR_LABEL_PAD,
-  sectorPath,
-} from './sector.js'
+import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
 
 /**
  * Pure geometry export never touches a canvas. It re-derives its own SVG
@@ -76,12 +69,6 @@ export interface ExportData {
    * otherwise. When present, nodes are exported as arc segments rather than
    * rects, and `boxes` is used only for the bounds it already produced. */
   sectors: Float64Array | null
-  /** Mirrors `Frame.angles` — per-node outward label angle for a radial
-   * chart, `null` otherwise. */
-  angles: Float64Array | null
-  /** Mirrors `Frame.labelSpace` — the world-unit room the layout reserved
-   * outside each node for its label. `0` for every layout but `radial`. */
-  labelSpace: number
   /** Mirrors `Frame.hasHidden` — 1 per node whose children are all off screen.
    * Exported too: a picture that left the "there is more inside this" marks
    * off would be a picture of a chart nobody is looking at. */
@@ -679,19 +666,6 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
         fills === null ? theme.labelColour : inkOn(fills[i]!, theme.labelColour, theme.labelColourInverse)
       nodeParts.push(`<path class="h" stroke="${escapeXml(ink)}" d="${recorder.data()}"/>`)
     }
-  } else if (hidden !== null && data.angles !== null) {
-    for (let i = 0; i < n; i++) {
-      if (hidden[i] !== 1) continue
-      const o = i * 4
-      const w = boxes[o + 2]!
-      const h = boxes[o + 3]!
-      const ink = fills === null ? theme.labelColour : (fills[i] ?? theme.labelColour)
-      nodeParts.push(
-        `<circle class="h" stroke="${escapeXml(ink)}"` +
-          ` cx="${fmt(boxes[o]! + offsetX + w / 2)}" cy="${fmt(boxes[o + 1]! + offsetY + h / 2)}"` +
-          ` r="${fmt(Math.max(w, h) / 2 + 3)}"/>`,
-      )
-    }
   } else if (hidden !== null) {
     // Rectangular: the same stub-and-dot the canvas draws. An export is at
     // 1:1, so the canvas's SCREEN-pixel lengths are world units here — which
@@ -813,33 +787,6 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
       labelParts.push(
         `<text class="l" text-anchor="middle" fill="${escapeXml(ink)}"` +
           ` transform="translate(${fmt(cx)},${fmt(cy)})${rot}">${escapeXml(label)}</text>`,
-      )
-    }
-  } else if (data.angles !== null) {
-    const angles = data.angles
-    for (let i = 0; i < n; i++) {
-      const label = labels[i]
-      if (label === undefined || label === '') continue
-      const o = i * 4
-      const w = boxes[o + 2]!
-      const h = boxes[o + 3]!
-      const cx = boxes[o]! + offsetX + w / 2
-      const cy = boxes[o + 1]! + offsetY + h / 2
-      const angle = angles[i]!
-      if (Number.isNaN(angle)) {
-        // The centre node: horizontal, through the middle. Mirrors canvas2d.
-        labelParts.push(
-          `<text class="l" text-anchor="middle" x="${fmt(cx)}" y="${fmt(cy)}">${escapeXml(label)}</text>`,
-        )
-        continue
-      }
-      const upright = normaliseUpright(angle)
-      const flipped = upright !== angle
-      const offset = Math.max(w, h) / 2 + SECTOR_LABEL_PAD
-      labelParts.push(
-        `<text class="l" text-anchor="${flipped ? 'end' : 'start'}"` +
-          ` transform="translate(${fmt(cx)},${fmt(cy)}) rotate(${fmt((upright * 180) / Math.PI)})"` +
-          ` x="${fmt(flipped ? -offset : offset)}">${escapeXml(label)}</text>`,
       )
     }
   } else {

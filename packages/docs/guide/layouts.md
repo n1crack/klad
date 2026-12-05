@@ -1,13 +1,13 @@
 ---
 title: Layouts
-description: Four shapes off one flat array — tiered, indented file rows, radial rings and a drillable sunburst — and how to tune and switch between them.
+description: Three shapes off one flat array — tiered, indented file rows and a drillable sunburst — and how to tune and switch between them.
 ---
 
 # Layouts
 
 A tree is a tree. What changes between an org chart, a file explorer and a
 disk-usage wheel is not the data — it is the shape you draw it in. So `layout`
-is an option, and the same `{ id, parentId }` array feeds all four.
+is an option, and the same `{ id, parentId }` array feeds all three.
 
 ```ts
 createKlad(host, { data, layout: 'sunburst' })
@@ -17,7 +17,6 @@ createKlad(host, { data, layout: 'sunburst' })
 | ---------- | ---------------------------------------------------------------- | ---------------- |
 | `tidy`     | Org charts, decision trees, anything read top-down. The default. | Wide, fast       |
 | `file`     | File explorers, outlines, long lists of nested things.           | Down only        |
-| `radial`   | Wide and shallow trees — a root with many branches, each short.  | Outward          |
 | `sunburst` | Proportions: what a branch holds relative to its siblings.       | Outward, bounded |
 
 ## tidy
@@ -67,33 +66,6 @@ nodeSize: (item) => ({ w: Math.max(190, 340 - depthOf(item) * 18), h: 30 })
 ```
 
 :::
-
-## radial
-
-Root at the centre, each generation a ring further out, every name turned to
-run along its own spoke — flipped on the left-hand side so nothing reads upside
-down.
-
-Each subtree owns an angular wedge sized by how many leaves it holds, so a
-bushy branch gets proportionally more of the circle and siblings never overlap
-in angle.
-
-```ts
-createKlad(host, {
-  data,
-  layout: 'radial',
-  layoutStep: 190, // ring spacing
-  nodeSize: { w: 18, h: 18 },
-  colourBranches: true,
-  theme: { cornerRadius: 9, nodeStroke: 'transparent' },
-  toggleOnNodeClick: true,
-})
-```
-
-The natural way to use it is a small marker with the **label** carrying the
-content — which is why the ring spacing is set by how much room the names need
-rather than by how wide a card is. A node here has nowhere to put a disclosure
-control, so `toggleOnNodeClick` is how a viewer folds a branch away.
 
 ## sunburst
 
@@ -175,7 +147,7 @@ depth steps that hue lighter. See [Theme](/api/theme#branch-colour).
 camera survive it:
 
 ```ts
-chart.api.setLayoutOptions({ layout: 'radial' })
+chart.api.setLayoutOptions({ layout: 'sunburst' })
 chart.api.setLayoutOptions({ layoutStep: value }, { fit: true })
 ```
 
@@ -185,9 +157,9 @@ to settle the view; every one of these knobs changes how big the drawing is.
 
 ## Hidden children
 
-A radial marker is a dot and a sunburst segment is a slice of a ring — neither
-has room for a `+`. So a node whose children are all off screen gets a mark
-instead: an arc just inside a segment's outer edge, a halo around a marker.
+A sunburst segment is a slice of a ring — it has no room for a `+`. So a node
+whose children are all off screen gets a mark instead: an arc just inside the
+segment's outer edge.
 
 It covers both reasons children can be missing — the branch is closed, or they
 fell outside `maxRings` — because those are the same question to whoever is

@@ -274,8 +274,6 @@ export interface Options {
    *  - `'file'`     — a file explorer: one indented row per node, with folder
    *                   guide lines. The one layout whose width does not grow
    *                   with the tree.
-   *  - `'radial'`   — the root at the centre, generations as rings, names
-   *                   radiating outward. For trees that are wide and shallow.
    *  - `'sunburst'` — the tree as a wheel of nested arc segments, coloured by
    *                   branch. Click a segment to drill into it; see `centre`.
    */
@@ -308,7 +306,7 @@ export interface Options {
   edgeStyle?: EdgeStyle | undefined
   /**
    * Per-level step in world units, whose meaning depends on the layout: the
-   * `file` indent, or the `radial`/`sunburst` ring thickness. Omitted, each
+   * `file` indent, or the `sunburst` ring thickness. Omitted, each
    * layout derives one from your `nodeSize`, so it scales with the cards.
    */
   layoutStep?: number
@@ -592,7 +590,7 @@ export interface Options {
    * Hold the chart centred and refuse to pan. Zoom still works, anchored on
    * the middle of the viewport rather than on the pointer.
    *
-   * For a diagram that IS its bounds — a sunburst, a radial — where panning
+   * For a diagram that IS its bounds — a sunburst — where panning
    * only ever moves a disc that was already fully on screen off the side of
    * it, and where the camera coming to rest somewhere arbitrary is the one
    * state the design has no answer for. A tiered chart wants the opposite,
@@ -3743,8 +3741,6 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // with straight lines would come back with elbows.
       edgeStyle: currentOptions.edgeStyle ?? edgeStyleForLayout(layoutName),
       sectors: result.sectors ?? null,
-      angles: result.angles ?? null,
-      labelSpace: result.labelSpace ?? 0,
       // Recomputed here rather than mirrored from the engine, for the same
       // reason the rest of `buildExportData` is: in worker mode the live
       // engine is unreachable from this thread. A node counts as hiding
@@ -3796,7 +3792,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // A wheel opens FITTED, not at 1:1 with its root pinned to the top. The
     // rule below is about a tree that grows downward off the bottom of the
     // screen — "start at the top, at a readable size, and let them scroll" —
-    // and a radial chart or a sunburst has no such direction: it is a single
+    // and a sunburst has no such direction: it is a single
     // round object read from the middle outward, and showing the top-left
     // quarter of one at 1:1 is showing a viewer an arc they cannot place.
     // Its own bounds are already a square with the centre in the middle, so
@@ -5992,8 +5988,6 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         // connectors and the same branch colours the canvas does.
         edgeStyle: data.edgeStyle,
         sectors: data.sectors,
-        angles: data.angles,
-        labelSpace: data.labelSpace,
         hasHidden: data.hasHidden,
         branchOf: data.branchOf,
         branchDepth: data.branchDepth,

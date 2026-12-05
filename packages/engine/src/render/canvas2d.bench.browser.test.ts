@@ -53,8 +53,6 @@ function gridFrame(count: number, tier: Frame['tier']): Frame {
     tier,
     edgeStyle: 'tiered',
     sectors: null,
-    angles: null,
-    labelSpace: 0,
     hasHidden: null,
     branchOf: null,
     branchDepth: null,
