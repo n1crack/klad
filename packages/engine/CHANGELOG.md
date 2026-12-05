@@ -1,5 +1,25 @@
 # @klad/engine
 
+## 1.15.0
+
+### Minor Changes
+
+- 3470c8a: **Links can carry a label and arrowheads, and are drawn in a soft colour.**
+
+  - `label` puts text on the link's middle, on a small pill in the theme's new `linkLabelFont` (`surface` behind it, `labelColour` text, `linkStroke` outline). Shown from the zoom at which node labels appear; included in SVG and PNG exports.
+  - `arrow: 'start' | 'end' | 'both'` draws arrowheads, sized from `linkWidth` and constant on screen like the dash. `'none'` is the default.
+  - `linkStroke` defaults to a soft violet (`#a78bfa`, in both themes) instead of slate grey, so a link reads as its own kind of line next to the grey connectors.
+  - Lanes are now handed out per gap between rows, so the first link through any gap takes the first lane, and labels on neighbouring lanes sit at different points along them.
+  - The engine's `setLinks` takes a second argument, `LinkStyle` (arrows and labels by link), `Frame` and `ExportData` gain `linkArrows` and `linkLabels`, `resolveLinks` can report which links it kept, and `LINK_ARROW_END` / `LINK_ARROW_START` are exported.
+
+- 91e83f9: **The `radial` layout is gone.** Released as a minor because it had no users; strictly, removing a layout name and the fields below is a breaking change. `layout` is now `'tidy' | 'file' | 'sunburst'`. A chart that still passes `layout: 'radial'` (a type error now) is drawn by `tidy`, the fallback for any unrecognised layout name, top-down because `orientation` only applies to a chart that asked for `tidy` by name.
+
+  Radial was the only layout that turned its labels or reserved room outside its nodes for them, so that plumbing is removed with it: `Frame.angles`, `Frame.labelSpace`, `ExportData.angles`, `ExportData.labelSpace`, `LayoutResult.angles` and `LayoutResult.labelSpace` no longer exist, and `@klad/engine` no longer exports `radial`. The straight centre-to-centre connector stays: `edgeStyle: 'spoke'` works on any layout, as before.
+
+### Patch Changes
+
+- d49fece: **Links run between the rows instead of across them.** A link used to be one quadratic arc between the two boxes, bowed by a fifth of its length, so a long one swung far out over the chart and a short one cut through the cards in the row below, leaving a box from a corner. On a chart of rows it is now routed the way the tree's own connectors are: out of the box square-on and off the middle (where the tree's connector attaches), into the gap between the rows, along it clear of the crossbars, and into the other box, with rounded corners. Two nodes in one row are bridged through the gap above it, and links through the same gap take separate lanes. In a `file` list a link is a bracket out past the rows' trailing edge; `radial` and `sunburst` keep the arc. Canvas, SVG and PNG draw the same path.
+
 ## 1.14.0
 
 ### Minor Changes

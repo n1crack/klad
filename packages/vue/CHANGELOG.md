@@ -1,5 +1,29 @@
 # @klad/vue
 
+## 1.15.0
+
+### Minor Changes
+
+- 3470c8a: **Links can carry a label and arrowheads, and are drawn in a soft colour.**
+
+  - `label` puts text on the link's middle, on a small pill in the theme's new `linkLabelFont` (`surface` behind it, `labelColour` text, `linkStroke` outline). Shown from the zoom at which node labels appear; included in SVG and PNG exports.
+  - `arrow: 'start' | 'end' | 'both'` draws arrowheads, sized from `linkWidth` and constant on screen like the dash. `'none'` is the default.
+  - `linkStroke` defaults to a soft violet (`#a78bfa`, in both themes) instead of slate grey, so a link reads as its own kind of line next to the grey connectors.
+  - Lanes are now handed out per gap between rows, so the first link through any gap takes the first lane, and labels on neighbouring lanes sit at different points along them.
+  - The engine's `setLinks` takes a second argument, `LinkStyle` (arrows and labels by link), `Frame` and `ExportData` gain `linkArrows` and `linkLabels`, `resolveLinks` can report which links it kept, and `LINK_ARROW_END` / `LINK_ARROW_START` are exported.
+
+- 91e83f9: **The `radial` layout is gone.** Released as a minor because it had no users; strictly, removing a layout name and the fields below is a breaking change. `layout` is now `'tidy' | 'file' | 'sunburst'`. A chart that still passes `layout: 'radial'` (a type error now) is drawn by `tidy`, the fallback for any unrecognised layout name, top-down because `orientation` only applies to a chart that asked for `tidy` by name.
+
+  Radial was the only layout that turned its labels or reserved room outside its nodes for them, so that plumbing is removed with it: `Frame.angles`, `Frame.labelSpace`, `ExportData.angles`, `ExportData.labelSpace`, `LayoutResult.angles` and `LayoutResult.labelSpace` no longer exist, and `@klad/engine` no longer exports `radial`. The straight centre-to-centre connector stays: `edgeStyle: 'spoke'` works on any layout, as before.
+
+### Patch Changes
+
+- Updated dependencies [3470c8a]
+- Updated dependencies [d49fece]
+- Updated dependencies [91e83f9]
+  - @klad/engine@1.15.0
+  - @klad/core@1.15.0
+
 ## 1.14.0
 
 ### Minor Changes

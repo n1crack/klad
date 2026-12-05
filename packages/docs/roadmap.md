@@ -310,6 +310,19 @@ cap, the target of a drop, the node whose children just loaded — now stays
 still the whole way through, rather than trailing a frame behind the
 animation.
 
+## 1.15 — released: links that say what they are, and three layouts
+
+A link can now carry a `label` on its middle and `arrow` heads at either end,
+and is drawn in a soft colour of its own. On a chart of rows it runs between
+the rows the way the tree's own connectors do — into the gap, along it on a
+lane of its own, and into the other box — instead of as one arc laid across
+the cards.
+
+The `radial` layout is retired: `tidy`, `file` and `sunburst` remain. Nothing
+it drew is lost that a sunburst does not draw better, and the plumbing it
+alone needed (outward-turned labels, room reserved outside each node) goes
+with it.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways
