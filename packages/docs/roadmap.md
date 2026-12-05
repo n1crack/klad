@@ -293,7 +293,7 @@ consumer imports moves.
 - **A chart that fits opens centred** instead of hanging from a root pinned to
   the top of an otherwise empty frame.
 
-## 1.14 — next: links across the tree
+## 1.14 — released: links across the tree
 
 A tree gives every node one parent, and most organisations have a second line
 somewhere — a dotted-line report, someone on loan to another team.

@@ -1,5 +1,23 @@
 # @klad/core
 
+## 1.14.0
+
+### Minor Changes
+
+- 43cfc2e: **`links`: lines between nodes that are not parent and child.** A dotted-line report, a matrix relationship, a dependency across branches — `links: [{ from, to }]` draws each as a dashed curve laid over the chart. They take no part in the layout; every node is still placed by its one parent.
+
+  - An end that is not on screen — inside a collapsed branch, behind a `maxChildren` cap, outside a filter — is drawn to its nearest visible ancestor, so the link still says which branch the node is in. A link whose ends fold into the same node is not drawn, nor is one naming an id the tree does not have (with `loadChildren`, until that node arrives).
+  - Each link bows to the left of `from → to`, so two links between the same pair, one each way, are two arcs. Drawn over the node shapes and under their labels; under your own cards.
+  - Theme tokens `linkStroke`, `linkWidth` and `linkDash` (screen pixels; `[]` for solid). Included in SVG and PNG exports.
+  - The engine exports `resolveLinks`, which maps source-index pairs onto what is visible, and every adapter re-exports the `Link` type.
+  - The playground has a **Dotted lines** example.
+
+### Patch Changes
+
+- 37095b1: **The node a `showMore`, `reveal`, `focus`, drop or `loadChildren` holds still now stays still the whole way through.** The hold corrected the camera after each frame was drawn, so it trailed the node by a frame's travel — close to a hundred pixels mid-transition at a low frame rate — and its last correction was never drawn at all, leaving the cards a few pixels off once the chart settled. It now rides the same curve as an expand or collapse, solved before each frame is drawn.
+- Updated dependencies [43cfc2e]
+  - @klad/engine@1.14.0
+
 ## 1.13.0
 
 ### Minor Changes
