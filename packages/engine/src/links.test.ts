@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { normalize } from './tree.js'
 import { pruneToVisible, resolveLinks, resolveLinkSet } from './visible.js'
-import { LINK_LINE, LINK_MOVE, LINK_QUAD, linkMarks, linkPath, linkPaths } from './render/edge-geometry.js'
+import {
+  LINK_LINE,
+  LINK_MOVE,
+  LINK_QUAD,
+  linkMarks,
+  linkPath,
+  linkPaths,
+  linkLabelPoint,
+} from './render/edge-geometry.js'
 import { toSVG } from './render/svg.js'
 
 // a ─┬─ b ── c
@@ -306,5 +314,23 @@ describe('toSVG with links', () => {
     const plain = toSVG({ ...base, links: Int32Array.from([0, 1]) })
     expect(plain).not.toContain('class="ka"')
     expect(plain).not.toContain('class="kp"')
+  })
+})
+
+describe('linkLabelPoint', () => {
+  // M 0,0 L 1000,0: a straight link much longer than the view.
+  const d = [LINK_MOVE, 0, 0, LINK_LINE, 1000, 0]
+
+  it('keeps the usual spot when it is in view', () => {
+    expect(linkLabelPoint(d, 0.5, 0, -10, 1000, 10)).toEqual({ x: 500, y: 0 })
+  })
+
+  it('sticks to the point in view nearest its usual spot when that spot is not', () => {
+    expect(linkLabelPoint(d, 0.5, 700, -10, 900, 10)).toEqual({ x: 700, y: 0 })
+    expect(linkLabelPoint(d, 0.5, 100, -10, 300, 10)).toEqual({ x: 300, y: 0 })
+  })
+
+  it('gives up when no part of the link is in view', () => {
+    expect(linkLabelPoint(d, 0.5, 0, 50, 1000, 100)).toBe(null)
   })
 })

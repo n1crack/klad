@@ -5,20 +5,29 @@ import { easeOutCubic } from '../viewport.js'
 import {
   bezierControls,
   edgeAnchors,
+  edgeStyleDrawsConnectors,
   hiddenStub,
   HIDDEN_DOT_PX,
   HIDDEN_STUB_PX,
   LINK_ARROW_END,
   LINK_ARROW_START,
+  LINK_EDGE_ALPHA,
+  LINK_EDGE_ARROW,
+  LINK_EDGE_CLEAR,
+  LINK_EDGE_INSET,
+  LINK_EDGE_TURN_S,
+  LINK_EDGE_ROUND,
   LINK_CUBIC,
   LINK_FADED_ALPHA,
   LINK_LABEL_AT,
+  LINK_LABEL_MIN_PX,
   LINK_LABEL_PAD_X,
   LINK_LABEL_PAD_Y,
   LINK_LINE,
   LINK_MOVE,
   LINK_QUAD,
   linkArrowFit,
+  linkLabelPoint,
   linkRingRadius,
   linkMarks,
   linkPaths,
@@ -45,6 +54,167 @@ export { HIDDEN_DOT_PX, HIDDEN_STUB_PX } from './edge-geometry.js'
 /** Reused so resetting the dash does not allocate an array per frame. */
 const EMPTY_DASH: number[] = []
 
+/** Points a curve is sampled at for the off-screen arrows, which need to
+ * land on the line actually drawn. */
+const CURVE_SAMPLES = 12
+
+/**
+ * Small arrows for a path that runs off the screen with an end out of sight:
+ * one just inside the edge where it leaves, beside the line, pointing at
+ * where that end actually is — up and left, down and right — so a line
+ * longer than the view says which way to go to find what it joins. `pts` is
+ * the path's corners in screen pixels, ends included. Each arrow goes on
+ * `out` for `paintOffscreenArrows`; `seen` drops a second arrow on the same
+ * spot pointing the same way, which siblings sharing a crossbar would
+ * otherwise stack. Returns whether it added any.
+ */
+function offscreenEndArrows(
+  out: number[],
+  pts: readonly number[],
+  viewW: number,
+  viewH: number,
+  size: number,
+  seen: Set<string>,
+  id: string,
+  turn: (id: string, target: number) => number,
+): boolean {
+  const edge = LINK_EDGE_INSET
+  const count = pts.length / 2
+  if (count < 2) return false
+  let any = false
+  for (const fromEnd of [false, true]) {
+    const at = (i: number): number => (fromEnd ? count - 1 - i : i) * 2
+    const ex = pts[at(0)]!
+    const ey = pts[at(0) + 1]!
+    if (ex >= edge && ex <= viewW - edge && ey >= edge && ey <= viewH - edge) continue
+    // Walking in from this end, the first point where the path comes into view.
+    let x = 0
+    let y = 0
+    // The line's own direction there, into the view.
+    let inX = 0
+    let inY = 0
+    let found = false
+    for (let i = 0; i + 1 < count && !found; i++) {
+      const ax = pts[at(i)]!
+      const ay = pts[at(i) + 1]!
+      const dx = pts[at(i + 1)]! - ax
+      const dy = pts[at(i + 1) + 1]! - ay
+      let t0 = 0
+      let t1 = 1
+      const clip = (dir: number, gap: number): void => {
+        if (dir === 0) {
+          if (gap < 0) t1 = -1
+        } else if (dir < 0) t0 = Math.max(t0, gap / dir)
+        else t1 = Math.min(t1, gap / dir)
+      }
+      clip(-dx, ax - edge)
+      clip(dx, viewW - edge - ax)
+      clip(-dy, ay - edge)
+      clip(dy, viewH - edge - ay)
+      if (t0 <= t1) {
+        x = ax + dx * t0
+        y = ay + dy * t0
+        const d = Math.hypot(dx, dy)
+        inX = dx / d
+        inY = dy / d
+        found = true
+      }
+    }
+    if (!found) continue
+    // One of eight ways, not the true bearing: a far end is nearly level with
+    // the edge, and the true bearing would hide whether it is up or down —
+    // the one thing this arrow is for.
+    const sx = Math.abs(ex - x) < 1 ? 0 : Math.sign(ex - x)
+    const sy = Math.abs(ey - y) < 1 ? 0 : Math.sign(ey - y)
+    if (sx === 0 && sy === 0) continue
+    // Turned towards that way rather than snapped to it — see `turn` — so an
+    // end passed while panning swings round instead of flipping.
+    const angle = turn(`${id}${fromEnd ? '>' : '<'}`, Math.atan2(sy, sx))
+    const ux = Math.cos(angle)
+    const uy = Math.sin(angle)
+    // Its tail on the line, one arrow's length in from the edge, and its head
+    // out the way it points — so one pointing down hangs below the line and
+    // one pointing up stands above it, rather than the other way round.
+    const length = size * 2
+    const tx = x + inX * length + ux * length
+    const ty = y + inY * length + uy * length
+    const key = `${Math.round(tx / 6)}|${Math.round(ty / 6)}|${Math.round(Math.atan2(uy, ux) / (Math.PI / 12))}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    // A navigation arrow: a filled head with a notch in its back, its
+    // corners softened by the round-joined stroke the caller adds.
+    out.push(tx, ty, ux, uy, x, y, inX, inY)
+    any = true
+  }
+  return any
+}
+
+/**
+ * Paints the arrows `offscreenEndArrows` collected — `out`, eight numbers
+ * each — after clearing what is under them: the line from each one's tail to
+ * the edge of the view, so the line ends at its arrow rather than running on
+ * past it, and a thin margin round the arrow itself, so it reads as a mark of
+ * its own rather than something on top of the line.
+ */
+function paintOffscreenArrows(
+  ctx: RenderContext2D,
+  out: readonly number[],
+  size: number,
+  lineWidth: number,
+  colour: string,
+  alpha: number,
+): void {
+  const length = size * 2
+  const shapes = (): void => {
+    ctx.beginPath()
+    for (let q = 0; q < out.length; q += 8) {
+      const tx = out[q]!
+      const ty = out[q + 1]!
+      const ux = out[q + 2]!
+      const uy = out[q + 3]!
+      const bx = tx - ux * length
+      const by = ty - uy * length
+      ctx.moveTo(tx, ty)
+      ctx.lineTo(bx - uy * size, by + ux * size)
+      ctx.lineTo(tx - ux * size * 1.4, ty - uy * size * 1.4)
+      ctx.lineTo(bx + uy * size, by - ux * size)
+      ctx.closePath()
+    }
+  }
+  ctx.lineJoin = 'round'
+  if (ctx.globalCompositeOperation !== undefined) {
+    ctx.save()
+    ctx.globalAlpha = 1
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.beginPath()
+    for (let q = 0; q < out.length; q += 8) {
+      const x = out[q + 4]!
+      const y = out[q + 5]!
+      const inX = out[q + 6]!
+      const inY = out[q + 7]!
+      // From past the view's edge to the arrow's tail.
+      const back = LINK_EDGE_INSET + lineWidth * 2
+      ctx.moveTo(x - inX * back, y - inY * back)
+      ctx.lineTo(x + inX * length, y + inY * length)
+    }
+    ctx.lineCap = 'butt'
+    ctx.lineWidth = lineWidth + 2
+    ctx.stroke()
+    shapes()
+    ctx.lineWidth = LINK_EDGE_ROUND + LINK_EDGE_CLEAR * 2
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+  }
+  shapes()
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = colour
+  ctx.strokeStyle = colour
+  ctx.lineWidth = LINK_EDGE_ROUND
+  ctx.fill()
+  ctx.stroke()
+}
+
 export function createCanvas2DRenderer(
   surface: RenderSurface,
   initialTheme: Theme,
@@ -63,6 +233,11 @@ export function createCanvas2DRenderer(
   let theme = initialTheme
   const measurer = measurerFor(theme.labelFont)
   let devicePixelRatio = 1
+  /** Each off-screen arrow's angle as last drawn, by connector and end, and
+   * the frame time it was drawn at — see `turnArrow`. */
+  let arrowAngles = new Map<string, number>()
+  let arrowAnglesNext = new Map<string, number>()
+  let arrowAnglesAt = -1
 
   const stats = { lastDrawCalls: { edgeStrokes: 0, nodes: 0, labels: 0 } as DrawCallStats }
 
@@ -230,6 +405,25 @@ export function createCanvas2DRenderer(
 
   const draw = (frame: Frame): void => {
     const calls: DrawCallStats = { edgeStrokes: 0, nodes: 0, labels: 0 }
+
+    // An off-screen arrow eases towards its new way, the short way round,
+    // from the angle it was last drawn at; one not drawn last frame starts
+    // where it points. Only this frame's arrows are carried to the next.
+    const now = frame.edgeFlowSeconds
+    const step = arrowAnglesAt < 0 ? 1 : 1 - Math.exp(-Math.max(0, now - arrowAnglesAt) / LINK_EDGE_TURN_S)
+    arrowAnglesAt = now
+    ;[arrowAngles, arrowAnglesNext] = [arrowAnglesNext, arrowAngles]
+    arrowAnglesNext.clear()
+    const turnArrow = (id: string, target: number): number => {
+      const was = arrowAngles.get(id)
+      let angle = target
+      if (was !== undefined) {
+        const diff = Math.atan2(Math.sin(target - was), Math.cos(target - was))
+        angle = Math.abs(diff) < 0.01 ? target : was + diff * step
+      }
+      arrowAnglesNext.set(id, angle)
+      return angle
+    }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, surface.width, surface.height)
@@ -731,6 +925,75 @@ export function createCanvas2DRenderer(
           calls.edgeStrokes += 1
         }
       }
+
+      // A connector that runs off the screen with its parent or child out of
+      // sight gets the same arrow a link does, at the edge, pointing at
+      // where that node is — see `offscreenEndArrows`. Not at the block
+      // tier: zoomed out that far, the chart is all on screen anyway.
+      if (theme.offscreenArrows && frame.tier !== 'block' && edgeStyleDrawsConnectors(frame.edgeStyle)) {
+        const viewW = surface.width / devicePixelRatio
+        const viewH = surface.height / devicePixelRatio
+        const size = LINK_EDGE_ARROW + theme.edgeWidth * 0.5
+        const seen = new Set<string>()
+        const pts: number[] = []
+        const out: number[] = []
+        for (let n = 0; n < edgeCount; n++) {
+          const i = edges[n]!
+          const p = parent[i]!
+          if (p === -1) continue
+          const a = edgeAnchors(
+            frame.edgeStyle,
+            frame.horizontal,
+            frame.rtl,
+            boxes[p * 4]!,
+            boxes[p * 4 + 1]!,
+            boxes[p * 4 + 2]!,
+            boxes[p * 4 + 3]!,
+            boxes[i * 4]!,
+            boxes[i * 4 + 1]!,
+            boxes[i * 4 + 2]!,
+            boxes[i * 4 + 3]!,
+          )
+          const px = a.px * k + camera.x
+          const py = a.py * k + camera.y
+          const cx = a.cx * k + camera.x
+          const cy = a.cy * k + camera.y
+          pts.length = 0
+          // The connector's corners: an elbow through the middle of the gap
+          // for rows, down the gutter then across for a file list, straight
+          // otherwise (a curve by its chord).
+          if (frame.edgeStyle === 'bezier') {
+            // The curve itself, sampled, so the arrow lands on the line drawn.
+            const c = bezierControls(a, frame.horizontal)
+            const c1x = c.c1x * k + camera.x
+            const c1y = c.c1y * k + camera.y
+            const c2x = c.c2x * k + camera.x
+            const c2y = c.c2y * k + camera.y
+            for (let q = 0; q <= CURVE_SAMPLES; q++) {
+              const t = q / CURVE_SAMPLES
+              const u = 1 - t
+              pts.push(
+                u * u * u * px + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * cx,
+                u * u * u * py + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * cy,
+              )
+            }
+          } else if (frame.edgeStyle === 'tiered') {
+            if (frame.horizontal) {
+              const mx = (px + cx) / 2
+              pts.push(px, py, mx, py, mx, cy, cx, cy)
+            } else {
+              const my = (py + cy) / 2
+              pts.push(px, py, px, my, cx, my, cx, cy)
+            }
+          } else if (frame.edgeStyle === 'folder') pts.push(px, py, px, cy, cx, cy)
+          else pts.push(px, py, cx, cy)
+          offscreenEndArrows(out, pts, viewW, viewH, size, seen, `e${i}`, turnArrow)
+        }
+        if (out.length > 0) {
+          paintOffscreenArrows(ctx, out, size, theme.edgeWidth, theme.edgeStroke, LINK_EDGE_ALPHA)
+          ctx.globalAlpha = 1
+        }
+      }
     }
 
     const radius = frame.tier === 'block' ? 0 : theme.cornerRadius * k
@@ -993,6 +1256,60 @@ export function createCanvas2DRenderer(
       }
       ctx.setLineDash(EMPTY_DASH)
 
+      // Where a link runs off the screen with an end out of sight, an arrow
+      // at that edge pointing at the end — see `offscreenEndArrows`.
+      const viewW = surface.width / devicePixelRatio
+      const viewH = surface.height / devicePixelRatio
+      const size = LINK_EDGE_ARROW + theme.linkWidth * 0.5
+      for (const [key, group] of theme.offscreenArrows ? groups : []) {
+        const out: number[] = []
+        const seen = new Set<string>()
+        for (const p of group) {
+          const d = paths[p]!
+          // The path's corners on screen; a curve by its end point.
+          const pts: number[] = []
+          for (let j = 0; j < d.length;) {
+            const op = d[j]!
+            const n = op === LINK_CUBIC ? 3 : op === LINK_QUAD ? 2 : 1
+            const X = (q: number): number => d[j + 1 + q * 2]! * k + camera.x
+            const Y = (q: number): number => d[j + 2 + q * 2]! * k + camera.y
+            if (op === LINK_MOVE || op === LINK_LINE) pts.push(X(0), Y(0))
+            else {
+              // A curve, sampled, so the arrow follows the line drawn.
+              const x0 = pts[pts.length - 2]!
+              const y0 = pts[pts.length - 1]!
+              for (let q = 1; q <= CURVE_SAMPLES; q++) {
+                const t = q / CURVE_SAMPLES
+                const u = 1 - t
+                if (op === LINK_QUAD) {
+                  pts.push(
+                    u * u * x0 + 2 * u * t * X(0) + t * t * X(1),
+                    u * u * y0 + 2 * u * t * Y(0) + t * t * Y(1),
+                  )
+                } else {
+                  pts.push(
+                    u * u * u * x0 + 3 * u * u * t * X(0) + 3 * u * t * t * X(1) + t * t * t * X(2),
+                    u * u * u * y0 + 3 * u * u * t * Y(0) + 3 * u * t * t * Y(1) + t * t * t * Y(2),
+                  )
+                }
+              }
+            }
+            j += 1 + n * 2
+          }
+          offscreenEndArrows(out, pts, viewW, viewH, size, seen, `l${p}`, turnArrow)
+        }
+        if (out.length > 0) {
+          paintOffscreenArrows(
+            ctx,
+            out,
+            size,
+            theme.linkWidth,
+            key.slice(1),
+            alphaOf(key[0] === '1') * LINK_EDGE_ALPHA,
+          )
+        }
+      }
+
       // Arrowheads and labels, solid, in screen pixels so they keep their
       // size at any zoom — see `linkMarks`.
       const arrows = frame.linkArrows ?? null
@@ -1063,24 +1380,70 @@ export function createCanvas2DRenderer(
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
           const lineHeight = lineHeightOf(theme.linkLabelFont)
-          for (let p = 0; p < paths.length; p++) {
-            const text = labels[p]
-            if (text == null || text === '') continue
-            const m = linkMarks(paths[p]!, LINK_LABEL_AT[slots[p]! % LINK_LABEL_AT.length])
-            const cx = m.mx * k + camera.x
-            const cy = m.my * k + camera.y
-            const w = ctx.measureText(text).width + LINK_LABEL_PAD_X * 2
-            const h = lineHeight + LINK_LABEL_PAD_Y * 2
-            ctx.globalAlpha = alphaOf(fadedOf(p))
-            ctx.beginPath()
-            ctx.roundRect(cx - w / 2, cy - h / 2, w, h, h / 2)
-            ctx.fillStyle = theme.surface
-            ctx.fill()
-            ctx.lineWidth = 1
-            ctx.strokeStyle = colourOf(p)
-            ctx.stroke()
-            ctx.fillStyle = theme.labelColour
-            ctx.fillText(text, cx, cy)
+          // Shrinks with the chart when zoomed out, as the cards' own text
+          // does, rather than staying full size over cards that got small —
+          // and goes once it would be too small to read.
+          const scale = Math.min(1, k)
+          const placed: number[] = []
+          const edgeRoom = theme.offscreenArrows
+            ? LINK_EDGE_INSET + (LINK_EDGE_ARROW + theme.linkWidth * 0.5) * 4 + 4
+            : 4
+          if (lineHeight * scale >= LINK_LABEL_MIN_PX) {
+            for (let p = 0; p < paths.length; p++) {
+              const text = labels[p]
+              if (text == null || text === '') continue
+              const w = (ctx.measureText(text).width + LINK_LABEL_PAD_X * 2) * scale
+              const h = (lineHeight + LINK_LABEL_PAD_Y * 2) * scale
+              // Kept on screen: on a link longer than the view, on the part of
+              // it that is in view rather than off at its middle.
+              // Clear of the edge by the off-screen arrow's room, so a label
+              // stuck to the edge sits just inside the arrow, not over it.
+              const mx = w / 2 + edgeRoom
+              const my = h / 2 + edgeRoom
+              const at = linkLabelPoint(
+                paths[p]!,
+                LINK_LABEL_AT[slots[p]! % LINK_LABEL_AT.length]!,
+                (mx - camera.x) / k,
+                (my - camera.y) / k,
+                (viewW - mx - camera.x) / k,
+                (viewH - my - camera.y) / k,
+              )
+              if (at === null) continue
+              const cx = at.x * k + camera.x
+              const cy = at.y * k + camera.y
+              // Not over a label already drawn: two pills on one spot are
+              // neither readable.
+              let clear = true
+              for (let q = 0; q < placed.length && clear; q += 4) {
+                clear =
+                  cx + w / 2 <= placed[q]! ||
+                  cx - w / 2 >= placed[q + 2]! ||
+                  cy + h / 2 <= placed[q + 1]! ||
+                  cy - h / 2 >= placed[q + 3]!
+              }
+              if (!clear) continue
+              placed.push(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+              ctx.globalAlpha = alphaOf(fadedOf(p))
+              ctx.setTransform(
+                devicePixelRatio * scale,
+                0,
+                0,
+                devicePixelRatio * scale,
+                cx * devicePixelRatio,
+                cy * devicePixelRatio,
+              )
+              const bw = w / scale
+              const bh = h / scale
+              ctx.beginPath()
+              ctx.roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2)
+              ctx.fillStyle = theme.surface
+              ctx.fill()
+              ctx.lineWidth = 1
+              ctx.strokeStyle = colourOf(p)
+              ctx.stroke()
+              ctx.fillStyle = theme.labelColour
+              ctx.fillText(text, 0, 0)
+            }
           }
           ctx.restore()
         }

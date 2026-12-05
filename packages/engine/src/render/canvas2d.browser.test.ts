@@ -80,6 +80,106 @@ function pixelAt(canvas: HTMLCanvasElement, x: number, y: number): Uint8ClampedA
 }
 
 describe('createCanvas2DRenderer', () => {
+  it('turns an off-screen arrow to its new way over a few frames, not in one', () => {
+    const canvas = makeCanvas()
+    const ctx = canvas.getContext('2d')!
+    const points: Array<[string, number, number]> = []
+    const moveTo = ctx.moveTo.bind(ctx)
+    const lineTo = ctx.lineTo.bind(ctx)
+    ctx.moveTo = (x: number, y: number) => {
+      points.push(['M', x, y])
+      moveTo(x, y)
+    }
+    ctx.lineTo = (x: number, y: number) => {
+      points.push(['L', x, y])
+      lineTo(x, y)
+    }
+    const renderer = createCanvas2DRenderer(canvas, DEFAULT_THEME, measurerFor)
+    renderer.resize(400, 300, 1)
+    // The way the last-drawn arrow by the left edge points, from its notch to its tip.
+    const leftArrow = (): number => {
+      let angle = NaN
+      for (let i = 0; i + 3 < points.length; i++) {
+        const [op, x, y] = points[i]!
+        if (op !== 'M' || x > 30 || points[i + 3]![0] !== 'L' || points[i + 4]?.[0] === 'L') continue
+        const [, nx, ny] = points[i + 2]!
+        angle = Math.atan2(y - ny, x - nx)
+      }
+      return angle
+    }
+    const at = (y0: number, seconds: number): Frame =>
+      frame({
+        boxes: Float64Array.from([-900, y0, 100, 50, 200, 100, 100, 50]),
+        parent: Int32Array.from([-1, -1]),
+        visibleCount: 2,
+        edgeCount: 0,
+        camera: { x: 0, y: 0, k: 1 },
+        links: Int32Array.from([0, 1]),
+        linkColors: ['#00ff00'],
+        edgeFlowSeconds: seconds,
+      })
+    // The far end below the line: down and to the left.
+    renderer.draw(at(260, 0))
+    const down = leftArrow()
+    expect(down).toBeCloseTo((3 * Math.PI) / 4, 5)
+    // It moves above the line: a frame later the arrow is on its way up, not there.
+    points.length = 0
+    renderer.draw(at(-200, 0.016))
+    // The short way round from down-left to up-left is through left: the
+    // angle grows past 3π/4 towards 5π/4 (atan2 wraps that to -3π/4).
+    const turning = leftArrow()
+    expect(turning).toBeGreaterThan(down + 0.05)
+    expect(turning).toBeLessThan((5 * Math.PI) / 4 - 0.05)
+    // And given time it gets there: up and to the left.
+    points.length = 0
+    renderer.draw(at(-200, 2))
+    expect(Math.abs(leftArrow())).toBeCloseTo((3 * Math.PI) / 4, 5)
+  })
+
+  it('points the off-screen arrow at where the end is: down and left for one below to the left', () => {
+    const canvas = makeCanvas()
+    const ctx = canvas.getContext('2d')!
+    // Each arrow starts with a moveTo at its tip, then three corners.
+    const points: Array<[string, number, number]> = []
+    const moveTo = ctx.moveTo.bind(ctx)
+    const lineTo = ctx.lineTo.bind(ctx)
+    ctx.moveTo = (x: number, y: number) => {
+      points.push(['M', x, y])
+      moveTo(x, y)
+    }
+    ctx.lineTo = (x: number, y: number) => {
+      points.push(['L', x, y])
+      lineTo(x, y)
+    }
+    const renderer = createCanvas2DRenderer(canvas, DEFAULT_THEME, measurerFor)
+    renderer.resize(400, 300, 1)
+    renderer.draw(
+      frame({
+        // Node 0 far off to the left and below; node 1 in view, a row up.
+        boxes: Float64Array.from([-900, 200, 100, 50, 200, 0, 100, 50]),
+        parent: Int32Array.from([-1, -1]),
+        visibleCount: 2,
+        edgeCount: 0,
+        camera: { x: 0, y: 0, k: 1 },
+        links: Int32Array.from([0, 1]),
+        linkColors: ['#00ff00'],
+      }),
+    )
+    // The arrow by the left edge of the view: a tip followed by three corners.
+    const at = points.findIndex(
+      ([op, x], i) => op === 'M' && x < 20 && points[i + 3]?.[0] === 'L' && points[i + 4]?.[0] !== 'L',
+    )
+    expect(at).toBeGreaterThanOrEqual(0)
+    const [, tx, ty] = points[at]!
+    const [, nx, ny] = points[at + 2]! // the notch, straight behind the tip
+    // Behind the tip is up and to the right, so it points down and to the left…
+    expect(nx).toBeGreaterThan(tx)
+    expect(ny).toBeLessThan(ty)
+    // …and it hangs below the line it is on, the side it points to. The
+    // link runs along the gap between the two rows, between y 50 and 200.
+    expect(ty).toBeGreaterThan(ny)
+  })
+
   it('fades the links that do not touch the focused node, and only with one to focus', () => {
     const canvas = makeCanvas()
     const ctx = canvas.getContext('2d')!

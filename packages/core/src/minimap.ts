@@ -34,6 +34,17 @@ export interface MinimapOptions {
    * its own alpha has it ignored rather than multiplied in.
    */
   silhouetteColour?: string
+  /**
+   * Opacity while the pointer is not over it, 0–1; it turns fully opaque
+   * under the pointer. Defaults to 1: always fully shown.
+   */
+  idleOpacity?: number
+}
+
+/** The plate's colours, from the chart's theme — see `Minimap.setColours`. */
+export interface MinimapColours {
+  plate: string
+  border: string
 }
 
 export interface MinimapCallbacks {
@@ -42,6 +53,8 @@ export interface MinimapCallbacks {
 }
 
 export interface Minimap {
+  /** Repaints the plate and its border, for a theme that changed. */
+  setColours(colours: MinimapColours): void
   /**
    * Call once per RELAYOUT only (i.e. when `boxes`/`bounds` identity actually
    * changed) — recomputes the silhouette and repaints the small canvas.
@@ -220,6 +233,7 @@ export function createMinimap(
   container: HTMLElement,
   options: MinimapOptions,
   callbacks: MinimapCallbacks,
+  colours: MinimapColours = { plate: 'rgba(255, 255, 255, 0.85)', border: 'rgba(0, 0, 0, 0.15)' },
 ): Minimap {
   const width = options.width ?? DEFAULT_WIDTH
   const height = options.height ?? DEFAULT_HEIGHT
@@ -235,8 +249,21 @@ export function createMinimap(
   root.style.position = 'absolute'
   root.style.width = `${width}px`
   root.style.height = `${height}px`
-  root.style.background = 'rgba(255, 255, 255, 0.85)'
-  root.style.border = '1px solid rgba(0, 0, 0, 0.15)'
+  // The chart's own card colours, so the plate belongs to the theme rather
+  // than being a white (or, overridden, black) slab on top of it.
+  const paint = (c: MinimapColours): void => {
+    root.style.background = c.plate
+    root.style.border = `1px solid ${c.border}`
+  }
+  paint(colours)
+  // Faded while nobody is using it, opaque under the pointer.
+  const idle = Math.min(1, Math.max(0, options.idleOpacity ?? 1))
+  if (idle < 1) {
+    root.style.opacity = String(idle)
+    root.style.transition = 'opacity 150ms ease-out'
+    root.addEventListener('pointerenter', () => (root.style.opacity = '1'))
+    root.addEventListener('pointerleave', () => (root.style.opacity = String(idle)))
+  }
   root.style.borderRadius = '4px'
   root.style.overflow = 'hidden'
   root.style.cursor = 'pointer'
@@ -371,6 +398,7 @@ export function createMinimap(
   root.addEventListener('pointercancel', onPointerUp)
 
   return {
+    setColours: paint,
     onLayout(boxes, bounds, anchorWorld, refit) {
       // Keep the frame we already have whenever the new layout still fits in
       // it, and refit only when it genuinely doesn't. Refitting on every

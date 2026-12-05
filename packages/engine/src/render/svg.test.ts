@@ -314,7 +314,12 @@ describe.each<Orientation>(['tb', 'bt', 'lr', 'rl'])(
     it('draws identical node rects, connector elbows, and label anchors', () => {
       const built = buildFixture(orientation)
       const { ctx, surface, rects, edgeSegments, texts } = makeRecorder()
-      const renderer = createCanvas2DRenderer(surface, DEFAULT_THEME, measurerFor)
+      // No off-screen arrows: a canvas-only overlay the export has no part of.
+      const renderer = createCanvas2DRenderer(
+        surface,
+        { ...DEFAULT_THEME, offscreenArrows: false },
+        measurerFor,
+      )
       renderer.draw(frameFrom(built))
       void ctx
 
@@ -373,7 +378,7 @@ describe.each<Orientation>(['tb', 'bt', 'lr', 'rl'])(
   (orientation) => {
     it('draws without throwing and matches the svg export point-for-point', () => {
       const built = buildFixture(orientation)
-      const theme = { ...DEFAULT_THEME, edgeCornerRadius: 6 }
+      const theme = { ...DEFAULT_THEME, edgeCornerRadius: 6, offscreenArrows: false }
       const { ctx, surface, edgeSegments } = makeRecorder()
       const renderer = createCanvas2DRenderer(surface, theme, measurerFor)
       expect(() => renderer.draw(frameFrom(built))).not.toThrow()

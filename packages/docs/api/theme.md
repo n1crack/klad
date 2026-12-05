@@ -74,6 +74,7 @@ and `DARK_THEME` are both exported, ready to spread — see
 | `linkWidth`              | `1.5`                                                   | Its weight, in screen pixels.                                                                                                                                                                                                                                                                        |
 | `linkDash`               | `[5, 4]`                                                | Its dash pattern, in screen pixels — unscaled by zoom. `[]` draws it solid.                                                                                                                                                                                                                          |
 | `linkLabelFont`          | `'12px system-ui, -apple-system, Segoe UI, sans-serif'` | The font of a link's `label`. The pill behind it is `surface`, the text `labelColour`.                                                                                                                                                                                                               |
+| `offscreenArrows`        | `true`                                                  | A small arrow where a connector or link runs off the screen with the node at its end out of sight, pointing at where that node is. `false` to leave them out.                                                                                                                                        |
 | `selectionStroke`        | `'#2563eb'`                                             | A selected node's outline, drawn **over** its own stroke rather than replacing it — a selected node is still whatever kind of node it was. Separate from the highlight because the two say different things and co-occur.                                                                            |
 | `selectionStrokeWidth`   | `2.5`                                                   |                                                                                                                                                                                                                                                                                                      |
 | `ringStroke`             | `'#f59e0b'`                                             | The one-shot confirmation flash.                                                                                                                                                                                                                                                                     |
@@ -191,6 +192,7 @@ Two things outside this table also carry the mode:
 
 - **Card shadows.** A shadow mixed from the page's text colour becomes a _halo_
   in dark mode. Cast a dark shadow in both modes; just a deeper one in dark.
-- **The minimap.** Its plate, border and viewport rectangle are DOM — restyle
-  them through `.klad-minimap` in your own CSS. Its silhouette is not, so
+- **The minimap.** Its plate and border follow `nodeFill` and `nodeStroke`;
+  they and the viewport rectangle are DOM, so `.klad-minimap` in your own CSS
+  can restyle them. Its silhouette is not, so
   it takes the [`silhouetteColour`](/guide/navigating#the-minimap) option.

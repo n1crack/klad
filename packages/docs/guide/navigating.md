@@ -178,14 +178,17 @@ would rather the camera stayed still and the tree moved under it.
 minimap: true
 minimap: { position: 'top-left', width: 200, height: 140 }
 minimap: { silhouetteColour: '#94a3b8' } // for a dark host
+minimap: { idleOpacity: 0.6 } // faded until the pointer is over it
 ```
 
 It draws a silhouette of the occupied area rather than a shrunken chart —
 at that scale individual boxes fall below a pixel — with the current viewport
 as a rectangle over it. Click or drag inside it to pan.
 
-The plate, its border and the viewport rectangle are ordinary DOM — style
-them from your own CSS via `.klad-minimap`. The silhouette is not: it is
+The plate and its border take the theme's card colours, `nodeFill` and
+`nodeStroke`, so it sits in a dark or light chart as one of its own cards.
+They, and the viewport rectangle, are ordinary DOM — restyle them from your
+own CSS via `.klad-minimap`. The silhouette is not: it is
 written pixel by pixel into a canvas, so it is the one part that needs an
 option, `silhouetteColour`. The default slate reads well on a light plate and
 disappears on a dark one, so a dark theme should set it. Only the colour's RGB

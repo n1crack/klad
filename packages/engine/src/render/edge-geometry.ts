@@ -508,6 +508,67 @@ export interface LinkMarks {
   eLeg: number
 }
 
+/**
+ * Where a link's label goes when only part of the link is in view: its usual
+ * spot (`linkMarks`' `mx`/`my`) if that is inside the rectangle, otherwise
+ * the point of the link in view nearest to it — so the label stays put until
+ * its spot reaches the edge, then sticks there and slides along the link as
+ * the view moves, without ever jumping. `null` when no straight stretch is in
+ * view at all. World units throughout.
+ */
+export function linkLabelPoint(
+  d: readonly number[],
+  at: number,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+): { x: number; y: number } | null {
+  const m = linkMarks(d, at)
+  if (m.mx >= minX && m.mx <= maxX && m.my >= minY && m.my <= maxY) return { x: m.mx, y: m.my }
+  let best: { x: number; y: number } | null = null
+  let bestDistance = Infinity
+  let px = 0
+  let py = 0
+  for (let j = 0; j < d.length;) {
+    const op = d[j]!
+    const n = op === LINK_CUBIC ? 3 : op === LINK_QUAD ? 2 : 1
+    const x = d[j + n * 2 - 1]!
+    const y = d[j + n * 2]!
+    if (op === LINK_LINE) {
+      // Liang–Barsky: the part of (px,py)->(x,y) inside the rectangle.
+      const dx = x - px
+      const dy = y - py
+      let t0 = 0
+      let t1 = 1
+      const clip = (p: number, q: number): boolean => {
+        if (p === 0) return q >= 0
+        const r = q / p
+        if (p < 0) t0 = Math.max(t0, r)
+        else t1 = Math.min(t1, r)
+        return t0 <= t1
+      }
+      if (clip(-dx, px - minX) && clip(dx, maxX - px) && clip(-dy, py - minY) && clip(dy, maxY - py)) {
+        // The nearest point to the usual spot on the part in view.
+        const len2 = dx * dx + dy * dy
+        const along = len2 === 0 ? 0 : ((m.mx - px) * dx + (m.my - py) * dy) / len2
+        const t = Math.min(t1, Math.max(t0, along))
+        const x0 = px + dx * t
+        const y0 = py + dy * t
+        const distance = Math.hypot(x0 - m.mx, y0 - m.my)
+        if (distance < bestDistance) {
+          bestDistance = distance
+          best = { x: x0, y: y0 }
+        }
+      }
+    }
+    px = x
+    py = y
+    j += 1 + n * 2
+  }
+  return best
+}
+
 const LINK_CURVE_STEPS = 8
 
 export function linkMarks(d: readonly number[], at = 0.5): LinkMarks {
@@ -627,6 +688,26 @@ export function linkMarks(d: readonly number[], at = 0.5): LinkMarks {
 
 /** How much of a link is left when another node's links are in focus — see
  * `Frame.linkFocus`. */
+/** Below this line height in screen pixels a link label is not drawn: too
+ * small to read, and only clutter over cards that small. */
+export const LINK_LABEL_MIN_PX = 8
+
+/** The off-screen-end arrow — see the link pass in canvas2d.ts: how far
+ * inside the view's edge its tip sits and its half-size before the line's
+ * width, in screen pixels, and how strongly it is drawn. */
+export const LINK_EDGE_INSET = 6
+export const LINK_EDGE_ARROW = 2
+export const LINK_EDGE_ALPHA = 1
+/** How quickly it turns to a new way, in seconds (about two thirds of the
+ * turn). A core host keeps frames coming for `LINK_EDGE_TURN_FRAMES_S` after
+ * the camera stops so the turn can finish. */
+export const LINK_EDGE_TURN_S = 0.05
+export const LINK_EDGE_TURN_FRAMES_S = 0.2
+/** The margin cleared round it, so the line does not run through it. */
+export const LINK_EDGE_CLEAR = 2
+/** Width of the round-joined stroke that softens the arrow's corners. */
+export const LINK_EDGE_ROUND = 1.5
+
 export const LINK_FADED_ALPHA = 0.15
 
 /** Arrowhead size in screen pixels, for a link drawn `width` pixels wide. */

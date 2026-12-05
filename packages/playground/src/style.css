@@ -2283,36 +2283,6 @@ button.overflow-panel-row {
   text-overflow: ellipsis;
 }
 
-/*
- * Minimap contrast, strengthened at this call site. The library sets its own
- * inline background/border on `.klad-minimap` (near-white at low opacity,
- * a very faint border) — reasonable in isolation, but easy to lose against a
- * light page background, especially once the surrounding chart is also mostly
- * white. `!important` is deliberate: it overrides the widget's own inline
- * styles, which otherwise win on specificity over a plain class rule.
- *
- * This raises the CHROME's contrast (border, backing plate) — it does not
- * and cannot touch the silhouette's own per-pixel alpha, which is computed
- * inside the library (packages/vanilla/src/minimap.ts's SILHOUETTE_OPTIONS)
- * and not exposed through the `minimap` option. Measured against this
- * playground's own example data, that silhouette tops out around 25%
- * opacity even on the busiest examples — a real limitation, not one a CSS
- * override at the host can fix; see the playground's polish report for the
- * numbers.
- *
- * The shadow here used to be considerably harder than the library's own
- * (`0 2px 10px` at 35% alpha) — it was overriding the softened one the
- * library now sets inline right back to something heavy. Softened here too,
- * in step with minimap.ts's own change, so the host doesn't undo it.
- */
-.klad-minimap {
-  background: color-mix(in srgb, canvas 97%, canvastext 3%) !important;
-  border: 2px solid color-mix(in srgb, canvastext 55%, canvas 45%) !important;
-  box-shadow:
-    var(--node-shadow),
-    0 0 0 1px color-mix(in srgb, canvastext 10%, canvas 90%) !important;
-}
-
 /* The viewport-rectangle overlay — the library's only other child element in
    here, a plain positioned `<div>` with no class of its own. A touch thicker
    so it stays legible even on the smallest minimap size an example asks for. */

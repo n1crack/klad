@@ -187,6 +187,11 @@ export interface Theme {
    * Smaller than `labelFont` because it annotates a line, not a node.
    */
   linkLabelFont: string
+  /**
+   * A small arrow where a connector or link runs off the screen with the node
+   * at its end out of sight, pointing at where that node is.
+   */
+  offscreenArrows: boolean
   /** Alpha applied to a node while it is being dragged. */
   dragGhostAlpha: number
   /**
@@ -351,6 +356,7 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   linkWidth: 1.5,
   linkDash: [5, 4],
   linkLabelFont: '12px system-ui, -apple-system, Segoe UI, sans-serif',
+  offscreenArrows: true,
   edgeFlowSpeed: 24,
   dragGhostAlpha: 0.6,
   palette: DEFAULT_PALETTE,

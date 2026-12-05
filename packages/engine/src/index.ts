@@ -79,7 +79,7 @@ export type {
 export { createCanvas2DRenderer } from './render/canvas2d.js'
 export type { ExportData, SvgExportOptions } from './render/svg.js'
 export { escapeXml, toSVG } from './render/svg.js'
-export { LINK_ARROW_END, LINK_ARROW_START } from './render/edge-geometry.js'
+export { LINK_ARROW_END, LINK_ARROW_START, LINK_EDGE_TURN_FRAMES_S } from './render/edge-geometry.js'
 
 export type { ChartEngine, LinkStyle } from './engine.js'
 export { createChartEngine, transitionAnchorProgress } from './engine.js'

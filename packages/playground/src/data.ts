@@ -76,9 +76,11 @@ export function minimapOptionFor(
   // floor so it does not shrink into something unreadable.
   const narrow = typeof window !== 'undefined' && window.innerWidth < 640
   const small = narrow ? { width: Math.max(112, Math.round(window.innerWidth * 0.34)), height: 84 } : {}
+  // Faded while the pointer is elsewhere, so it does not sit on the chart.
+  const idle = { idleOpacity: 0.6 }
   return typeof configured === 'object'
-    ? { ...configured, ...small, position, silhouetteColour: silhouette }
-    : { ...small, position, silhouetteColour: silhouette }
+    ? { ...configured, ...small, ...idle, position, silhouetteColour: silhouette }
+    : { ...small, ...idle, position, silhouetteColour: silhouette }
 }
 
 /** Slider bounds and default for the "Line width" control. `EDGE_WIDTH_DEFAULT`

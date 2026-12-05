@@ -24,6 +24,7 @@ import {
   pan,
   pruneToVisible,
   LINK_ARROW_END,
+  LINK_EDGE_TURN_FRAMES_S,
   LINK_ARROW_START,
   resolveLinkSet,
   resolveTheme,
@@ -56,7 +57,7 @@ import { createA11yTree, type A11yTree } from './a11y.js'
 import { attachInput } from './input.js'
 import { attachKeys } from './keys.js'
 import { attachMarquee, pointInPolygon } from './marquee.js'
-import { createMinimap, type Minimap, type MinimapOptions } from './minimap.js'
+import { createMinimap, type Minimap, type MinimapColours, type MinimapOptions } from './minimap.js'
 import { createScrollbar, type Scrollbar } from './scrollbar.js'
 import { createDragGhost } from './drag-ghost.js'
 import { createOverlay } from './overlay.js'
@@ -3597,25 +3598,33 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    * either can change the config. Cheap to call even when nothing changed:
    * the widget itself is only a couple of small DOM nodes.
    */
+  /** The minimap plate in the chart's card colours — see `MinimapColours`. */
+  const minimapColours = (): MinimapColours => ({ plate: theme.nodeFill, border: theme.nodeStroke })
+
   const setupMinimap = (): void => {
     minimap?.destroy()
     minimap = null
     const opt = currentOptions.minimap
     if (opt === undefined || opt === false) return
-    minimap = createMinimap(host, opt === true ? {} : opt, {
-      onPan(worldX, worldY) {
-        const rect = host.getBoundingClientRect()
-        if (rect.width <= 0 || rect.height <= 0) return
-        cancelCameraAnimation()
-        setCameraInstant(
-          centreOn(
-            camera,
-            { minX: worldX, minY: worldY, maxX: worldX, maxY: worldY },
-            { width: rect.width, height: rect.height },
-          ),
-        )
+    minimap = createMinimap(
+      host,
+      opt === true ? {} : opt,
+      {
+        onPan(worldX, worldY) {
+          const rect = host.getBoundingClientRect()
+          if (rect.width <= 0 || rect.height <= 0) return
+          cancelCameraAnimation()
+          setCameraInstant(
+            centreOn(
+              camera,
+              { minX: worldX, minY: worldY, maxX: worldX, maxY: worldY },
+              { width: rect.width, height: rect.height },
+            ),
+          )
+        },
       },
-    })
+      minimapColours(),
+    )
     // Force the next frame to paint it, even if `boxes`' reference happens to
     // be unchanged since the last time it was read (e.g. the minimap was just
     // switched on with no relayout in between).
@@ -4168,6 +4177,10 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    * ring did before `ringActive` existed.
    */
   let highlightFadeUntil = 0
+  /** Frames are kept coming until then so an off-screen arrow can finish
+   * turning — see `LINK_EDGE_TURN_FRAMES_S` — and the camera it was set for. */
+  let arrowTurnUntil = 0
+  let arrowCamera = { x: 0, y: 0, k: 0 }
   /** Mirrors the attribute written on the overlay root while the layout moves
    * — see its use in `scheduleFrame`. Held so the DOM is only touched when the
    * answer actually changes. */
@@ -4484,10 +4497,18 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         if (moving) overlayRoot.setAttribute('data-klad-moving', '')
         else overlayRoot.removeAttribute('data-klad-moving')
       }
+      // An off-screen arrow turns to its new way over a few frames when the
+      // view moves past the node it points at; those come after the camera
+      // stops, so they are asked for here.
+      if (camera.x !== arrowCamera.x || camera.y !== arrowCamera.y || camera.k !== arrowCamera.k) {
+        arrowCamera = { ...camera }
+        if (theme.offscreenArrows) arrowTurnUntil = performance.now() + LINK_EDGE_TURN_FRAMES_S * 1000
+      }
       if (
         chartHost.transitioning ||
         chartHost.ringActive ||
         performance.now() < highlightFadeUntil ||
+        performance.now() < arrowTurnUntil ||
         anyFlowVisible()
       ) {
         scheduleFrame()
@@ -6115,6 +6136,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       theme = resolveTheme(partial, theme)
       currentOptions = { ...currentOptions, theme }
       chartHost.setTheme(theme)
+      minimap?.setColours(minimapColours())
       scheduleFrame()
     },
     setLayoutOptions(settings, opts) {
