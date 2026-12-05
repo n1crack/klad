@@ -323,6 +323,14 @@ it drew is lost that a sunburst does not draw better, and the plumbing it
 alone needed (outward-turned labels, room reserved outside each node) goes
 with it.
 
+## 1.16 — released: links you can tell apart
+
+A link can have a `color` of its own. With `linkHover`, pointing at a card
+leaves its links as they are and fades the rest. Closing branches no longer
+stacks several links on the same two cards: they are drawn as one, carrying
+every label. And an arrowhead now sits on a straight stretch into its box
+rather than on the bend before it.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways
