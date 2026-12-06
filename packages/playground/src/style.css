@@ -2057,9 +2057,11 @@ button.overflow-panel-row {
   box-shadow:
     0 0 0 3px var(--slot-ring),
     inset 0 1px 0 light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.045)),
-    0 4px 0 -2px var(--slot-paper),
-    0 4px 0 -1px var(--slot-edge),
-    0 1px 2px var(--slot-shadow),
+    /* The card under it: the same paper and the same 1px edge as this one,
+       6px narrower each side and peeking 4px below. The front card's own
+       border is the seam between the two. */
+    0 10px 0 -6px var(--slot-paper),
+    0 10px 0 -5px light-dark(rgba(20, 24, 36, 0.05), rgba(255, 255, 255, 0.075)),
     0 calc(6px + 4px * var(--slot-lift)) calc(12px + 8px * var(--slot-lift)) -6px
       light-dark(rgba(20, 24, 36, calc(0.12 + 0.06 * var(--slot-lift))), rgba(0, 0, 0, 0.55));
 }

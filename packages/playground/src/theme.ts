@@ -226,6 +226,13 @@ export function applyTheme(mode: ThemeMode): void {
   const root = document.documentElement
   root.dataset.theme = mode
   root.style.colorScheme = mode
+  // The build (lightningcss) rewrites every `light-dark(a, b)` into
+  // `var(--lightningcss-light, a) var(--lightningcss-dark, b)` and flips those
+  // two from a `prefers-color-scheme` media query — the OS, not `color-scheme`.
+  // So an explicit choice that disagrees with the OS (light on a dark phone)
+  // left every card in the OS's mode. Inline on `:root` outranks that rule.
+  root.style.setProperty('--lightningcss-light', mode === 'light' ? 'initial' : ' ')
+  root.style.setProperty('--lightningcss-dark', mode === 'dark' ? 'initial' : ' ')
   for (const [name, value] of Object.entries(SHELL_TOKENS[mode])) {
     root.style.setProperty(name, value)
   }
