@@ -5,6 +5,9 @@ description: 'A fast tree view for Vue 3, React and JavaScript: file-explorer ro
 
 <script setup>
 import { withBase } from 'vitepress'
+// Busts the frame's cached playground HTML on every playground build: see
+// `playgroundBuild` in .vitepress/config.ts.
+const playgroundBuild = __PLAYGROUND_BUILD__
 </script>
 
 # Tree view component for large hierarchies
@@ -17,7 +20,7 @@ canvas and creates real DOM only for the rows on screen, so a tree with tens of
 thousands of nodes scrolls as smoothly as a short one.
 
 <div class="demo-frame">
-  <iframe :src="withBase('/playground/?example=file-tree&embed=1')" title="A tree as indented file-explorer rows" loading="lazy" />
+  <iframe :src="withBase(`/playground/?example=file-tree&embed=1&v=${playgroundBuild}`)" title="A tree as indented file-explorer rows" loading="lazy" />
 </div>
 
 ## A tree view in a few lines

@@ -6,3 +6,6 @@
  * package.
  */
 declare module '*.css'
+
+/** Hash of the bundled playground build — see `playgroundBuild` in config.ts. */
+declare const __PLAYGROUND_BUILD__: string

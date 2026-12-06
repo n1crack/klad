@@ -49,6 +49,9 @@ features:
 // one of VitePress's own routes.
 import { ref } from 'vue'
 import { withBase } from 'vitepress'
+// Busts the frame's cached playground HTML on every playground build: see
+// `playgroundBuild` in .vitepress/config.ts.
+const playgroundBuild = __PLAYGROUND_BUILD__
 
 // The claim this page used to make in prose — one library, several shapes —
 // made instead by the thing itself. Each tab is a playground example in embed
@@ -96,7 +99,7 @@ const pick = (demo) => {
       <iframe
         :key="current.id"
         :class="{ 'is-loaded': loaded }"
-        :src="withBase(`/playground/?example=${current.id}&embed=1`)"
+        :src="withBase(`/playground/?example=${current.id}&embed=1&v=${playgroundBuild}`)"
         :title="current.alt"
         loading="lazy"
         @load="loaded = true"

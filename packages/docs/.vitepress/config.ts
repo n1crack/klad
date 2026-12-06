@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -100,6 +101,25 @@ const STRUCTURED_DATA = JSON.stringify({
     },
   ],
 })
+
+/**
+ * A short hash of the bundled playground's `index.html`, which names its
+ * hashed assets — so it changes exactly when the playground does.
+ *
+ * Appended to every framed playground URL (`&v=…`). The host sends the HTML
+ * without a `Cache-Control`, so a browser caches it on a heuristic, and a
+ * frame kept showing the previous playground long after a deploy while the
+ * same page opened directly was already fresh. A new URL per build is a new
+ * cache entry.
+ */
+function playgroundBuild(): string {
+  try {
+    const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'playground', 'index.html'))
+    return createHash('sha256').update(html).digest('hex').slice(0, 10)
+  } catch {
+    return 'dev'
+  }
+}
 
 /**
  * Serves the embedded playground's own `index.html` in DEV.
@@ -218,7 +238,10 @@ export default defineConfig({
     )
   },
 
-  vite: { plugins: [servePlaygroundInDev(BASE)] },
+  vite: {
+    plugins: [servePlaygroundInDev(BASE)],
+    define: { __PLAYGROUND_BUILD__: JSON.stringify(playgroundBuild()) },
+  },
 
   markdown: {
     config(md) {

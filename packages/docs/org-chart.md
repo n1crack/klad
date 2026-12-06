@@ -5,6 +5,9 @@ description: 'An interactive org chart (organizational chart) component for Vue 
 
 <script setup>
 import { withBase } from 'vitepress'
+// Busts the frame's cached playground HTML on every playground build: see
+// `playgroundBuild` in .vitepress/config.ts.
+const playgroundBuild = __PLAYGROUND_BUILD__
 </script>
 
 # Org chart library for Vue, React and JavaScript
@@ -15,7 +18,7 @@ in Vue 3, in React and with no framework at all. The same chart holds up at a
 team of twelve and at a company of twenty thousand.
 
 <div class="demo-frame">
-  <iframe :src="withBase('/playground/?example=slots&embed=1')" title="An org chart of coloured cards you can pan, zoom and expand" loading="lazy" />
+  <iframe :src="withBase(`/playground/?example=slots&embed=1&v=${playgroundBuild}`)" title="An org chart of coloured cards you can pan, zoom and expand" loading="lazy" />
 </div>
 
 ## From an employee list to an org chart

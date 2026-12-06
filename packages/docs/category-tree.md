@@ -5,6 +5,9 @@ description: 'Render and edit nested categories, such as product categories, men
 
 <script setup>
 import { withBase } from 'vitepress'
+// Busts the frame's cached playground HTML on every playground build: see
+// `playgroundBuild` in .vitepress/config.ts.
+const playgroundBuild = __PLAYGROUND_BUILD__
 </script>
 
 # Nested category tree
@@ -16,7 +19,7 @@ it and reorganize it with drag and drop, and you do not need to build a
 recursive component or a nested JSON structure.
 
 <div class="demo-frame">
-  <iframe :src="withBase('/playground/?example=drag-drop&embed=1')" title="A tree whose nodes can be dragged to a new parent" loading="lazy" />
+  <iframe :src="withBase(`/playground/?example=drag-drop&embed=1&v=${playgroundBuild}`)" title="A tree whose nodes can be dragged to a new parent" loading="lazy" />
 </div>
 
 ## From a `parent_id` table
