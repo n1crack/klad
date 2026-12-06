@@ -114,7 +114,9 @@ const STRUCTURED_DATA = JSON.stringify({
  */
 function playgroundBuild(): string {
   try {
-    const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'playground', 'index.html'))
+    const html = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'playground', 'index.html'),
+    )
     return createHash('sha256').update(html).digest('hex').slice(0, 10)
   } catch {
     return 'dev'
