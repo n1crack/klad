@@ -33,6 +33,15 @@ export {
   stacksByDefault,
 } from './layout/stack.js'
 export { TEAM_PAD } from './render/teams.js'
+export {
+  GROUP_PAD,
+  GROUP_TITLE,
+  groupTitlesFor,
+  titleSideFor,
+  type GroupLayout,
+  type GroupSide,
+} from './layout/groups.js'
+export { collectGroups, type FrameGroups } from './render/groups.js'
 
 export type { DropMode, DropTarget } from './drag/drop-target.js'
 export { dropPosition, isDropAllowed, resolveDropMode, subtreeMask } from './drag/drop-target.js'

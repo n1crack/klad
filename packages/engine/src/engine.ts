@@ -14,8 +14,11 @@ import {
   railBBox,
   railPoints,
   stackedStub,
+  childEndBox,
   type FrameStack,
 } from './render/edge-geometry.js'
+import { collectGroups, type FrameGroups } from './render/groups.js'
+import { titleSideFor } from './layout/groups.js'
 import { isSectorVisible } from './render/sector.js'
 import type { ExportData } from './render/svg.js'
 import type { EngineOptions, WireTree } from './worker/protocol.js'
@@ -77,6 +80,15 @@ export interface ChartEngine {
      * message later is briefly a set of proportions for a tree that is gone.
      */
     weights?: Float64Array | null,
+    /**
+     * The title of the group each node starts, or `null` — see
+     * `groupTitlesFor`. A node with a title is boxed with everyone under it
+     * by the `tidy` layout; `null` (the default) groups nothing.
+     *
+     * Here rather than in `setOptions` for the same reason `weights` is: it is
+     * indexed against this tree.
+     */
+    groupTitles?: (string | null)[] | null,
   ): void
   setOptions(partial: Partial<EngineOptions>): void
   /**
@@ -454,6 +466,7 @@ function buildEdgeIndex(
   style: EdgeStyle,
   rtl: boolean,
   stack: FrameStack | null,
+  groups: FrameGroups | null,
 ): { quad: QuadTree | null; child: Int32Array } {
   // A style that draws nothing needs no index. Skipping here rather than
   // letting the renderer ignore a built one saves an O(pruned count) pass and
@@ -467,12 +480,14 @@ function buildEdgeIndex(
 
   const edgeBoxes = new Float64Array(count * 4)
   const child = new Int32Array(count)
+  const end = new Float64Array(4)
   let e = 0
   for (let i = 0; i < n; i++) {
     const p = parent[i]!
     if (p === -1) continue
-    const io = i * 4
     const po = p * 4
+    // A connector into a group head ends at the group's box.
+    childEndBox(end, boxes, i, groups)
     // Shared with both renderers — see `render/edge-geometry.ts`. This box has
     // to describe the same path canvas2d/svg actually paint, or the culler
     // either drops connectors that are drawn or invents ones that aren't.
@@ -485,10 +500,10 @@ function buildEdgeIndex(
       boxes[po + 1]!,
       boxes[po + 2]!,
       boxes[po + 3]!,
-      boxes[io]!,
-      boxes[io + 1]!,
-      boxes[io + 2]!,
-      boxes[io + 3]!,
+      end[0]!,
+      end[1]!,
+      end[2]!,
+      end[3]!,
     )
     // A rail reaches out to its gutter, past both of its anchors.
     const box = shape === 'rail' ? railBBox(railPoints(anchors, stack!, rtl)) : edgeBBox(anchors)
@@ -1507,6 +1522,8 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   /** `setData`'s `weights`, in SOURCE index space. `null` — the common case —
    * means every node is worth the same. */
   let sourceWeights: Float64Array | null = null
+  /** `setData`'s `groupTitles`, in SOURCE index space; `null` when nothing is grouped. */
+  let sourceGroupTitles: (string | null)[] | null = null
   let sourceLabels: string[] = []
   /**
    * SOURCE-indexed: 1 where the host has said a node has children it has not
@@ -1621,6 +1638,8 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   let edgeStyle: EdgeStyle = 'tiered'
   /** Which nodes the last relayout put in stacked columns — see `Frame.stack`. */
   let frameStack: FrameStack | null = null
+  /** The group boxes at rest, oriented, for the current layout; `null` when nothing is grouped. */
+  let restGroups: FrameGroups | null = null
 
   let camera: Camera = { x: 0, y: 0, k: 1 }
   let viewport = { width: 0, height: 0, dpr: 1 }
@@ -1954,6 +1973,16 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     // across a row move that much further apart and the boxes keep the
     // spacing the cards had.
     const teamRoom = tidyLayout && options.teamBoxes === true ? TEAM_PAD * 2 : 0
+    // Group boxes are a tidy idea too: a box round a branch needs a branch
+    // that is laid out as a block.
+    let groupStart: Uint8Array | null = null
+    if (tidyLayout && sourceGroupTitles !== null) {
+      for (let i = 0; i < n; i++) {
+        if ((sourceGroupTitles[visibleToSource[i]!] ?? null) === null) continue
+        groupStart ??= new Uint8Array(n)
+        groupStart[i] = 1
+      }
+    }
     const result = resolveLayout(options.layout)(pruned.tree, sizes, {
       spacingX: (horizontal ? options.spacingY : options.spacingX) + teamRoom,
       spacingY: horizontal ? options.spacingX : options.spacingY,
@@ -1963,6 +1992,10 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       maxRings: options.maxRings,
       weights,
       stack: stackColumns === null ? null : { columns: stackColumns, rows: options.stackRows ?? 6 },
+      groups:
+        groupStart === null
+          ? null
+          : { start: groupStart, titleSide: titleSideFor(options.orientation, options.rtl) },
     })
     boxes = result.boxes
     sectors = result.sectors ?? null
@@ -2003,6 +2036,19 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     bounds = polarLayout
       ? result.bounds
       : applyOrientation(boxes, result.bounds, tidyLayout ? options.orientation : 'tb', options.rtl)
+    if (result.groups === undefined || groupStart === null) {
+      restGroups = null
+    } else {
+      // Oriented with the very same bounds the cards were, so a box stays
+      // round its cards in every direction.
+      applyOrientation(result.groups, result.bounds, options.orientation, options.rtl)
+      restGroups = collectGroups(
+        result.groups,
+        pruned.tree.order,
+        groupStart,
+        (i) => sourceGroupTitles![visibleToSource[i]!] ?? '',
+      )
+    }
     quad = buildQuadTree(boxes, bounds)
     // "Is there more inside this?" — the one question a viewer asks of a node
     // whose children they cannot see, and it has two answers on a wheel that
@@ -2069,6 +2115,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       edgeStyle,
       options.rtl,
       frameStack,
+      restGroups,
     )
     edgeQuad = edgeIndex.quad
     edgeChild = edgeIndex.child
@@ -2632,6 +2679,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       edgeStyle,
       stack: frameStack,
       teamBoxes: options.teamBoxes === true && options.layout === 'tidy',
+      groups: restGroups,
       // `renderSectors` aliases `sectors` outside a focus transition, so this
       // is the final geometry in the steady state and the interpolated
       // geometry while a drill-down is in flight — the same discipline
@@ -2754,7 +2802,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   }
 
   return {
-    setData(tree, sizes, labels, openFlags, unloaded, keep, hide, weights) {
+    setData(tree, sizes, labels, openFlags, unloaded, keep, hide, weights, groupTitles) {
       sourceTree = wireTreeToTree(tree)
       // Defensive-copy every caller-owned buffer. In the worker path these
       // arrive as structured clones the engine already owns, but the
@@ -2764,6 +2812,10 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       // worker/main-thread paths would disagree about when a change lands.
       sourceSizes = Float64Array.from(sizes)
       sourceWeights = weights === null || weights === undefined ? null : Float64Array.from(weights)
+      sourceGroupTitles =
+        groupTitles === null || groupTitles === undefined || groupTitles.every((t) => t === null)
+          ? null
+          : [...groupTitles]
       sourceLabels = [...labels]
       // Defensive-copied like every other caller-owned buffer, and sized to
       // the tree rather than to whatever length arrived — a short mask
@@ -3060,6 +3112,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         edgeStyle,
         stack: frameStack,
         teamBoxes: options.teamBoxes === true && options.layout === 'tidy',
+        groups: restGroups,
         rtl: options.rtl,
         horizontal:
           options.layout === 'tidy' && (options.orientation === 'lr' || options.orientation === 'rl'),

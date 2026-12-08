@@ -24,6 +24,8 @@ export interface ChartHost {
     /** Per-node weights for the layouts that divide a fixed extent between
      * siblings — see `ChartEngine.setData`. */
     weights?: Float64Array | null,
+    /** Per-node group titles — see `ChartEngine.setData`. */
+    groupTitles?: (string | null)[] | null,
   ): void
   setOptions(partial: Partial<EngineOptions>): void
   /** See `ChartEngine.setOpen`'s docblock — `ring` defaults to `true` here too. */
@@ -364,9 +366,19 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
       return worker !== null
     },
 
-    setData(tree, sizes, labels, open, unloaded = null, keep = null, hide = null, weights = null) {
-      engine?.setData(tree, sizes, labels, open, unloaded, keep, hide, weights)
-      post({ t: 'data', tree, sizes, labels, open, unloaded, keep, hide, weights })
+    setData(
+      tree,
+      sizes,
+      labels,
+      open,
+      unloaded = null,
+      keep = null,
+      hide = null,
+      weights = null,
+      groupTitles = null,
+    ) {
+      engine?.setData(tree, sizes, labels, open, unloaded, keep, hide, weights, groupTitles)
+      post({ t: 'data', tree, sizes, labels, open, unloaded, keep, hide, weights, groupTitles })
     },
     setOptions(partial) {
       engine?.setOptions(partial)

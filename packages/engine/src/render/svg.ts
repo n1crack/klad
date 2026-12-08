@@ -1,3 +1,4 @@
+import type { FrameGroups } from './groups.js'
 import type { Bounds } from '../types.js'
 import type { EdgeStyle, RenderContext2D } from './renderer.js'
 import type { Theme } from './theme.js'
@@ -79,6 +80,8 @@ export interface ExportData {
   stack?: FrameStack | null
   /** Mirrors `Frame.teamBoxes`. */
   teamBoxes?: boolean
+  /** Mirrors `Frame.groups`, at rest. */
+  groups?: FrameGroups | null
   /** Mirrors `Frame.sectors` — polar geometry for a sunburst, `null`
    * otherwise. When present, nodes are exported as arc segments rather than
    * rects, and `boxes` is used only for the bounds it already produced. */

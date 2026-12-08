@@ -54,6 +54,7 @@ self.onmessage = (event: MessageEvent<MainToWorker>): void => {
           message.keep,
           message.hide,
           message.weights,
+          message.groupTitles,
         )
         break
       case 'options':

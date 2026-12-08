@@ -188,6 +188,7 @@ export type MainToWorkerMessage =
       keep: Uint8Array | null
       hide: Uint8Array | null
       weights: Float64Array | null
+      groupTitles: (string | null)[] | null
     }
   | { t: 'options'; options: Partial<EngineOptions> }
   | { t: 'camera'; camera: Camera }

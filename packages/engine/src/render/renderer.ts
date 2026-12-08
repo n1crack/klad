@@ -1,3 +1,4 @@
+import type { FrameGroups } from './groups.js'
 import type { DropMode } from '../drag/drop-target.js'
 import type { FrameStack } from './edge-geometry.js'
 import type { Camera } from '../viewport.js'
@@ -176,6 +177,11 @@ export interface Frame {
   stack?: FrameStack | null
   /** Whether to draw a box behind each team — see `teamShapes`. */
   teamBoxes?: boolean
+  /**
+   * The group boxes to draw under everything else, with their titles — see
+   * `render/groups.ts`. `null` or omitted when nothing is grouped.
+   */
+  groups?: FrameGroups | null
   /**
    * Polar geometry for a sunburst — `[cx, cy, innerR, outerR, a0, a1]` per node
    * index, in world units — or `null` for every rectangular layout. When

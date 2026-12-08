@@ -1,4 +1,5 @@
 import type { EdgeStyle } from './renderer.js'
+import type { FrameGroups } from './groups.js'
 import { STACK_CHILD, STACK_NONE } from '../layout/stack.js'
 
 /**
@@ -911,3 +912,26 @@ export const LINK_ARROW_START = 2
 /** Padding inside a link label's pill, in screen pixels. */
 export const LINK_LABEL_PAD_X = 6
 export const LINK_LABEL_PAD_Y = 2
+
+/**
+ * The box a connector INTO node `i` ends at, written to `out` as
+ * `[x, y, w, h]`: the box of the group `i` heads, or its own card. To the tree
+ * around it a group is one child — its box — so its parent's line stops at the
+ * box's edge and the title strip stays clear. The connector OUT of a node
+ * always leaves its card.
+ */
+export function childEndBox(
+  out: Float64Array,
+  boxes: ArrayLike<number>,
+  i: number,
+  groups: FrameGroups | null | undefined,
+): Float64Array {
+  const slot = groups === null || groups === undefined ? -1 : (groups.slotOf[i] ?? -1)
+  const from = slot === -1 ? boxes : groups!.boxes
+  const o = (slot === -1 ? i : slot) * 4
+  out[0] = from[o]!
+  out[1] = from[o + 1]!
+  out[2] = from[o + 2]!
+  out[3] = from[o + 3]!
+  return out
+}
