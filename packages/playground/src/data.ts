@@ -577,7 +577,9 @@ export function buildOrg(target: number, fanOut: FanOut = wideFanOut): NodeItem[
   let frontier = ['ceo']
   let counter = 0
   let depth = 0
-  while (data.length < target) {
+  // `frontier.length` too: a fan-out that ends in leaves (TEAM_DATA's) runs
+  // out of managers before it reaches `target`.
+  while (data.length < target && frontier.length > 0) {
     const next: string[] = []
     for (const parentId of frontier) {
       const reports = fanOut(counter, parentId, depth)
@@ -755,6 +757,22 @@ export interface Example {
  * colour the chart is painting that branch in.
  */
 export const SHARED_DATA = forDataState(buildOrg(DATA_STATE === 'huge' ? HUGE_ORG : 28))
+
+/**
+ * Teams big enough to need `stack`: three heads, three managers each, then a
+ * team of 3 to 17 people — sizes picked so one column, two and three all show
+ * up. Every eleventh person has two reports of their own, the case the column
+ * indents for. SHARED_DATA's teams of 2-4 never reach a second column.
+ */
+const TEAM_SIZES = [4, 9, 13, 6, 17, 11, 3, 8, 15]
+const TEAM_DATA = forDataState(
+  buildOrg(1000, (_counter, parentId, depth) => {
+    const n = parentId === 'ceo' ? 0 : Number(parentId.slice(1))
+    if (depth < 2) return 3
+    if (depth === 2) return TEAM_SIZES[n % TEAM_SIZES.length]!
+    return depth === 3 && n % 11 === 0 ? 2 : 0
+  }),
+)
 
 /**
  * Which department everybody is in, for the Editing example's `canMove`.
@@ -1584,6 +1602,22 @@ export const EXAMPLES: Example[] = [
     options: { orientation: 'tb' },
     content: 'card',
     orientationControl: true,
+  },
+  {
+    id: 'team-columns',
+    name: 'Team columns',
+    description:
+      'Each team as short columns under its manager, the way a printed org chart lists them, instead of one long row. `stack: true` is up to three columns of six; a manager of managers keeps the usual row. Open a card with a mark on its side and its own team lists under it, in the same column. The Team columns slider under View sets the limit.',
+    data: TEAM_DATA,
+    options: {
+      stack: true,
+      // Only the MIDDLE head's branch open: the chart opens at 1:1 on the
+      // root, so the branch under it is the one even a narrow docs frame
+      // shows — three teams in one, two and three columns. The people with a
+      // team of their own start closed.
+      collapsedByDefault: (_item, at) => (at.depth === 1 && at.index !== 1) || at.depth === 3,
+    },
+    content: 'card',
   },
   {
     id: 'variable-sizes',

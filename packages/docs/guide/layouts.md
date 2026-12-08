@@ -3,6 +3,13 @@ title: Layouts
 description: Three shapes off one flat array — tiered, indented file rows and a drillable sunburst — and how to tune and switch between them.
 ---
 
+<script setup>
+import { withBase } from 'vitepress'
+// Busts the frame's cached playground HTML on every playground build: see
+// `playgroundBuild` in .vitepress/config.ts.
+const playgroundBuild = __PLAYGROUND_BUILD__
+</script>
+
 # Layouts
 
 A tree is a tree. What changes between an org chart, a file explorer and a
@@ -41,6 +48,10 @@ createKlad(host, { data, stack: 2 }) // up to 2 columns
 createKlad(host, { data, stack: { columns: 4, rows: 8 } })
 ```
 
+<div class="demo-frame">
+  <iframe :src="withBase(`/playground/?example=team-columns&embed=1&v=${playgroundBuild}`)" title="An org chart whose teams are listed in columns under their managers" loading="lazy" />
+</div>
+
 - **Who stacks** is decided for you: a node whose children are mostly leaves —
   no children of their own, and none still to load. A director whose reports
   are managers keeps the usual row, so the upper levels read exactly as
@@ -57,9 +68,10 @@ createKlad(host, { data, stack: { columns: 4, rows: 8 } })
 The spacing follows `spacing`: the gap between cards in a column is
 three-quarters of `spacing.x`, so a tighter chart gets tighter columns. Drag
 and drop treats a column like a list — the top and bottom edges of a card mean
-"before" and "after". A [link](/api/options#links-across-the-tree) to a card in a column
-reaches it from the side, so it never runs through the cards above and below. Off by default, and off it changes nothing. Other
-orientations ignore it, as do `file` and `sunburst`.
+"before" and "after". A [link](/api/options#links-across-the-tree) to a card
+in a column reaches it from the side, so it never runs through the cards above
+and below. Off by default, and off it changes nothing. Other orientations
+ignore it, as do `file` and `sunburst`.
 
 ## file
 

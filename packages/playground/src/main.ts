@@ -495,6 +495,9 @@ function syncLayoutKnobs(example: Example, layout: LayoutName): void {
   layoutKnobFields.innerHTML = ''
   const preset = optionsForLayout(example, layout)
   const step = layoutState.layoutStep ?? preset.layoutStep
+  // `in`, not `??`: a viewer who slid it to 0 set `stack: undefined`, which
+  // must not fall back to an example's own `stack: true`.
+  const teamStack = 'stack' in layoutState ? layoutState.stack : preset.stack
   const knobs: HTMLElement[] = []
 
   if (layout === 'file') {
@@ -555,7 +558,13 @@ function syncLayoutKnobs(example: Example, layout: LayoutName): void {
         'Team columns',
         'layout-stack',
         { min: 0, max: 4, step: 1 },
-        typeof layoutState.stack === 'number' ? layoutState.stack : layoutState.stack === true ? 3 : 0,
+        typeof teamStack === 'number'
+          ? teamStack
+          : teamStack === true
+            ? 3
+            : typeof teamStack === 'object'
+              ? (teamStack.columns ?? 3)
+              : 0,
         (v) => ({
           stack: v === 0 ? undefined : v,
         }),
