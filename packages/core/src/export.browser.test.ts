@@ -149,3 +149,50 @@ describe('KladApi.print', () => {
     chart.destroy()
   })
 })
+
+describe('the group option', () => {
+  const ORG = [
+    { id: 'ceo', name: 'CEO' },
+    { id: 'd', parentId: 'ceo', name: 'Dana', department: 'Design' },
+    { id: 'd1', parentId: 'd', name: 'Ann', department: 'Design' },
+    // No department, under Design: still in Design's box, no box of its own.
+    { id: 'd2', parentId: 'd', name: 'Bo' },
+    { id: 'e', parentId: 'ceo', name: 'Eve', department: 'R&D' },
+    { id: 'e1', parentId: 'e', name: 'Finn', department: 'R&D' },
+  ]
+  const boxCount = (svg: string): number => (svg.match(/<path fill="[^"]+" stroke="[^"]+"/g) ?? []).length
+
+  it('boxes and titles each group once, at its head', async () => {
+    const chart = make({ data: ORG, group: (item: { department?: string }) => item.department })
+    await nextFrame()
+    const svg = chart.api.toSVG()
+    expect(boxCount(svg)).toBe(2)
+    expect(svg.match(/>Design<\/text>/g)).toHaveLength(1)
+    expect(svg.match(/>R&amp;D<\/text>/g)).toHaveLength(1)
+    expect(svg.match(/<text class="g"/g)).toHaveLength(2)
+    chart.destroy()
+  })
+
+  it('exports no groups without the option', async () => {
+    const chart = make({ data: ORG })
+    await nextFrame()
+    const svg = chart.api.toSVG()
+    expect(boxCount(svg)).toBe(0)
+    expect(svg).not.toContain('class="g"')
+    chart.destroy()
+  })
+
+  it('reads the groups again on refresh', async () => {
+    const answers: Record<string, string> = { d: 'Design', d1: 'Design' }
+    const chart = make({ data: ORG, group: (item: { id: string }) => answers[item.id] })
+    await nextFrame()
+    expect(boxCount(chart.api.toSVG())).toBe(1)
+    answers.e = 'Research'
+    chart.api.refresh()
+    await nextFrame()
+    const svg = chart.api.toSVG()
+    expect(boxCount(svg)).toBe(2)
+    expect(svg).toContain('>Research</text>')
+    chart.destroy()
+  })
+})

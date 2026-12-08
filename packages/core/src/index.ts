@@ -15,6 +15,9 @@ import {
   stackColumnsFor,
   stackGeometry,
   TEAM_PAD,
+  collectGroups,
+  groupTitlesFor,
+  titleSideFor,
   createTextMeasurer,
   DEFAULT_LOD,
   easeInOutCubic,
@@ -305,6 +308,20 @@ export interface Options {
    * return `''` from your own function for a node that should stay blank.
    */
   label?: (item: NodeData, at: NodePlace) => string
+  /**
+   * `tidy` only: a titled box round a branch — `(item) => item.department`,
+   * say. A node starts a group when this returns a non-empty string that is
+   * not the title of the group its parent is in; the box holds that node and
+   * everyone under it, and the string is its title. So a report with the same
+   * department, or none, stays in its manager's box; a different one starts a
+   * box of its own, inside.
+   *
+   * A group is laid out as one block, so boxes never overlap and nest cleanly;
+   * the connector into a group ends at its box. Colours from the theme's
+   * `groupFill`, `groupStroke`, `groupTitle`, `groupTitleFont`. Read again on
+   * `refresh()`, like `label`.
+   */
+  group?: (item: NodeData, at: NodePlace) => string | null | undefined
   orientation?: Orientation
   /**
    * Which shape the tree is drawn in. Defaults to `'tidy'`, the tiered org
@@ -1992,6 +2009,8 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   // Through `treeSource()`, not `options.data`: a capped level has to be
   // capped on the first frame too, and its aggregate node is added here.
   let tree: Tree = normalize(treeSource())
+  /** `group`'s titles for `tree`, by source index; `null` without the option. Set by `applyData`. */
+  let groupTitles: (string | null)[] | null = null
   // Computed once per tree, never per frame and never per node on demand —
   // see `computeSubtreeStats` in core. Every consumer below (`renderNode`'s
   // context, `api.stats`) is then a plain array lookup.
@@ -2271,7 +2290,19 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // the only honest answer — the alternative is framing an arbitrary branch.
     if (isolatedIndex === -1) isolatedId = null
     if (isolatedIndex !== wasIsolated) chartHost.setIsolate(isolatedIndex)
-    chartHost.setData(toWireTree(tree), sizes, labels, open, unloaded, filterKeep, overflowHide, weights)
+    const groupOf = currentOptions.group
+    groupTitles = groupOf === undefined ? null : groupTitlesFor(tree, (i) => groupOf(itemFor(i), placeOf(i)))
+    chartHost.setData(
+      toWireTree(tree),
+      sizes,
+      labels,
+      open,
+      unloaded,
+      filterKeep,
+      overflowHide,
+      weights,
+      groupTitles,
+    )
     // Deferred: applyData() runs synchronously inside createKlad, before the
     // caller has had a chance to attach a 'warning' listener via `on()`. Emitting
     // here directly would drop every warning raised on the initial load. Queuing
@@ -3830,6 +3861,15 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // The engine's own room for team boxes — see `relayout` there.
     const teamBoxes = tidyLayout && currentOptions.teamBoxes === true
     const teamRoom = teamBoxes ? TEAM_PAD * 2 : 0
+    // Group boxes, by the engine's own rule — see `relayout` there.
+    let groupStart: Uint8Array | null = null
+    if (tidyLayout && groupTitles !== null) {
+      for (let i = 0; i < n; i++) {
+        if ((groupTitles[visible.toSource[i]!] ?? null) === null) continue
+        groupStart ??= new Uint8Array(n)
+        groupStart[i] = 1
+      }
+    }
     const result = resolveLayout(layoutName)(visible.tree, sizes, {
       spacingX: (horizontal ? spacingY : spacingX) + teamRoom,
       spacingY: horizontal ? spacingX : spacingY,
@@ -3839,11 +3879,22 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       maxRings: currentOptions.maxRings,
       weights,
       stack: stackCols === null ? null : { columns: stackCols, rows: stackRows },
+      groups: groupStart === null ? null : { start: groupStart, titleSide: titleSideFor(orientation, rtl) },
     })
     const stackGeo = stackGeometry(spacingX + teamRoom, spacingY)
     const exportBounds = isPolarLayout(layoutName)
       ? result.bounds
       : applyOrientation(result.boxes, result.bounds, tidyLayout ? orientation : 'tb', rtl)
+    let groups: ExportData['groups'] = null
+    if (result.groups !== undefined && groupStart !== null) {
+      applyOrientation(result.groups, result.bounds, orientation, rtl)
+      groups = collectGroups(
+        result.groups,
+        visible.tree.order,
+        groupStart,
+        (i) => groupTitles![visible.toSource[i]!] ?? '',
+      )
+    }
 
     // The engine's own derivation, so an export paints the colours the
     // canvas does — drift included (see `Theme.paletteDrift`).
@@ -3871,6 +3922,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
               indent: stackGeo.indent,
             },
       teamBoxes,
+      groups,
       sectors: result.sectors ?? null,
       // Recomputed here rather than mirrored from the engine, for the same
       // reason the rest of `buildExportData` is: in worker mode the live

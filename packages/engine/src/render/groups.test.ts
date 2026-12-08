@@ -5,6 +5,7 @@ import { normalize } from '../tree.js'
 import { createCanvas2DRenderer } from './canvas2d.js'
 import { createTextMeasurer } from '../text/measure.js'
 import { DEFAULT_THEME, type Theme } from './theme.js'
+import { toSVG, type ExportData } from './svg.js'
 import { GROUP_PAD, GROUP_TITLE } from '../layout/groups.js'
 import type { Orientation } from '../layout/orientation.js'
 import type { Frame, RenderContext2D, RenderSurface } from './renderer.js'
@@ -152,7 +153,7 @@ const DATA: NodeData[] = [
 function frameFor(
   titles: Record<string, string>,
   opts: { k?: number; orientation?: Orientation; rtl?: boolean; closed?: string[] } = {},
-): { frame: Frame; at: (id: string) => number } {
+): { frame: Frame; at: (id: string) => number; exported: () => ExportData } {
   let frame: Frame | null = null
   const engine = createChartEngine({
     resize: vi.fn(),
@@ -186,7 +187,7 @@ function frameFor(
   engine.setCamera({ x: 0, y: 0, k: opts.k ?? 1 })
   engine.render(0)
   const f = frame! as Frame
-  return { frame: f, at: (id) => f.labels.indexOf(id) }
+  return { frame: f, at: (id) => f.labels.indexOf(id), exported: () => engine.getExportData() }
 }
 
 function draw(frame: Frame, theme: Partial<Theme> = {}): Op[] {
@@ -301,5 +302,49 @@ describe('group boxes on the canvas', () => {
     const without = draw({ ...frame, groups: null }, clear)
     const withGroups = draw(frame, clear)
     expect(painted(withGroups)).toBe(painted(without))
+  })
+})
+
+describe('group boxes in the SVG export', () => {
+  /** Every `x,y` pair in the connector paths. */
+  const edgePoints = (svg: string): { x: number; y: number }[] =>
+    [...svg.matchAll(/<path class="e"[^>]* d="([^"]+)"/g)].flatMap((m) =>
+      [...m[1]!.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((p) => ({ x: Number(p[1]), y: Number(p[2]) })),
+    )
+
+  it('exports group boxes and titles, under the connectors', () => {
+    const { exported } = frameFor({ d: 'R&D', a: 'Team' })
+    const data = exported()
+    const svg = toSVG(data, { padding: 0 })
+    const fill = DEFAULT_THEME.groupFill
+    const boxes = [...svg.matchAll(/<path fill="([^"]+)" stroke="([^"]+)" d="[^"]+"\/>/g)]
+    expect(boxes).toHaveLength(2)
+    for (const b of boxes) {
+      expect(b[1]).toBe(fill)
+      expect(b[2]).toBe(DEFAULT_THEME.groupStroke)
+    }
+    expect(svg.indexOf(boxes[1]![0])).toBeLessThan(svg.indexOf('<path class="e"'))
+    // Whole, escaped, in the strip; never cut short — see `toSVG`.
+    const r = rectAt(data.groups!.boxes, 0)
+    expect(svg).toContain(
+      `<text class="g" x="${r.x + GROUP_PAD}" y="${r.y + GROUP_PAD + GROUP_TITLE / 2}">R&amp;D</text>`,
+    )
+    expect(svg).toContain('>Team</text>')
+    // The connector into the head ends on the box.
+    expect(edgePoints(svg).some((p) => near(p.x, r.x + r.w / 2) && near(p.y, r.y))).toBe(true)
+  })
+
+  it('anchors the title at the box’s right under rtl', () => {
+    const data = frameFor({ d: 'Design' }, { rtl: true }).exported()
+    const r = rectAt(data.groups!.boxes, 0)
+    expect(toSVG(data, { padding: 0 })).toContain(
+      `<text class="g" text-anchor="end" x="${r.x + r.w - GROUP_PAD}" y="${r.y + GROUP_PAD + GROUP_TITLE / 2}">Design</text>`,
+    )
+  })
+
+  it('exports nothing of groups when there are none', () => {
+    const svg = toSVG(frameFor({}).exported(), { padding: 0 })
+    expect(svg).not.toContain('class="g"')
+    expect(svg).not.toContain(`stroke="${DEFAULT_THEME.groupStroke}"`)
   })
 })

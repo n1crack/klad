@@ -316,3 +316,15 @@ describe('group boxes through expand and collapse', () => {
     expect(after.h).toBeCloseTo(before.h, 6)
   })
 })
+
+describe('group boxes in the export data', () => {
+  it('exports the groups the frame draws at rest', () => {
+    const { engine, last } = engineWith(DATA, { d: 'Design' })
+    engine.render(0)
+    const exported = engine.getExportData().groups!
+    const drawn = last().groups!
+    expect(exported.count).toBe(1)
+    expect(Array.from(exported.boxes)).toEqual(Array.from(drawn.boxes))
+    expect(exported.titles).toEqual(drawn.titles)
+  })
+})

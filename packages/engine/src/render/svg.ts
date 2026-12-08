@@ -5,6 +5,7 @@ import type { Theme } from './theme.js'
 import { resolveTheme } from './theme.js'
 import {
   bezierControls,
+  childEndBox,
   edgeAnchors,
   edgeShapeFor,
   edgeStyleDrawsConnectors,
@@ -30,7 +31,8 @@ import type { FrameStack } from './edge-geometry.js'
 import { computeNodeFills, inkOn } from './palette.js'
 import { HIDDEN_DOT_PX } from './canvas2d.js'
 import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
-import { TEAM_PAD, teamShapes, traceTeamShapes } from './teams.js'
+import { TEAM_FLAT_NONE, TEAM_PAD, teamShapes, traceTeamShapes } from './teams.js'
+import { GROUP_PAD, GROUP_TITLE } from '../layout/groups.js'
 
 /**
  * Pure geometry export never touches a canvas. It re-derives its own SVG
@@ -288,15 +290,18 @@ function buildEdgePath(
   offsetX: number,
   offsetY: number,
   edgeRadius: number,
+  groups: FrameGroups | null,
 ): string {
   if (!edgeStyleDrawsConnectors(frameStyle)) return ''
   const n = parent.length
   const parts: string[] = []
+  const end = new Float64Array(4)
   for (let i = 0; i < n; i++) {
     const p = parent[i]!
     if (p === -1) continue
-    const io = i * 4
     const po = p * 4
+    // A connector into a group head ends at the group's box.
+    childEndBox(end, boxes, i, groups)
     const style = edgeShapeFor(frameStyle, stack, i)
     // Same shared anchors the canvas and the culler use — see
     // `render/edge-geometry.ts`. Only the `tiered` elbow's own bend maths is
@@ -309,10 +314,10 @@ function buildEdgePath(
       boxes[po + 1]!,
       boxes[po + 2]!,
       boxes[po + 3]!,
-      boxes[io]!,
-      boxes[io + 1]!,
-      boxes[io + 2]!,
-      boxes[io + 3]!,
+      end[0]!,
+      end[1]!,
+      end[2]!,
+      end[3]!,
     )
     if (style === 'rail') {
       const pts = railPoints(anchors, stack!, rtl)
@@ -595,6 +600,8 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
   const width = Math.max(0, bounds.maxX - bounds.minX) + padding * 2
   const height = Math.max(0, bounds.maxY - bounds.minY) + padding * 2
 
+  // Only on a rectangular chart, as on the canvas.
+  const groups = data.sectors == null ? (data.groups ?? null) : null
   const edgePath = buildEdgePath(
     boxes,
     parent,
@@ -605,6 +612,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     offsetX,
     offsetY,
     theme.edgeCornerRadius,
+    groups,
   )
 
   const sectors = data.sectors
@@ -626,6 +634,50 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
    * `<style>` block. Everything written through it is a theme token, i.e. the
    * consumer's own string. */
   const css = (value: string | number): string => String(value).replace(/[<>]/g, '')
+
+  // Group boxes, outer before inner, as the canvas draws them. Titles whole:
+  // an export never cuts text short — see the docblock above.
+  let groupPart = ''
+  if (groups !== null) {
+    const shape = [0, 0, 0, 0, TEAM_FLAT_NONE]
+    const drawBox = theme.groupFill !== 'transparent' || theme.groupStroke !== 'transparent'
+    for (let s = 0; s < groups.count; s++) {
+      const o = s * 4
+      const x = groups.boxes[o]!
+      const y = groups.boxes[o + 1]!
+      const w = groups.boxes[o + 2]!
+      const alpha = groups.alpha[s] ?? 1
+      const opacity = alpha < 1 ? ` opacity="${fmt(alpha)}"` : ''
+      if (drawBox) {
+        let d = ''
+        shape[0] = x
+        shape[1] = y
+        shape[2] = w
+        shape[3] = groups.boxes[o + 3]!
+        traceTeamShapes(
+          {
+            moveTo: (px, py) => void (d += `M${fmt(px)} ${fmt(py)}`),
+            lineTo: (px, py) => void (d += `L${fmt(px)} ${fmt(py)}`),
+            quadraticCurveTo: (cx, cy, px, py) => void (d += `Q${fmt(cx)} ${fmt(cy)} ${fmt(px)} ${fmt(py)}`),
+            closePath: () => void (d += 'Z'),
+          },
+          shape,
+          theme.cornerRadius + GROUP_PAD,
+          (v) => v + offsetX,
+          (v) => v + offsetY,
+        )
+        groupPart += `<path fill="${escapeXml(theme.groupFill)}" stroke="${escapeXml(theme.groupStroke)}"${opacity} d="${d}"/>`
+      }
+      const title = groups.titles[s] ?? ''
+      if (title !== '' && theme.groupTitle !== 'transparent') {
+        const tx = (data.rtl ? x + w - GROUP_PAD : x + GROUP_PAD) + offsetX
+        const ty = y + GROUP_PAD + GROUP_TITLE / 2 + offsetY
+        groupPart +=
+          `<text class="g"${data.rtl ? ' text-anchor="end"' : ''}${opacity}` +
+          ` x="${fmt(tx)}" y="${fmt(ty)}">${escapeXml(title)}</text>`
+      }
+    }
+  }
 
   // A box behind each team, as the canvas draws it — see `teamShapes`.
   let teamPart = ''
@@ -679,6 +731,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
         offsetX,
         offsetY,
         theme.edgeCornerRadius,
+        groups,
       )
       if (path.length > 0) {
         edgeParts.push(`<path class="e" style="stroke:${css(colour)}" d="${path}"/>`)
@@ -954,12 +1007,16 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
         `.kp{fill:${css(theme.surface)};stroke:${css(theme.linkStroke)};stroke-width:1}` +
         `.kl{fill:${css(theme.labelColour)};font:${css(theme.linkLabelFont)};dominant-baseline:middle}`
       : '') +
-    `.l{fill:${css(theme.labelColour)};font:${css(theme.labelFont)};dominant-baseline:middle}`
+    `.l{fill:${css(theme.labelColour)};font:${css(theme.labelFont)};dominant-baseline:middle}` +
+    (groupPart.length > 0
+      ? `.g{fill:${css(theme.groupTitle)};font:${css(theme.groupTitleFont)};dominant-baseline:middle}`
+      : '')
 
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(width)} ${fmt(height)}"` +
     ` width="${fmt(width)}" height="${fmt(height)}">` +
     `<style>${style}</style>` +
+    groupPart +
     teamPart +
     edgeParts.join('') +
     nodeParts.join('') +
