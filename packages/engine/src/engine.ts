@@ -917,6 +917,20 @@ interface Transition extends TimedAnimation {
    * fact — the direction of the LAST toggle that triggered this relayout is
    * the only sensible single answer. */
   opening: boolean
+  /**
+   * SOURCE index of a group's head -> the box that group was drawn at when
+   * this transition began. A group in here moves from that box to its new
+   * one; a group not in here is arriving, and grows out of its head's card.
+   * Captured from the last frame drawn, so a toggle landing mid-way turns
+   * round from where the box is rather than from where it was going.
+   */
+  groupsFrom: Map<number, Box>
+  /**
+   * Groups drawn when this transition began that the new layout no longer
+   * has — their head collapsed away, mostly. Each shrinks into its head (its
+   * ghost, if the head left too) and fades with it.
+   */
+  groupsLeaving: { source: number; from: Box; title: string; ghost: Ghost | null }[]
 }
 
 function progressOf(t: TimedAnimation, now: number): number {
@@ -1137,6 +1151,11 @@ function buildTransition(
    * from either one translates through this same array. See
    * `Transition.edgeQuad`'s docblock. */
   edgeChild: Int32Array,
+  /** SOURCE head -> the group box the last frame drew, and its title. */
+  prevGroupDrawn: ReadonlyMap<number, { box: Box; title: string }>,
+  /** The new layout's groups at rest, and the pruned head of each slot. */
+  groups: FrameGroups | null,
+  groupHeads: Int32Array | null,
 ): Transition {
   // 1. Wherever every old-layout node (and any still-fading ghost) visually
   // is RIGHT NOW, not where it started or where it will settle — this is
@@ -1422,6 +1441,30 @@ function buildTransition(
   // reads the anchor's already-written union box directly, by pruned index,
   // in O(1), no tree walk needed here (the walk already happened once, in
   // `resolveRevealAnchor` above).
+  // Groups, keyed by their head's SOURCE index in the new index space.
+  const groupsFrom = new Map<number, Box>()
+  const groupsLeaving: Transition['groupsLeaving'] = []
+  if (prevGroupDrawn.size > 0) {
+    const current = new Set<number>()
+    if (groups !== null) for (let s = 0; s < groups.count; s++) current.add(visibleToSource[groupHeads![s]!]!)
+    let ghostBySource: Map<number, Ghost> | null = null
+    for (const [old, drawn] of prevGroupDrawn) {
+      const key = sourceRemap === null ? old : (sourceRemap[old] ?? -1)
+      if (key === -1) continue
+      if (current.has(key)) {
+        groupsFrom.set(key, drawn.box)
+        continue
+      }
+      ghostBySource ??= new Map(ghosts.map((g) => [g.source, g]))
+      groupsLeaving.push({
+        source: key,
+        from: drawn.box,
+        title: drawn.title,
+        ghost: ghostBySource.get(key) ?? null,
+      })
+    }
+  }
+
   const prunedCount = visibleToSource.length
   const nodeUnionBoxes = new Float64Array(prunedCount * 4)
   for (let i = 0; i < prunedCount; i++) {
@@ -1474,7 +1517,15 @@ function buildTransition(
     for (let e = 0; e < edgeCount; e++) {
       const child = edgeChild[e]!
       const parentIdx = prunedParent[child]!
-      const childBox = boxAt(nodeUnionBoxes, child)
+      let childBox = boxAt(nodeUnionBoxes, child)
+      // A connector into a group head ends at the group's box, wherever that
+      // box is between where it was and where it is going.
+      const slot = groups === null ? -1 : (groups.slotOf[child] ?? -1)
+      if (slot !== -1) {
+        childBox = unionBox(childBox, boxAt(groups!.boxes, slot))
+        const from = groupsFrom.get(visibleToSource[child]!)
+        if (from !== undefined) childBox = unionBox(childBox, from)
+      }
       const box = parentIdx === -1 ? childBox : unionBox(childBox, boxAt(nodeUnionBoxes, parentIdx))
       writeBox(edgeUnionBoxes, e, box)
       const x1 = box.x + box.w
@@ -1496,6 +1547,8 @@ function buildTransition(
     nodeQuad,
     edgeQuad,
     opening,
+    groupsFrom,
+    groupsLeaving,
   }
 }
 
@@ -1640,6 +1693,13 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   let frameStack: FrameStack | null = null
   /** The group boxes at rest, oriented, for the current layout; `null` when nothing is grouped. */
   let restGroups: FrameGroups | null = null
+  /** Per slot of `restGroups`: the pruned index of the group's head. */
+  let restGroupHeads: Int32Array | null = null
+  /** The groups the last frame drew — `restGroups`, or mid-transition boxes — and each one's head, by SOURCE index. */
+  let drawnGroups: FrameGroups | null = null
+  let drawnGroupSources: number[] = []
+  /** Per slot of `restGroups`: the head's SOURCE index. */
+  let restGroupSources: number[] = []
 
   let camera: Camera = { x: 0, y: 0, k: 1 }
   let viewport = { width: 0, height: 0, dpr: 1 }
@@ -1905,6 +1965,16 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         if (ghost !== undefined) prevGhostDrawn.set(ghost.source, boxAt(ghostDrawBoxes, g))
       }
     }
+    // ...and the group boxes that frame drew, by their head's SOURCE index.
+    const prevGroupDrawn = new Map<number, { box: Box; title: string }>()
+    if (drawnGroups !== null) {
+      for (let s = 0; s < drawnGroups.count; s++) {
+        prevGroupDrawn.set(drawnGroupSources[s]!, {
+          box: boxAt(drawnGroups.boxes, s),
+          title: drawnGroups.titles[s]!,
+        })
+      }
+    }
     const prevVisibleToSource = visibleToSource
     const prevParent = prunedParent
     const prevTransition = transition
@@ -2049,6 +2119,13 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         (i) => sourceGroupTitles![visibleToSource[i]!] ?? '',
       )
     }
+    restGroupHeads = null
+    restGroupSources = []
+    if (restGroups !== null) {
+      restGroupHeads = new Int32Array(restGroups.count)
+      for (let i = 0; i < n; i++) if (restGroups.slotOf[i] !== -1) restGroupHeads[restGroups.slotOf[i]!] = i
+      restGroupSources = Array.from(restGroupHeads, (h) => visibleToSource[h]!)
+    }
     quad = buildQuadTree(boxes, bounds)
     // "Is there more inside this?" — the one question a viewer asks of a node
     // whose children they cannot see, and it has two answers on a wheel that
@@ -2171,6 +2248,9 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         pendingTransitionOpening,
         pendingRemap,
         edgeChild,
+        prevGroupDrawn,
+        restGroups,
+        restGroupHeads,
       )
       renderBoxes = boxes.slice()
     } else {
@@ -2380,6 +2460,8 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     // query returns (near-viewport ghosts) — never by total node count,
     // matching the 50k budget.
     let ghostCount = 0
+    drawnGroups = restGroups
+    drawnGroupSources = restGroupSources
     let revealAlpha: Float32Array | null = null
     let edgeAlpha: Float32Array | null = null
     if (transition !== null) {
@@ -2565,6 +2647,86 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         ghostCount = gcount
       }
       ghostDrawCount = ghostCount
+
+      // Group boxes. Every group, every frame — O(groups), not culled: a box
+      // is one rectangle, and one that runs off screen still has to move with
+      // the cards in the part that is on it. Each follows the same tween as
+      // its head's card: from where it was drawn to where it settles, or, for
+      // one arriving, out of its head's card as that card grows in.
+      const leaving = transition.groupsLeaving
+      if (restGroups !== null || leaving.length > 0) {
+        const current = restGroups === null ? 0 : restGroups.count
+        const total = current + leaving.length
+        const gBoxes = new Float64Array(total * 4)
+        const gAlpha = new Float32Array(total)
+        const gTitles: string[] = []
+        const gSources: number[] = []
+        for (let s = 0; s < current; s++) {
+          const h = restGroupHeads![s]!
+          const src = restGroupSources[s]!
+          const settled = boxAt(restGroups!.boxes, s)
+          const from = transition.groupsFrom.get(src)
+          let alpha = 1
+          let drawn: Box
+          if (from !== undefined) {
+            drawn = lerpBox(from, settled, easing.repositionPos)
+          } else {
+            applyTween(h)
+            const revealed = transition.fromBySource.get(src)?.revealed === true
+            drawn = lerpBox(
+              boxAt(renderBoxes, h),
+              settled,
+              revealed ? easing.emphasisPos : easing.repositionPos,
+            )
+            if (revealed) alpha = easing.emphasisAlpha
+          }
+          writeBox(gBoxes, s, drawn)
+          gAlpha[s] = alpha
+          gTitles.push(restGroups!.titles[s]!)
+          gSources.push(src)
+        }
+        // Leaving groups go after the current ones, so `slotOf` stays the
+        // layout's own; the fills are one translucent colour, which comes out
+        // the same in either order.
+        let count = current
+        for (const group of leaving) {
+          let into: Box | null = null
+          const head = prunedFromSource[group.source] ?? -1
+          if (head !== -1) {
+            applyTween(head)
+            into = boxAt(renderBoxes, head)
+          } else if (group.ghost !== null) {
+            const ghost = group.ghost
+            let to = ghost.from
+            if (ghost.anchor !== -1) {
+              applyTween(ghost.anchor)
+              to = revealOrigin(
+                anchorBoxFor(ghost.anchor),
+                horizontal,
+                exitShapeFor(edgeStyle, frameStack, ghost.anchor),
+                options.rtl,
+                camera.k,
+                columnOf(frameStack, ghost.anchor),
+              )
+            }
+            into = lerpBox(ghost.from, to, easing.emphasisPos)
+          }
+          if (into === null) continue
+          writeBox(gBoxes, count, lerpBox(group.from, into, easing.emphasisPos))
+          gAlpha[count] = easing.ghostAlpha
+          gTitles.push(group.title)
+          gSources.push(group.source)
+          count++
+        }
+        drawnGroups = {
+          boxes: gBoxes,
+          titles: gTitles,
+          alpha: gAlpha,
+          count,
+          slotOf: restGroups === null ? new Int32Array(n).fill(-1) : restGroups.slotOf,
+        }
+        drawnGroupSources = gSources
+      }
     }
     // --- end transition ---
 
@@ -2679,7 +2841,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       edgeStyle,
       stack: frameStack,
       teamBoxes: options.teamBoxes === true && options.layout === 'tidy',
-      groups: restGroups,
+      groups: drawnGroups,
       // `renderSectors` aliases `sectors` outside a focus transition, so this
       // is the final geometry in the steady state and the interpolated
       // geometry while a drill-down is in flight — the same discipline

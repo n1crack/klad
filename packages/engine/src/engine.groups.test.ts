@@ -188,3 +188,131 @@ describe('group boxes in the engine', () => {
     expect(Array.from(last().boxes)).toEqual(Array.from(plain.last().boxes))
   })
 })
+
+/** `TRANSITION_DURATION_MS` in engine.ts, as `engine.test.ts` mirrors it. */
+const TRANSITION_MS = 390
+
+describe('group boxes through expand and collapse', () => {
+  function animated(data: NodeData[], titles: Record<string, string>) {
+    const made = engineWith(data, titles)
+    made.engine.setAnimate(true)
+    const id = (name: string): number => made.tree.idToIndex.get(name)!
+    /** The drawn box of the group `head` starts, this frame. */
+    const groupOf = (head: string): Rect => {
+      const g = made.last().groups!
+      return rectAt(g.boxes, g.slotOf[made.at(head)]!)
+    }
+    const alphaOf = (head: string): number => {
+      const g = made.last().groups!
+      return g.alpha[g.slotOf[made.at(head)]!]!
+    }
+    return { ...made, id, groupOf, alphaOf }
+  }
+  const area = (r: Rect): number => r.w * r.h
+  const inside = (inner: Rect, outer: Rect): boolean =>
+    inner.x >= outer.x - 1e-6 &&
+    inner.y >= outer.y - 1e-6 &&
+    inner.x + inner.w <= outer.x + outer.w + 1e-6 &&
+    inner.y + inner.h <= outer.y + outer.h + 1e-6
+
+  it('grows a group box with its head when it opens', () => {
+    const { engine, id, groupOf } = animated(DATA, { d: 'Design' })
+    engine.setOpen(id('d'), false)
+    engine.render(1000)
+    const closed = groupOf('d')
+    engine.setOpen(id('d'), true)
+    const seen: Rect[] = []
+    for (const p of [0, 0.25, 0.5, 0.75]) {
+      engine.render(1000 + p * TRANSITION_MS)
+      seen.push(groupOf('d'))
+    }
+    engine.render(1000 + TRANSITION_MS + 1)
+    const open = groupOf('d')
+    expect(seen[0]!.w).toBeCloseTo(closed.w, 6)
+    expect(seen[0]!.h).toBeCloseTo(closed.h, 6)
+    for (let k = 1; k < seen.length; k++)
+      expect(area(seen[k]!)).toBeGreaterThanOrEqual(area(seen[k - 1]!) - 1e-6)
+    expect(area(open)).toBeGreaterThan(area(closed))
+  })
+
+  it('keeps the leaving cards inside while a group closes', () => {
+    const { engine, id, groupOf, last } = animated(DATA, { d: 'Design' })
+    engine.render(1000)
+    engine.setOpen(id('d'), false)
+    let checked = 0
+    for (const p of [0, 0.1, 0.25, 0.4, 0.6, 0.8, 0.95]) {
+      engine.render(1000 + p * TRANSITION_MS)
+      const rect = groupOf('d')
+      const f = last()
+      // The ones a viewer can see: a ghost that has faded out has nothing to
+      // keep inside.
+      for (let g = 0; g < f.ghostCount; g++) {
+        if (f.ghostAlpha[g]! <= 0) continue
+        expect(inside(rectAt(f.ghostBoxes, g), rect), `ghost ${g} at ${p}`).toBe(true)
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(0)
+    engine.render(1000 + TRANSITION_MS + 1)
+    const closed = groupOf('d')
+    const { engine: other, id: oid, groupOf: otherGroup } = animated(DATA, { d: 'Design' })
+    other.setOpen(oid('d'), false)
+    other.render(0)
+    expect(closed).toEqual(otherGroup('d'))
+  })
+
+  it('never snaps when the group runs off the screen', () => {
+    const { engine, id, groupOf } = animated(DATA, { d: 'Design' })
+    engine.render(1000)
+    const open = groupOf('d')
+    engine.setViewport(open.w / 2, open.h, 1)
+    engine.setCamera({ x: -open.x, y: -open.y, k: 1 })
+    engine.render(1000)
+    engine.setOpen(id('d'), false)
+    // The transition starts at the first frame after the toggle.
+    engine.render(1000)
+    engine.render(1000 + TRANSITION_MS * 0.75)
+    const mid = groupOf('d')
+    engine.render(1000 + TRANSITION_MS + 1)
+    const closed = groupOf('d')
+    expect(mid.w).toBeLessThan(open.w)
+    expect(mid.w).toBeGreaterThan(closed.w)
+  })
+
+  it('brings a nested group in with its head', () => {
+    const data: NodeData[] = [
+      { id: 'ceo' },
+      { id: 'd', parentId: 'ceo' },
+      { id: 'b', parentId: 'd' },
+      { id: 'a', parentId: 'd' },
+      { id: 'a1', parentId: 'a' },
+      { id: 'a2', parentId: 'a' },
+    ]
+    const { engine, id, groupOf, alphaOf, card } = animated(data, { d: 'Design', a: 'Team' })
+    engine.setOpen(id('d'), false)
+    engine.render(1000)
+    engine.setOpen(id('d'), true)
+    engine.render(1000)
+    expect(groupOf('a')).toEqual(card('a'))
+    expect(alphaOf('a')).toBeLessThan(1)
+    engine.render(1000 + TRANSITION_MS + 1)
+    expect(alphaOf('a')).toBe(1)
+    expect(area(groupOf('a'))).toBeGreaterThan(area(card('a')))
+  })
+
+  it('turns round from where the box is when toggled again mid-way', () => {
+    const { engine, id, groupOf } = animated(DATA, { d: 'Design' })
+    engine.render(1000)
+    engine.setOpen(id('d'), false)
+    const t = 1000 + TRANSITION_MS * 0.8
+    engine.render(t)
+    const before = groupOf('d')
+    engine.setOpen(id('d'), true)
+    engine.render(t)
+    const after = groupOf('d')
+    expect(after.x).toBeCloseTo(before.x, 6)
+    expect(after.y).toBeCloseTo(before.y, 6)
+    expect(after.w).toBeCloseTo(before.w, 6)
+    expect(after.h).toBeCloseTo(before.h, 6)
+  })
+})
