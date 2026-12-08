@@ -110,6 +110,16 @@ export interface EngineOptions {
    * `LayoutOptions.maxRings`. */
   maxRings?: number | undefined
   /**
+   * `tidy`, top-down only: the most columns a stacked parent's children are
+   * split into. `0` or `undefined` (the default) stacks nobody, and the layout
+   * is the plain tidy tree. Which parents stack is the engine's call — those
+   * whose children are mostly leaves; see `layout/stack.ts`.
+   */
+  stackColumns?: number | undefined
+  /** How many cards a stacked column holds before the next one starts.
+   * Defaults to 6. Ignored without `stackColumns`. */
+  stackRows?: number | undefined
+  /**
    * Whether nodes are filled by which top-level branch they belong to, from
    * `Theme.palette`. Omitted, the layout decides: on for `sunburst`, whose
    * sectors have neither position nor connectors to carry structure and so

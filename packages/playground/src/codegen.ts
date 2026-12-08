@@ -101,6 +101,7 @@ function optionsOf(snapshot: ConfigSnapshot): [key: string, value: unknown][] {
     'edgeStyle',
     'layoutStep',
     'rowGap',
+    'stack',
     'maxRings',
     'centre',
     'colourBranches',

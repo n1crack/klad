@@ -5,6 +5,7 @@ import { resolveTheme } from './theme.js'
 import {
   bezierControls,
   edgeAnchors,
+  edgeShapeFor,
   edgeStyleDrawsConnectors,
   hiddenStub,
   LINK_ARROW_END,
@@ -20,7 +21,10 @@ import {
   linkRingRadius,
   linkMarks,
   linkPaths,
+  railPoints,
+  stackedStub,
 } from './edge-geometry.js'
+import type { FrameStack } from './edge-geometry.js'
 import { computeNodeFills, inkOn } from './palette.js'
 import { HIDDEN_DOT_PX, HIDDEN_STUB_PX } from './canvas2d.js'
 import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
@@ -69,6 +73,8 @@ export interface ExportData {
   rtl: boolean
   /** Mirrors `Frame.edgeStyle`: which shape the connectors take. */
   edgeStyle: EdgeStyle
+  /** Mirrors `Frame.stack`: which nodes sit in stacked columns. */
+  stack?: FrameStack | null
   /** Mirrors `Frame.sectors` — polar geometry for a sunburst, `null`
    * otherwise. When present, nodes are exported as arc segments rather than
    * rects, and `boxes` is used only for the bounds it already produced. */
@@ -227,17 +233,56 @@ function clampEdgeCornerRadius(seg0: number, segMid: number, seg2: number, radiu
  * (no recursion), so a 50k-deep chain costs one pass, not one stack frame
  * per level.
  */
+/**
+ * A rail as path data — canvas2d's `traceRail`, corner for corner: repeated
+ * points dropped, straight-through corners skipped, every other corner
+ * rounded by at most half of either run meeting it.
+ */
+function railPath(pts: number[], edgeRadius: number): string {
+  const xs: number[] = []
+  const ys: number[] = []
+  for (let q = 0; q + 1 < pts.length; q += 2) {
+    const x = pts[q]!
+    const y = pts[q + 1]!
+    const last = xs.length - 1
+    if (last >= 0 && Math.abs(xs[last]! - x) < 1e-6 && Math.abs(ys[last]! - y) < 1e-6) continue
+    xs.push(x)
+    ys.push(y)
+  }
+  if (xs.length < 2) return ''
+  let d = `M${fmt(xs[0]!)},${fmt(ys[0]!)}`
+  for (let q = 1; q < xs.length - 1; q++) {
+    const inX = xs[q]! - xs[q - 1]!
+    const inY = ys[q]! - ys[q - 1]!
+    const outX = xs[q + 1]! - xs[q]!
+    const outY = ys[q + 1]! - ys[q]!
+    const inLen = Math.hypot(inX, inY)
+    const outLen = Math.hypot(outX, outY)
+    if (Math.abs(inX * outY - inY * outX) < 1e-6) continue
+    const r = Math.min(edgeRadius, inLen / 2, outLen / 2)
+    if (r <= 0) {
+      d += ` L${fmt(xs[q]!)},${fmt(ys[q]!)}`
+      continue
+    }
+    d +=
+      ` L${fmt(xs[q]! - (inX / inLen) * r)},${fmt(ys[q]! - (inY / inLen) * r)}` +
+      ` Q${fmt(xs[q]!)},${fmt(ys[q]!)} ${fmt(xs[q]! + (outX / outLen) * r)},${fmt(ys[q]! + (outY / outLen) * r)}`
+  }
+  return d + ` L${fmt(xs[xs.length - 1]!)},${fmt(ys[ys.length - 1]!)}`
+}
+
 function buildEdgePath(
   boxes: Float64Array,
   parent: Int32Array,
   horizontal: boolean,
   rtl: boolean,
-  style: EdgeStyle,
+  frameStyle: EdgeStyle,
+  stack: FrameStack | null,
   offsetX: number,
   offsetY: number,
   edgeRadius: number,
 ): string {
-  if (!edgeStyleDrawsConnectors(style)) return ''
+  if (!edgeStyleDrawsConnectors(frameStyle)) return ''
   const n = parent.length
   const parts: string[] = []
   for (let i = 0; i < n; i++) {
@@ -245,6 +290,7 @@ function buildEdgePath(
     if (p === -1) continue
     const io = i * 4
     const po = p * 4
+    const style = edgeShapeFor(frameStyle, stack, i)
     // Same shared anchors the canvas and the culler use — see
     // `render/edge-geometry.ts`. Only the `tiered` elbow's own bend maths is
     // restated below, and svg.test.ts cross-checks it against canvas2d.
@@ -261,6 +307,15 @@ function buildEdgePath(
       boxes[io + 2]!,
       boxes[io + 3]!,
     )
+    if (style === 'rail') {
+      const pts = railPoints(anchors, stack!, rtl)
+      for (let q = 0; q + 1 < pts.length; q += 2) {
+        pts[q] = pts[q]! + offsetX
+        pts[q + 1] = pts[q + 1]! + offsetY
+      }
+      parts.push(railPath(pts, edgeRadius))
+      continue
+    }
     const px = anchors.px + offsetX
     const py = anchors.py + offsetY
     const cx = anchors.cx + offsetX
@@ -539,6 +594,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     horizontal,
     data.rtl,
     data.edgeStyle,
+    data.stack ?? null,
     offsetX,
     offsetY,
     theme.edgeCornerRadius,
@@ -593,6 +649,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
         horizontal,
         data.rtl,
         data.edgeStyle,
+        data.stack ?? null,
         offsetX,
         offsetY,
         theme.edgeCornerRadius,
@@ -681,15 +738,18 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     for (let i = 0; i < n; i++) {
       if (hidden[i] !== 1) continue
       const o = i * 4
-      const stub = hiddenStub(
-        data.edgeStyle,
-        data.horizontal,
-        data.rtl,
-        boxes[o]!,
-        boxes[o + 1]!,
-        boxes[o + 2]!,
-        boxes[o + 3]!,
-      )
+      const stub =
+        data.stack != null && (data.stack.kinds[i] ?? 0) !== 0
+          ? stackedStub(data.rtl, boxes[o]!, boxes[o + 1]!, boxes[o + 2]!, boxes[o + 3]!)
+          : hiddenStub(
+              data.edgeStyle,
+              data.horizontal,
+              data.rtl,
+              boxes[o]!,
+              boxes[o + 1]!,
+              boxes[o + 2]!,
+              boxes[o + 3]!,
+            )
       if (stub === null) continue
       const sx = stub.x + offsetX
       const sy = stub.y + offsetY
@@ -731,6 +791,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
       data.edgeStyle,
       data.horizontal,
       data.rtl,
+      data.stack?.kinds ?? null,
     )
     for (let p = 0; p < paths.length; p++) {
       const d = paths[p]!

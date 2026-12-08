@@ -1,4 +1,5 @@
 import type { EdgeStyle } from './renderer.js'
+import { STACK_CHILD, STACK_NONE } from '../layout/stack.js'
 
 /**
  * The single source of truth for where a connector attaches.
@@ -41,6 +42,70 @@ export interface EdgeAnchors {
 export const FOLDER_SPINE_FRAC = 0.5
 
 /**
+ * A connector's shape: one of the public styles, or `rail` — how a card in a
+ * stacked column is joined to its parent (see `layout/stack.ts`). Not a style
+ * anyone chooses: it is what the layout made of that one edge, so it stays out
+ * of `EdgeStyle`.
+ *
+ * A rail leaves the parent's bottom-centre like a tiered elbow, turns across
+ * at `bus` below it, then runs down the gutter to the left of the column and
+ * steps into the card's leading edge at its middle. Every card in a column
+ * shares the same vertical, so a column reads as one line with a tick per
+ * person — the guide line on a printed org chart.
+ */
+export type EdgeShape = EdgeStyle | 'rail'
+
+/**
+ * What a frame knows about stacked columns: `kinds` per node, as
+ * `LayoutResult.stacked` (0 none, 1 in a column, 2 nested in one), plus the
+ * two distances a rail is drawn with, in world units — see `stackGeometry`.
+ */
+export interface FrameStack {
+  kinds: Uint8Array
+  bus: number
+  gutter: number
+}
+
+/**
+ * The shape of the connector INTO `child`. A chart that draws no connectors
+ * keeps drawing none: stacking changes where cards go, not whether lines do.
+ */
+export function edgeShapeFor(
+  style: EdgeStyle,
+  stack: FrameStack | null | undefined,
+  child: number,
+): EdgeShape {
+  if (stack == null || style === 'none') return style
+  const kind = stack.kinds[child] ?? STACK_NONE
+  if (kind === STACK_NONE) return style
+  return kind === STACK_CHILD ? 'rail' : 'folder'
+}
+
+/**
+ * The shape of the connectors OUT of `node` — what its exit point and its
+ * reveal follow. A card inside a column lists its children under itself, so
+ * it leaves the way a file row does.
+ */
+export function exitShapeFor(
+  style: EdgeStyle,
+  stack: FrameStack | null | undefined,
+  node: number,
+): EdgeStyle {
+  if (stack == null || style === 'none') return style
+  return (stack.kinds[node] ?? STACK_NONE) === STACK_NONE ? style : 'folder'
+}
+
+/**
+ * A rail's corners, in world units: parent, bus, the top of the gutter, the
+ * card's row, the card. `a` from `edgeAnchors('rail', ...)`.
+ */
+export function railPoints(a: EdgeAnchors, stack: FrameStack, rtl: boolean): number[] {
+  const busY = a.py + stack.bus
+  const railX = a.cx + (rtl ? stack.gutter : -stack.gutter) / 2
+  return [a.px, a.py, a.px, busY, railX, busY, railX, a.cy, a.cx, a.cy]
+}
+
+/**
  * Anchors for one connector, by style. `(px, py)` is where it leaves the
  * parent and `(cx, cy)` where it enters the child; what happens BETWEEN them
  * is the drawing code's business (an elbow, a spine, a straight line), but
@@ -50,7 +115,7 @@ export const FOLDER_SPINE_FRAC = 0.5
  * right-to-left file list indents the other way.
  */
 export function edgeAnchors(
-  style: EdgeStyle,
+  style: EdgeShape,
   horizontal: boolean,
   rtl: boolean,
   px0: number,
@@ -81,6 +146,15 @@ export function edgeAnchors(
         cy: cy0 + ch / 2,
       }
     }
+    case 'rail':
+      // Out of the parent like a tiered elbow; into the card's leading edge at
+      // its middle, like a file row. What runs between is `railPoints`.
+      return {
+        px: px0 + pw / 2,
+        py: py0 + ph,
+        cx: rtl ? cx0 + cw : cx0,
+        cy: cy0 + ch / 2,
+      }
     case 'spoke':
       // Centre to centre: the shortest straight line between the two nodes.
       return { px: px0 + pw / 2, py: py0 + ph / 2, cx: cx0 + cw / 2, cy: cy0 + ch / 2 }
@@ -184,6 +258,22 @@ export function hiddenStub(
 }
 
 /**
+ * The "more inside" mark for a card in a stacked column: out of its TRAILING
+ * edge, into the gap beside the column. Under the card is the next card, a
+ * few pixels away, so the mark the rest of the chart hangs below a node would
+ * land on somebody else.
+ */
+export function stackedStub(
+  rtl: boolean,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): { x: number; y: number; dx: number; dy: number } {
+  return rtl ? { x, y: y + h / 2, dx: -1, dy: 0 } : { x: x + w, y: y + h / 2, dx: 1, dy: 0 }
+}
+
+/**
  * False for a style that draws nothing, so the engine can skip building an
  * edge index at all rather than building one and having the renderer ignore
  * it. On a sunburst that saves an O(n) pass and an entire quadtree per
@@ -208,6 +298,23 @@ export function edgeBBox(a: EdgeAnchors): { x: number; y: number; w: number; h: 
   const x1 = a.px > a.cx ? a.px : a.cx
   const y0 = a.py < a.cy ? a.py : a.cy
   const y1 = a.py > a.cy ? a.py : a.cy
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+/** The box a rail stays inside — it reaches out to its gutter, past both anchors. */
+export function railBBox(points: readonly number[]): { x: number; y: number; w: number; h: number } {
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+  for (let q = 0; q + 1 < points.length; q += 2) {
+    const x = points[q]!
+    const y = points[q + 1]!
+    if (x < x0) x0 = x
+    if (x > x1) x1 = x
+    if (y < y0) y0 = y
+    if (y > y1) y1 = y
+  }
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
 
@@ -280,8 +387,12 @@ export function linkPath(
   horizontal: boolean,
   rtl: boolean,
   slot: number,
+  stacked: Uint8Array | null = null,
 ): number[] {
   if (sectors !== null || style === 'spoke') return arcLink(boxes, sectors, from, to)
+  if (stacked !== null && ((stacked[from] ?? 0) !== 0 || (stacked[to] ?? 0) !== 0)) {
+    return stackLink(boxes, from, to, rtl, slot)
+  }
   if (style === 'folder') return listLink(boxes, from, to, rtl, slot)
   return rowLink(boxes, parent, from, to, horizontal, LINK_LANES[slot % LINK_LANES.length]!)
 }
@@ -301,6 +412,7 @@ export function linkPaths(
   style: EdgeStyle,
   horizontal: boolean,
   rtl: boolean,
+  stacked: Uint8Array | null = null,
 ): { paths: number[][]; slots: number[] } {
   const rows = sectors === null && style !== 'spoke' && style !== 'folder'
   const taken = new Map<number, number>()
@@ -316,7 +428,7 @@ export function linkPaths(
       taken.set(key, slot + 1)
     }
     slots.push(slot)
-    paths.push(linkPath(boxes, parent, sectors, from, to, style, horizontal, rtl, slot))
+    paths.push(linkPath(boxes, parent, sectors, from, to, style, horizontal, rtl, slot, stacked))
   }
   return { paths, slots }
 }
@@ -432,6 +544,48 @@ function listLink(boxes: Float64Array, from: number, to: number, rtl: boolean, s
   const reach = Math.min(boxes[f + 3]!, boxes[t + 3]!) * (1 + (slot % 4) * 0.75)
   const x = rtl ? Math.min(fx, tx) - reach : Math.max(fx, tx) + reach
   return [LINK_MOVE, fx, fy, LINK_CUBIC, x, fy, x, ty, tx, ty]
+}
+
+/**
+ * A link with an end in a stacked column (see `layout/stack.ts`). The rows
+ * case would leave or enter such a card through its top or bottom, and the
+ * card above or below it in the column is a few pixels away, so the line
+ * would run through its neighbours. A column card is reached from the side
+ * instead:
+ *
+ * - Both ends in one column: a bracket out beyond the column's trailing edge,
+ *   as in a file list, kept short enough to stay inside the gap before the
+ *   next column.
+ * - Otherwise: out of the side facing the other end, a curve across, and into
+ *   the side facing back — off the middle, toward the other end, like every
+ *   other link port, so it does not land on the rail's tick at the middle.
+ */
+function stackLink(boxes: Float64Array, from: number, to: number, rtl: boolean, slot: number): number[] {
+  const f = from * 4
+  const t = to * 4
+  const fw = boxes[f + 2]!
+  const tw = boxes[t + 2]!
+  const fh = boxes[f + 3]!
+  const th = boxes[t + 3]!
+  const fcx = boxes[f]! + fw / 2
+  const tcx = boxes[t]! + tw / 2
+  const fcy = boxes[f + 1]! + fh / 2
+  const tcy = boxes[t + 1]! + th / 2
+  if (Math.abs(fcx - tcx) < Math.min(fw, tw) / 2) {
+    const fx = rtl ? boxes[f]! : boxes[f]! + fw
+    const tx = rtl ? boxes[t]! : boxes[t]! + tw
+    const reach = Math.min(fh, th) * 0.5 * (1 + (slot % 3) * 0.25)
+    const x = rtl ? Math.min(fx, tx) - reach : Math.max(fx, tx) + reach
+    return [LINK_MOVE, fx, fcy, LINK_CUBIC, x, fcy, x, tcy, tx, tcy]
+  }
+  const dir = tcx > fcx ? 1 : -1
+  const fx = dir > 0 ? boxes[f]! + fw : boxes[f]!
+  const tx = dir > 0 ? boxes[t]! : boxes[t]! + tw
+  const vertical = tcy > fcy ? 1 : tcy < fcy ? -1 : 0
+  const fy = fcy + vertical * fh * LINK_PORT_FROM
+  const ty = tcy - vertical * th * LINK_PORT_TO
+  const pull = Math.max(Math.abs(tx - fx) / 2, Math.min(fh, th) / 2)
+  return [LINK_MOVE, fx, fy, LINK_CUBIC, fx + dir * pull, fy, tx - dir * pull, ty, tx, ty]
 }
 
 /** The wheel case: one quadratic arc. */

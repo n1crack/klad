@@ -5,10 +5,15 @@ import type { DropMode } from './drag/drop-target.js'
 import {
   edgeAnchors,
   edgeBBox,
+  edgeShapeFor,
   edgeStyleDrawsConnectors,
+  exitShapeFor,
   hiddenStub,
   HIDDEN_DOT_PX,
   HIDDEN_STUB_PX,
+  railBBox,
+  railPoints,
+  type FrameStack,
 } from './render/edge-geometry.js'
 import { isSectorVisible } from './render/sector.js'
 import type { ExportData } from './render/svg.js'
@@ -17,6 +22,7 @@ import { wireTreeToTree } from './worker/protocol.js'
 import { pruneToVisible, resolveLinkSet, type LinkStyle } from './visible.js'
 import { edgeStyleForLayout, isPolarLayout, resolveLayout } from './layout/index.js'
 import { hitTestSector } from './layout/sunburst.js'
+import { stackColumnsFor, stackGeometry } from './layout/stack.js'
 import { applyOrientation } from './layout/orientation.js'
 import { buildQuadTree, type QuadTree } from './spatial/quadtree.js'
 import { visibleRect, easeOutCubic, easeInOutCubic } from './viewport.js'
@@ -445,6 +451,7 @@ function buildEdgeIndex(
   horizontal: boolean,
   style: EdgeStyle,
   rtl: boolean,
+  stack: FrameStack | null,
 ): { quad: QuadTree | null; child: Int32Array } {
   // A style that draws nothing needs no index. Skipping here rather than
   // letting the renderer ignore a built one saves an O(pruned count) pass and
@@ -467,21 +474,22 @@ function buildEdgeIndex(
     // Shared with both renderers — see `render/edge-geometry.ts`. This box has
     // to describe the same path canvas2d/svg actually paint, or the culler
     // either drops connectors that are drawn or invents ones that aren't.
-    const box = edgeBBox(
-      edgeAnchors(
-        style,
-        horizontal,
-        rtl,
-        boxes[po]!,
-        boxes[po + 1]!,
-        boxes[po + 2]!,
-        boxes[po + 3]!,
-        boxes[io]!,
-        boxes[io + 1]!,
-        boxes[io + 2]!,
-        boxes[io + 3]!,
-      ),
+    const shape = edgeShapeFor(style, stack, i)
+    const anchors = edgeAnchors(
+      shape,
+      horizontal,
+      rtl,
+      boxes[po]!,
+      boxes[po + 1]!,
+      boxes[po + 2]!,
+      boxes[po + 3]!,
+      boxes[io]!,
+      boxes[io + 1]!,
+      boxes[io + 2]!,
+      boxes[io + 3]!,
     )
+    // A rail reaches out to its gutter, past both of its anchors.
+    const box = shape === 'rail' ? railBBox(railPoints(anchors, stack!, rtl)) : edgeBBox(anchors)
     const o = e * 4
     edgeBoxes[o] = box.x
     edgeBoxes[o + 1] = box.y
@@ -1587,6 +1595,8 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
    * handed to the renderer on every `Frame`, so the drawn path, the cull box
    * and the SVG export are all keyed off one decision. */
   let edgeStyle: EdgeStyle = 'tiered'
+  /** Which nodes the last relayout put in stacked columns — see `Frame.stack`. */
+  let frameStack: FrameStack | null = null
 
   let camera: Camera = { x: 0, y: 0, k: 1 }
   let viewport = { width: 0, height: 0, dpr: 1 }
@@ -1908,6 +1918,14 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     const focusPruned =
       options.focus === undefined || options.focus < 0 ? -1 : (prunedFromSource[options.focus] ?? -1)
 
+    // Stacked columns are a top-down tidy idea: a column is a list read
+    // downward under its parent. Every other layout and orientation ignores
+    // the option rather than drawing columns that run the wrong way.
+    const stackColumns =
+      tidyLayout && options.orientation === 'tb' && (options.stackColumns ?? 0) > 0
+        ? stackColumnsFor(pruned.tree, visibleToSource, sourceTree, sourceUnloaded, options.stackColumns!)
+        : null
+
     const result = resolveLayout(options.layout)(pruned.tree, sizes, {
       spacingX: horizontal ? options.spacingY : options.spacingX,
       spacingY: horizontal ? options.spacingX : options.spacingY,
@@ -1916,9 +1934,16 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       focus: focusPruned,
       maxRings: options.maxRings,
       weights,
+      stack: stackColumns === null ? null : { columns: stackColumns, rows: options.stackRows ?? 6 },
     })
     boxes = result.boxes
     sectors = result.sectors ?? null
+    if (result.stacked === undefined) {
+      frameStack = null
+    } else {
+      const geo = stackGeometry(options.spacingX, options.spacingY)
+      frameStack = { kinds: result.stacked, bus: geo.bus, gutter: geo.gutter }
+    }
 
     // Branch colours. Defaults on for the sunburst — its sectors have no
     // position or connector to carry structure, so colour is the only thing
@@ -2002,7 +2027,15 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     }
 
     edgeStyle = options.edgeStyle ?? edgeStyleForLayout(options.layout)
-    const edgeIndex = buildEdgeIndex(boxes, prunedParent, bounds, horizontal, edgeStyle, options.rtl)
+    const edgeIndex = buildEdgeIndex(
+      boxes,
+      prunedParent,
+      bounds,
+      horizontal,
+      edgeStyle,
+      options.rtl,
+      frameStack,
+    )
     edgeQuad = edgeIndex.quad
     edgeChild = edgeIndex.child
 
@@ -2335,7 +2368,13 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
           // anchor's LIVE position: the parent is often mid-move itself while
           // this runs, and a child starting from where the parent used to be
           // visibly hangs off it.
-          from = revealOrigin(anchorBoxFor(entry.anchor), horizontal, edgeStyle, options.rtl, camera.k)
+          from = revealOrigin(
+            anchorBoxFor(entry.anchor),
+            horizontal,
+            exitShapeFor(edgeStyle, frameStack, entry.anchor),
+            options.rtl,
+            camera.k,
+          )
         }
         writeBox(renderBoxes, idx, lerpBox(from, settled, easing.emphasisPos))
       }
@@ -2429,7 +2468,13 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
             // collapsing ghost leaves the way it arrived, sliding back behind
             // the mark on its surviving ancestor rather than shrinking into a
             // point somewhere under the middle of it.
-            to = revealOrigin(anchorBoxFor(ghost.anchor), horizontal, edgeStyle, options.rtl, camera.k)
+            to = revealOrigin(
+              anchorBoxFor(ghost.anchor),
+              horizontal,
+              exitShapeFor(edgeStyle, frameStack, ghost.anchor),
+              options.rtl,
+              camera.k,
+            )
           }
           writeBox(ghostDrawBoxes, g, lerpBox(ghost.from, to, easing.emphasisPos))
           ghostDrawAlpha[g] = easing.ghostAlpha
@@ -2549,6 +2594,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       dpr: viewport.dpr,
       tier,
       edgeStyle,
+      stack: frameStack,
       // `renderSectors` aliases `sectors` outside a focus transition, so this
       // is the final geometry in the steady state and the interpolated
       // geometry while a drill-down is in flight — the same discipline
@@ -2754,6 +2800,8 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         next.layoutStep !== options.layoutStep ||
         next.rowGap !== options.rowGap ||
         next.maxRings !== options.maxRings ||
+        next.stackColumns !== options.stackColumns ||
+        next.stackRows !== options.stackRows ||
         next.colourBranches !== options.colourBranches ||
         next.focus !== options.focus
       ) {
@@ -2972,6 +3020,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         branchDepth,
         branchShift,
         edgeStyle,
+        stack: frameStack,
         rtl: options.rtl,
         horizontal:
           options.layout === 'tidy' && (options.orientation === 'lr' || options.orientation === 'rl'),

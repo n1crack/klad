@@ -50,6 +50,7 @@ export type {
   Orientation,
   SearchResult,
   Size,
+  StackOptions,
   ToBlobOptions,
   Warning,
   ZoomLimits,

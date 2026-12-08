@@ -1,4 +1,5 @@
 import type { DropMode } from '../drag/drop-target.js'
+import type { FrameStack } from './edge-geometry.js'
 import type { Camera } from '../viewport.js'
 import type { LodTier } from './lod.js'
 import type { Theme } from './theme.js'
@@ -167,6 +168,12 @@ export interface Frame {
   /** How to shape a connector between a parent and child — see `EdgeStyle`.
    * Fixed by the layout, resolved once per relayout by the engine. */
   edgeStyle: EdgeStyle
+  /**
+   * Which nodes sit in a stacked column, and the distances its rail is drawn
+   * with — see `FrameStack`. `null` (or absent) when nothing is stacked, which
+   * leaves every connector the `edgeStyle` above.
+   */
+  stack?: FrameStack | null
   /**
    * Polar geometry for a sunburst — `[cx, cy, innerR, outerR, a0, a1]` per node
    * index, in world units — or `null` for every rectangular layout. When

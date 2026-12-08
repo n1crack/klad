@@ -29,6 +29,38 @@ Its width grows with the widest level, which for a real org chart is usually
 the bottom one. A few hundred nodes is already thousands of pixels across, so
 pair it with the minimap and `fitSubtree`.
 
+### Teams as columns
+
+That bottom level is mostly people with nobody under them, and a printed org
+chart does not draw them in a row: it lists each team in a column or two under
+its manager, with a guide line down the side. `stack` does the same.
+
+```ts
+createKlad(host, { data, stack: true }) // up to 3 columns of up to 6
+createKlad(host, { data, stack: 2 }) // up to 2 columns
+createKlad(host, { data, stack: { columns: 4, rows: 8 } })
+```
+
+- **Who stacks** is decided for you: a node whose children are mostly leaves —
+  no children of their own, and none still to load. A director whose reports
+  are managers keeps the usual row, so the upper levels read exactly as
+  before. The rule reads the whole tree, not what is open, so opening and
+  closing never turns a column back into a row.
+- **How many columns**: as few as the team needs. With six rows, four people
+  are one column, eleven are 6 + 5, twenty are 7 + 7 + 6 — filled downward,
+  then across.
+- **Someone in a column with a team of their own** lists it under themselves
+  when opened, indented, in the same column. The column grows longer and the
+  order around it stays put; a column to its right moves over by one indent.
+- **Roots** are laid out as always, side by side, each with its own columns.
+
+The spacing follows `spacing`: the gap between cards in a column is
+three-quarters of `spacing.x`, so a tighter chart gets tighter columns. Drag
+and drop treats a column like a list — the top and bottom edges of a card mean
+"before" and "after". A [link](/api/options#links-across-the-tree) to a card in a column
+reaches it from the side, so it never runs through the cards above and below. Off by default, and off it changes nothing. Other
+orientations ignore it, as do `file` and `sunburst`.
+
 ## file
 
 One indented row per node, with folder guide lines down the indent gutter.

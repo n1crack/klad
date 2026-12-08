@@ -1,5 +1,6 @@
 import type { Tree } from '../tree.js'
 import type { LayoutOptions, LayoutResult } from './types.js'
+import { layoutStacked } from './stack.js'
 
 // Re-exported so the 1.0 import path (`from './layout/tidy.js'`) keeps
 // resolving these types after they moved to the shared `types.js` the layout
@@ -14,8 +15,17 @@ const NONE = -1
  *
  * A virtual super-root is not allocated. Instead a forest is laid out by
  * treating the roots as siblings via the same separation pass.
+ *
+ * With `opts.stack`, the parents it names draw their children in columns
+ * instead of a row — see `stack.ts`. Without it, or when it names nobody,
+ * this is the plain algorithm below and nothing else.
  */
 export function layout(tree: Tree, sizes: Float64Array, opts: LayoutOptions): LayoutResult {
+  if (opts.stack !== undefined && opts.stack !== null) return layoutStacked(tree, sizes, opts, tidy)
+  return tidy(tree, sizes, opts)
+}
+
+function tidy(tree: Tree, sizes: Float64Array, opts: LayoutOptions): LayoutResult {
   const n = tree.count
   const boxes = new Float64Array(n * 4)
   if (n === 0) {

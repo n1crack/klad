@@ -5,8 +5,11 @@ import { easeOutCubic } from '../viewport.js'
 import {
   bezierControls,
   edgeAnchors,
+  edgeShapeFor,
   edgeStyleDrawsConnectors,
   hiddenStub,
+  railPoints,
+  stackedStub,
   HIDDEN_DOT_PX,
   HIDDEN_STUB_PX,
   LINK_ARROW_END,
@@ -540,15 +543,56 @@ export function createCanvas2DRenderer(
       calls.edgeStrokes += 1
     }
 
+    /**
+     * A rail (see `EdgeShape`), already in screen space: straight runs, each
+     * corner rounded like an elbow's — never by more than half of either run
+     * meeting it, so two bends close together cannot overlap. A corner whose
+     * runs carry on in the same direction is no corner and is skipped, which
+     * is the trunk of a column straight under its parent.
+     */
+    const traceRail = (pts: number[]): void => {
+      // Drop repeated points: a zero-length run has no direction to bend from.
+      const xs: number[] = []
+      const ys: number[] = []
+      for (let q = 0; q + 1 < pts.length; q += 2) {
+        const x = pts[q]!
+        const y = pts[q + 1]!
+        const last = xs.length - 1
+        if (last >= 0 && Math.abs(xs[last]! - x) < 1e-6 && Math.abs(ys[last]! - y) < 1e-6) continue
+        xs.push(x)
+        ys.push(y)
+      }
+      if (xs.length < 2) return
+      ctx.moveTo(xs[0]!, ys[0]!)
+      for (let q = 1; q < xs.length - 1; q++) {
+        const inX = xs[q]! - xs[q - 1]!
+        const inY = ys[q]! - ys[q - 1]!
+        const outX = xs[q + 1]! - xs[q]!
+        const outY = ys[q + 1]! - ys[q]!
+        const inLen = Math.hypot(inX, inY)
+        const outLen = Math.hypot(outX, outY)
+        if (Math.abs(inX * outY - inY * outX) < 1e-6) continue
+        const r = Math.min(edgeRadius, inLen / 2, outLen / 2)
+        if (r <= 0) {
+          ctx.lineTo(xs[q]!, ys[q]!)
+          continue
+        }
+        ctx.lineTo(xs[q]! - (inX / inLen) * r, ys[q]! - (inY / inLen) * r)
+        bend(xs[q]!, ys[q]!, xs[q]! + (outX / outLen) * r, ys[q]! + (outY / outLen) * r, r)
+      }
+      ctx.lineTo(xs[xs.length - 1]!, ys[ys.length - 1]!)
+    }
+
     const traceEdge = (i: number, p: number): void => {
       const io = i * 4
       const po = p * 4
-      if (frame.edgeStyle !== 'tiered') {
+      const style = edgeShapeFor(frame.edgeStyle, frame.stack, i)
+      if (style !== 'tiered') {
         // Anchors from the shared source (`edge-geometry.ts`), so the drawn
         // path, the engine's cull box and the SVG export cannot disagree about
         // where a connector starts and ends.
         const a = edgeAnchors(
-          frame.edgeStyle,
+          style,
           frame.horizontal,
           frame.rtl,
           boxes[po]!,
@@ -560,12 +604,21 @@ export function createCanvas2DRenderer(
           boxes[io + 2]!,
           boxes[io + 3]!,
         )
+        if (style === 'rail') {
+          const pts = railPoints(a, frame.stack!, frame.rtl)
+          for (let q = 0; q + 1 < pts.length; q += 2) {
+            pts[q] = pts[q]! * k + camera.x
+            pts[q + 1] = pts[q + 1]! * k + camera.y
+          }
+          traceRail(pts)
+          return
+        }
         const px = a.px * k + camera.x
         const py = a.py * k + camera.y
         const cx = a.cx * k + camera.x
         const cy = a.cy * k + camera.y
         ctx.moveTo(px, py)
-        if (frame.edgeStyle === 'bezier') {
+        if (style === 'bezier') {
           // Control points from the shared source, for the same reason the
           // anchors are: the SVG export draws this curve too, and the two
           // have to be the same curve.
@@ -578,7 +631,7 @@ export function createCanvas2DRenderer(
             cx,
             cy,
           )
-        } else if (frame.edgeStyle === 'spoke') {
+        } else if (style === 'spoke') {
           // Centre to centre, straight: the shortest path between the two
           // nodes, with nothing gained by bending it.
           ctx.lineTo(cx, cy)
@@ -941,8 +994,9 @@ export function createCanvas2DRenderer(
           const i = edges[n]!
           const p = parent[i]!
           if (p === -1) continue
+          const shape = edgeShapeFor(frame.edgeStyle, frame.stack, i)
           const a = edgeAnchors(
-            frame.edgeStyle,
+            shape,
             frame.horizontal,
             frame.rtl,
             boxes[p * 4]!,
@@ -962,7 +1016,11 @@ export function createCanvas2DRenderer(
           // The connector's corners: an elbow through the middle of the gap
           // for rows, down the gutter then across for a file list, straight
           // otherwise (a curve by its chord).
-          if (frame.edgeStyle === 'bezier') {
+          if (shape === 'rail') {
+            const rail = railPoints(a, frame.stack!, frame.rtl)
+            for (let q = 0; q + 1 < rail.length; q += 2)
+              pts.push(rail[q]! * k + camera.x, rail[q + 1]! * k + camera.y)
+          } else if (shape === 'bezier') {
             // The curve itself, sampled, so the arrow lands on the line drawn.
             const c = bezierControls(a, frame.horizontal)
             const c1x = c.c1x * k + camera.x
@@ -977,7 +1035,7 @@ export function createCanvas2DRenderer(
                 u * u * u * py + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * cy,
               )
             }
-          } else if (frame.edgeStyle === 'tiered') {
+          } else if (shape === 'tiered') {
             if (frame.horizontal) {
               const mx = (px + cx) / 2
               pts.push(px, py, mx, py, mx, cy, cx, cy)
@@ -985,7 +1043,7 @@ export function createCanvas2DRenderer(
               const my = (py + cy) / 2
               pts.push(px, py, px, my, cx, my, cx, cy)
             }
-          } else if (frame.edgeStyle === 'folder') pts.push(px, py, px, cy, cx, cy)
+          } else if (shape === 'folder') pts.push(px, py, px, cy, cx, cy)
           else pts.push(px, py, cx, cy)
           offscreenEndArrows(out, pts, viewW, viewH, size, seen, `e${i}`, turnArrow)
         }
@@ -1206,6 +1264,7 @@ export function createCanvas2DRenderer(
         frame.edgeStyle,
         frame.horizontal,
         frame.rtl,
+        frame.stack?.kinds ?? null,
       )
       // One stroke per colour: every link in the theme's colour together, and
       // each group a link's own `color` makes on its own.
@@ -1494,15 +1553,20 @@ export function createCanvas2DRenderer(
           // drawn — and it is the ONLY thing on a tidy or file chart that says
           // so at a zoom where the cards are gone and there is no toggle
           // button to notice.
-          const stub = hiddenStub(
-            frame.edgeStyle,
-            frame.horizontal,
-            frame.rtl,
-            boxes[i * 4]!,
-            boxes[i * 4 + 1]!,
-            boxes[i * 4 + 2]!,
-            boxes[i * 4 + 3]!,
-          )
+          // A card in a stacked column marks it out of its side instead —
+          // see `stackedStub`.
+          const inStack = frame.stack != null && (frame.stack.kinds[i] ?? 0) !== 0
+          const stub = inStack
+            ? stackedStub(frame.rtl, boxes[i * 4]!, boxes[i * 4 + 1]!, boxes[i * 4 + 2]!, boxes[i * 4 + 3]!)
+            : hiddenStub(
+                frame.edgeStyle,
+                frame.horizontal,
+                frame.rtl,
+                boxes[i * 4]!,
+                boxes[i * 4 + 1]!,
+                boxes[i * 4 + 2]!,
+                boxes[i * 4 + 3]!,
+              )
           if (stub === null) continue
           // Screen-space length, so the mark stays the same size however far
           // out the camera is — a world-length stub would vanish at the zoom
@@ -1631,7 +1695,10 @@ export function createCanvas2DRenderer(
         const y = boxes[o + 1]! * k + camera.y
         const w = boxes[o + 2]! * k
         const h = boxes[o + 3]! * k
-        const along = frame.edgeStyle === 'folder' || frame.horizontal ? 'y' : 'x'
+        // A card in a stacked column has its siblings above and below it, like
+        // a row in a file list.
+        const inStack = frame.stack != null && (frame.stack.kinds[i] ?? 0) !== 0
+        const along = frame.edgeStyle === 'folder' || frame.horizontal || inStack ? 'y' : 'x'
         const after = frame.dropMode === 'after'
         ctx.beginPath()
         if (along === 'y') {

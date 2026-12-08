@@ -6756,3 +6756,111 @@ describe('links', () => {
     chart.destroy()
   })
 })
+
+describe('stack', () => {
+  // A manager of four people, and a director over that manager and one more
+  // manager — the director's reports have reports, so only the teams stack.
+  const TEAM = [
+    { id: 'dir', name: 'Dir' },
+    { id: 'm1', parentId: 'dir', name: 'M1' },
+    { id: 'm2', parentId: 'dir', name: 'M2' },
+    { id: 'a1', parentId: 'm1', name: 'A1' },
+    { id: 'a2', parentId: 'm1', name: 'A2' },
+    { id: 'a3', parentId: 'm1', name: 'A3' },
+    { id: 'a4', parentId: 'm1', name: 'A4' },
+    { id: 'b1', parentId: 'm2', name: 'B1' },
+  ]
+  const named = (el: HTMLElement, ctx: { item: { name?: unknown } }) => {
+    el.textContent = String(ctx.item.name ?? '')
+  }
+  const cardRect = (id: string): DOMRect =>
+    document.querySelector<HTMLElement>(`.klad-overlay-node[data-klad-id="${id}"]`)!.getBoundingClientRect()
+
+  it('changes nothing when off, and lays a team out as a column when on', async () => {
+    const off = make({ data: TEAM })
+    await nextFrame()
+    await settle()
+    const plain = off.api.toSVG()
+    off.destroy()
+
+    const unset = make({ data: TEAM, stack: false })
+    await nextFrame()
+    await settle()
+    expect(unset.api.toSVG()).toEqual(plain)
+    unset.destroy()
+
+    const on = make({ data: TEAM, stack: true, renderNode: named })
+    await nextFrame()
+    await settle()
+    expect(on.api.toSVG()).not.toEqual(plain)
+    // One column: every member of the team shares a left edge, one under the next.
+    const a1 = cardRect('a1')
+    const a2 = cardRect('a2')
+    expect(Math.abs(a1.left - a2.left)).toBeLessThan(0.5)
+    expect(a2.top).toBeGreaterThan(a1.bottom)
+    // The director's reports still sit side by side.
+    expect(Math.abs(cardRect('m1').top - cardRect('m2').top)).toBeLessThan(0.5)
+    on.destroy()
+  })
+
+  it('can be switched live, and says so in layoutChange', async () => {
+    const chart = make({ data: TEAM })
+    const seen: LayoutSettings[] = []
+    chart.on('layoutChange', (event) => seen.push(event.settings))
+    await nextFrame()
+    await settle()
+    const plain = chart.api.toSVG()
+    chart.api.setLayoutOptions({ stack: { columns: 2, rows: 2 } })
+    await nextFrame()
+    await settle()
+    expect(chart.api.toSVG()).not.toEqual(plain)
+    expect(seen.at(-1)?.stack).toEqual({ columns: 2, rows: 2 })
+    chart.api.setLayoutOptions({ stack: undefined })
+    await nextFrame()
+    await settle()
+    expect(chart.api.toSVG()).toEqual(plain)
+    chart.destroy()
+  })
+
+  it('reads the top edge of a card in a column as "before"', async () => {
+    const dropped: { ids: string[]; parentId: string | null; mode: string }[] = []
+    const chart = make({ data: TEAM, stack: true, dragAndDrop: true, renderNode: named })
+    chart.on('nodeDrop', ({ ids, parentId, mode }) => dropped.push({ ids, parentId, mode }))
+    await nextFrame()
+    await settle()
+
+    const host = document.querySelector<HTMLElement>('.klad-overlay-node')!.parentElement!
+    const rect = host.getBoundingClientRect()
+    const from = cardRect('a4')
+    const target = cardRect('a2')
+    // Dead centre across, a sliver below the top edge: on a row of cards that
+    // is "into"; in a column it is the slot above.
+    const start = { x: from.left + from.width / 2 - rect.left, y: from.top + from.height / 2 - rect.top }
+    const end = {
+      x: target.left + target.width / 2 - rect.left,
+      y: target.top + target.height * 0.1 - rect.top,
+    }
+    const at = (p: { x: number; y: number }) => ({
+      clientX: rect.left + p.x,
+      clientY: rect.top + p.y,
+      pointerId: 1,
+      button: 0,
+      bubbles: true,
+    })
+    host.dispatchEvent(new PointerEvent('pointerdown', at(start)))
+    for (let s = 1; s <= 5; s++) {
+      const p = { x: start.x + ((end.x - start.x) * s) / 5, y: start.y + ((end.y - start.y) * s) / 5 }
+      window.dispatchEvent(new PointerEvent('pointermove', at(p)))
+      await nextFrame()
+    }
+    window.dispatchEvent(new PointerEvent('pointerup', at(end)))
+    await nextFrame()
+    await nextFrame()
+    await settleTransition()
+
+    expect(dropped.length).toBe(1)
+    expect(dropped[0]!.mode).toBe('before')
+    expect(dropped[0]!.parentId).toBe('m1')
+    chart.destroy()
+  })
+})

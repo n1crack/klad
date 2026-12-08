@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { normalize } from '../tree.js'
 import { layout } from './tidy.js'
+import { stackColumnsFor } from './stack.js'
 import type { NodeData } from '../types.js'
 
 // `performance` is available in browsers, Web Workers, and Node, but this
@@ -88,6 +89,33 @@ describe('layout performance budget', () => {
     const elapsed = performance.now() - start
 
     expect(tree.count).toBe(50_000)
+    expect(elapsed).toBeLessThan(400)
+  })
+
+  it('stays inside the same budget with stacked columns, deciding who stacks included', () => {
+    const tree = normalize(build50k())
+    const sizes = new Float64Array(tree.count * 2)
+    for (let i = 0; i < tree.count; i++) {
+      sizes[i * 2] = 160 + (i % 7) * 24
+      sizes[i * 2 + 1] = 48 + (i % 11) * 12
+    }
+    const toSource = Int32Array.from({ length: tree.count }, (_, i) => i)
+    const run = () => {
+      const columns = stackColumnsFor(tree, toSource, tree, null, 3)
+      return layout(tree, sizes, {
+        spacingX: 16,
+        spacingY: 48,
+        stack: columns === null ? null : { columns, rows: 6 },
+      })
+    }
+    run()
+
+    const start = performance.now()
+    const result = run()
+    const elapsed = performance.now() - start
+
+    // The bushy core's last full level is all leaves, so most of it stacks.
+    expect(result.stacked).toBeDefined()
     expect(elapsed).toBeLessThan(400)
   })
 })

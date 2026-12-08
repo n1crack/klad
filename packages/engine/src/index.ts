@@ -21,6 +21,17 @@ export type { LayoutName } from './layout/index.js'
 export { LAYOUTS, edgeStyleForLayout, isPolarLayout, resolveLayout } from './layout/index.js'
 export { file } from './layout/file.js'
 export { hitTestSector, sunburst } from './layout/sunburst.js'
+export type { StackGeometry, StackLayout } from './layout/stack.js'
+export {
+  isInStack,
+  layoutStacked,
+  STACK_CHILD,
+  STACK_NESTED,
+  STACK_NONE,
+  stackColumnsFor,
+  stackGeometry,
+  stacksByDefault,
+} from './layout/stack.js'
 
 export type { DropMode, DropTarget } from './drag/drop-target.js'
 export { dropPosition, isDropAllowed, resolveDropMode, subtreeMask } from './drag/drop-target.js'
@@ -79,6 +90,7 @@ export type {
 export { createCanvas2DRenderer } from './render/canvas2d.js'
 export type { ExportData, SvgExportOptions } from './render/svg.js'
 export { escapeXml, toSVG } from './render/svg.js'
+export type { FrameStack } from './render/edge-geometry.js'
 export { LINK_ARROW_END, LINK_ARROW_START, LINK_EDGE_TURN_FRAMES_S } from './render/edge-geometry.js'
 
 export type { ChartEngine, LinkStyle } from './engine.js'

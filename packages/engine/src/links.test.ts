@@ -334,3 +334,37 @@ describe('linkLabelPoint', () => {
     expect(linkLabelPoint(d, 0.5, 0, 50, 1000, 100)).toBe(null)
   })
 })
+
+describe('a link with an end in a stacked column', () => {
+  // A head over one column of three cards, plus a card in a second column.
+  // [x, y, w, h] per node: 0 head, 1-3 column one, 4 column two.
+  const boxes = Float64Array.from([
+    100, 0, 100, 40, 16, 88, 100, 40, 16, 140, 100, 40, 16, 192, 100, 40, 148, 88, 100, 40,
+  ])
+  const parent = Int32Array.from([-1, 0, 0, 0, 0])
+  const stacked = Uint8Array.from([0, 1, 1, 1, 1])
+
+  it('brackets two cards of one column beside it, never through the card between them', () => {
+    const d = linkPath(boxes, parent, null, 1, 3, 'tiered', false, false, 0, stacked)
+    expect(d[0]).toBe(LINK_MOVE)
+    // Leaves and enters on the trailing edge, at each card's middle.
+    expect([d[1], d[2]]).toEqual([116, 108])
+    expect(d.slice(-2)).toEqual([116, 212])
+    // The bulge stays right of the column, inside the gap before the next one.
+    const bulge = Math.max(d[4]!, d[6]!)
+    expect(bulge).toBeGreaterThan(116)
+    expect(bulge).toBeLessThan(148)
+  })
+
+  it('crosses between columns side to side', () => {
+    const d = linkPath(boxes, parent, null, 3, 4, 'tiered', false, false, 0, stacked)
+    expect(d[1]).toBe(116) // out of the right side of the lower-left card
+    expect(d[d.length - 2]).toBe(148) // into the left side of the other one
+  })
+
+  it('routes as before when no end is stacked', () => {
+    const plain = linkPath(boxes, parent, null, 1, 4, 'tiered', false, false, 0)
+    const none = linkPath(boxes, parent, null, 1, 4, 'tiered', false, false, 0, new Uint8Array(5))
+    expect(none).toEqual(plain)
+  })
+})

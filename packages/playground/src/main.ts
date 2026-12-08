@@ -549,6 +549,17 @@ function syncLayoutKnobs(example: Example, layout: LayoutName): void {
           spacing: { ...layoutState.spacing, y: v },
         }),
       ),
+      // `stack`: teams as columns under their manager. 0 is off — the option
+      // left out, not a column count of nothing.
+      layoutRange(
+        'Team columns',
+        'layout-stack',
+        { min: 0, max: 4, step: 1 },
+        typeof layoutState.stack === 'number' ? layoutState.stack : layoutState.stack === true ? 3 : 0,
+        (v) => ({
+          stack: v === 0 ? undefined : v,
+        }),
+      ),
     )
   }
 

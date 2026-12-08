@@ -57,6 +57,9 @@ Vue and React the options are the same, passed to a `<Klad>` component. See
 - **Restructuring.** Turn on drag and drop to move a person or a whole team
   under a new manager, and save each move to your server.
   See [Drag and drop](/guide/drag-and-drop).
+- **Teams as columns.** List each team in a column or two under its manager,
+  the way a printed org chart does, instead of one long row of cards.
+  See [Teams as columns](/guide/layouts#teams-as-columns).
 - **Managers with hundreds of reports.** Cap a wide level and keep it readable.
   See [Very wide levels](/guide/wide-levels).
 - **Loading on demand.** Fetch a department the first time someone opens it.

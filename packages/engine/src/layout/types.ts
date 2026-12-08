@@ -1,5 +1,6 @@
 import type { Tree } from '../tree.js'
 import type { Bounds } from '../types.js'
+import type { StackLayout } from './stack.js'
 
 export interface LayoutOptions {
   /** Minimum horizontal gap between adjacent boxes (tidy). */
@@ -54,6 +55,12 @@ export interface LayoutOptions {
    * enough that the outermost ring is still thick enough to carry a label.
    */
   maxRings?: number | undefined
+  /**
+   * `tidy` only: the parents whose children are drawn in columns rather than
+   * a row, and how tall a column gets — see `stack.ts`. Omitted or `null`,
+   * nobody stacks and the layout is exactly the plain tidy tree.
+   */
+  stack?: StackLayout | null | undefined
 }
 
 export interface LayoutResult {
@@ -71,6 +78,14 @@ export interface LayoutResult {
    * every rectangular layout.
    */
   sectors?: Float64Array | undefined
+  /**
+   * Per node, what stacking made of it: `0` nothing, `1` a direct child of a
+   * stacked parent, sitting in one of its columns, `2` deeper inside a column,
+   * listed under its own parent. Absent when nothing stacked, which is every
+   * layout but a `tidy` one asked to. The connectors read it — a card in a
+   * column is joined by a rail down its side, not an elbow into its top.
+   */
+  stacked?: Uint8Array | undefined
 }
 
 /**

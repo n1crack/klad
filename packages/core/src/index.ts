@@ -10,7 +10,10 @@ import {
   edgeStyleForLayout,
   type EdgeStyle,
   isPolarLayout,
+  isInStack,
   resolveLayout,
+  stackColumnsFor,
+  stackGeometry,
   createTextMeasurer,
   DEFAULT_LOD,
   easeInOutCubic,
@@ -237,6 +240,33 @@ export interface Link {
   color?: string
 }
 
+/**
+ * How `Options.stack` arranges a stacked parent's children.
+ */
+export interface StackOptions {
+  /**
+   * The most columns the children are split into. Default 3. A team that
+   * fits in fewer rows than `rows` uses one column, whatever this says.
+   */
+  columns?: number
+  /**
+   * How many cards a column holds before the next one starts. Default 6.
+   * The children are then spread evenly over the columns that takes — twenty
+   * people in up to three columns come out 7 + 7 + 6.
+   */
+  rows?: number
+}
+
+/** `Options.stack` as the engine takes it: two numbers, `0` columns for off. */
+function resolveStack(stack: Options['stack']): { stackColumns: number; stackRows: number } {
+  const whole = (value: number | undefined, fallback: number, max: number): number =>
+    value !== undefined && Number.isFinite(value) && value >= 1 ? Math.min(max, Math.floor(value)) : fallback
+  if (stack === undefined || stack === false) return { stackColumns: 0, stackRows: 6 }
+  if (stack === true) return { stackColumns: 3, stackRows: 6 }
+  if (typeof stack === 'number') return { stackColumns: whole(stack, 0, 255), stackRows: 6 }
+  return { stackColumns: whole(stack.columns, 3, 255), stackRows: whole(stack.rows, 6, 10_000) }
+}
+
 /** `Options.links` mapped onto the current tree, as the engine takes it. */
 interface SourceLinks {
   pairs: Int32Array
@@ -322,6 +352,26 @@ export interface Options {
   layoutStep?: number
   /** `file` only: the gap between consecutive rows. Defaults to `spacing.y`. */
   rowGap?: number
+  /**
+   * `tidy`, top-down only: draws a team as short columns of cards under its
+   * manager instead of one long row — the way a printed org chart lists the
+   * people at the bottom of each branch.
+   *
+   * `true` uses up to 3 columns of up to 6 cards; a number sets the most
+   * columns; `{ columns, rows }` sets both. Off by default, and off it changes
+   * nothing at all.
+   *
+   * Which parents stack is decided for you: those whose children are mostly
+   * leaves (no children of their own, and none still to load). A manager of
+   * managers keeps the usual row, so the upper levels read as before.
+   *
+   * Opening someone inside a column lists their own children under them, in
+   * the same column, indented — the column grows longer and nobody else
+   * changes order. Other orientations and layouts ignore this option.
+   */
+  // `| undefined` explicitly, under `exactOptionalPropertyTypes`, so
+  // `setLayoutOptions({ stack: undefined })` can turn it back off.
+  stack?: boolean | number | StackOptions | undefined
   /**
    * `sunburst` only: the id of the node at the centre of the wheel, or `null`
    * (the default) for the root.
@@ -1432,6 +1482,7 @@ export type LayoutSettings = Pick<
   | 'edgeStyle'
   | 'layoutStep'
   | 'rowGap'
+  | 'stack'
   | 'maxRings'
   | 'colourBranches'
   | 'spacing'
@@ -2141,6 +2192,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       edgeStyle: currentOptions.edgeStyle,
       layoutStep: currentOptions.layoutStep,
       rowGap: currentOptions.rowGap,
+      ...resolveStack(currentOptions.stack),
       maxRings: currentOptions.maxRings,
       colourBranches: currentOptions.colourBranches,
       // Resolved here rather than in the engine because the engine addresses
@@ -2319,6 +2371,13 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    * longer exists.
    */
   let dragMask: Uint8Array | null = null
+  /**
+   * The unloaded mask as it stood when the drag began, for telling whether a
+   * hovered card sits in a stacked column — see `onDragMove`. `undefined`
+   * until a drag over a stacked chart first needs it, so a drag anywhere
+   * else never asks `mayHaveChildren` about every node.
+   */
+  let dragUnloaded: Uint8Array | null | undefined
   /** What the preview is currently showing — mirrored here because the engine
    * takes it as three arguments and `onDragEnd` needs to read back what the
    * last move decided. */
@@ -2415,6 +2474,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   const teardownDrag = (): void => {
     dragIds = []
     dragMask = null
+    dragUnloaded = undefined
     // Keyed by target index, and the next gesture may well start over the
     // same node with a different selection in hand.
     ruleCache = null
@@ -3747,6 +3807,12 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     const spacingX = currentOptions.spacing?.x ?? 16
     const spacingY = currentOptions.spacing?.y ?? 48
     const centre = centreIndex()
+    // Stacked columns, by the engine's own rule — see `relayout` there.
+    const { stackColumns, stackRows } = resolveStack(currentOptions.stack)
+    const stackCols =
+      tidyLayout && orientation === 'tb' && stackColumns > 0
+        ? stackColumnsFor(visible.tree, visible.toSource, tree, unloadedMask(), stackColumns)
+        : null
     const result = resolveLayout(layoutName)(visible.tree, sizes, {
       spacingX: horizontal ? spacingY : spacingX,
       spacingY: horizontal ? spacingX : spacingY,
@@ -3755,7 +3821,9 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       focus: centre === -1 ? -1 : (visible.fromSource[centre] ?? -1),
       maxRings: currentOptions.maxRings,
       weights,
+      stack: stackCols === null ? null : { columns: stackCols, rows: stackRows },
     })
+    const stackGeo = stackGeometry(spacingX, spacingY)
     const exportBounds = isPolarLayout(layoutName)
       ? result.bounds
       : applyOrientation(result.boxes, result.bounds, tidyLayout ? orientation : 'tb', rtl)
@@ -3775,6 +3843,10 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // The same override the engine applies, or an SVG of a chart drawn
       // with straight lines would come back with elbows.
       edgeStyle: currentOptions.edgeStyle ?? edgeStyleForLayout(layoutName),
+      stack:
+        result.stacked === undefined
+          ? null
+          : { kinds: result.stacked, bus: stackGeo.bus, gutter: stackGeo.gutter },
       sectors: result.sectors ?? null,
       // Recomputed here rather than mirrored from the engine, for the same
       // reason the rest of `buildExportData` is: in worker mode the live
@@ -5363,8 +5435,17 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         cancelSpring()
         return
       }
+      // A card in a stacked column has its siblings above and below it, so
+      // "before" and "after" are its top and bottom edges, as in a file list.
+      const layoutName = currentOptions.layout ?? 'tidy'
+      const stacking =
+        layoutName === 'tidy' &&
+        (currentOptions.orientation ?? 'tb') === 'tb' &&
+        resolveStack(currentOptions.stack).stackColumns > 0
+      if (stacking && dragUnloaded === undefined) dragUnloaded = unloadedMask()
+      const inStack = stacking && isInStack(tree, dragUnloaded ?? null, index, isolatedIndex)
       const mode = resolveDropMode(
-        currentOptions.layout ?? 'tidy',
+        inStack ? 'file' : layoutName,
         currentOptions.layout === 'tidy' &&
           (currentOptions.orientation === 'lr' || currentOptions.orientation === 'rl'),
         box,
@@ -6049,6 +6130,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         // layout decisions — so the PNG path draws the same shapes, the same
         // connectors and the same branch colours the canvas does.
         edgeStyle: data.edgeStyle,
+        stack: data.stack ?? null,
         sectors: data.sectors,
         hasHidden: data.hasHidden,
         branchOf: data.branchOf,
@@ -6149,6 +6231,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       if (currentOptions.edgeStyle !== undefined) resolved.edgeStyle = currentOptions.edgeStyle
       if (currentOptions.layoutStep !== undefined) resolved.layoutStep = currentOptions.layoutStep
       if (currentOptions.rowGap !== undefined) resolved.rowGap = currentOptions.rowGap
+      if (currentOptions.stack !== undefined) resolved.stack = currentOptions.stack
       if (currentOptions.maxRings !== undefined) resolved.maxRings = currentOptions.maxRings
       if (currentOptions.colourBranches !== undefined) {
         resolved.colourBranches = currentOptions.colourBranches
@@ -6166,6 +6249,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         edgeStyle: currentOptions.edgeStyle,
         layoutStep: currentOptions.layoutStep,
         rowGap: currentOptions.rowGap,
+        ...resolveStack(currentOptions.stack),
         maxRings: currentOptions.maxRings,
         colourBranches: currentOptions.colourBranches,
       })
