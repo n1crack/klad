@@ -1,5 +1,19 @@
 # @klad/core
 
+## 1.19.0
+
+### Minor Changes
+
+- 94abb14: `teamBoxes: true` puts a box behind each team — a manager and the people under them — so a team reads as one group. A team is a manager whose people on screen have nobody open under them, or with `stack`, a column's manager and everyone in the column, guide line included; a manager of managers gets no box. The box follows the cards (the manager's card joined to the band their people sit in), is filled with the new theme token `teamFill`, and is in the SVG and PNG exports. While it is on, cards across a row move `2 × TEAM_PAD` further apart so neighbouring boxes keep `spacing.x` between them. `tidy` only; `setLayoutOptions` can switch it live.
+
+### Patch Changes
+
+- 6ee581d: A closed card inside a stacked column now marks "more inside" with a short line straight down from where its own children are joined, instead of a stub out of its side. Opening it grows the children out of the tip of that line, and closing it shrinks them back into it, so the mark points where the children actually arrive. The line is cut to fit the gap above the next card in the column, so its dot never lands on it, at any zoom. Canvas and SVG/PNG export draw the same mark.
+- Updated dependencies [94abb14]
+- Updated dependencies [6ee581d]
+- Updated dependencies [94abb14]
+  - @klad/engine@1.19.0
+
 ## 1.18.0
 
 ### Minor Changes

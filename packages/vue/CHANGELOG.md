@@ -1,5 +1,15 @@
 # @klad/vue
 
+## 1.19.0
+
+### Patch Changes
+
+- Updated dependencies [94abb14]
+- Updated dependencies [6ee581d]
+- Updated dependencies [94abb14]
+  - @klad/engine@1.19.0
+  - @klad/core@1.19.0
+
 ## 1.18.0
 
 ### Minor Changes
