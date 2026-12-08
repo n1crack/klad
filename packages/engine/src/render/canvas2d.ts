@@ -8,10 +8,10 @@ import {
   edgeShapeFor,
   edgeStyleDrawsConnectors,
   hiddenStub,
+  markLength,
   railPoints,
   stackedStub,
   HIDDEN_DOT_PX,
-  HIDDEN_STUB_PX,
   LINK_ARROW_END,
   LINK_ARROW_START,
   LINK_EDGE_ALPHA,
@@ -1553,11 +1553,18 @@ export function createCanvas2DRenderer(
           // drawn — and it is the ONLY thing on a tidy or file chart that says
           // so at a zoom where the cards are gone and there is no toggle
           // button to notice.
-          // A card in a stacked column marks it out of its side instead —
-          // see `stackedStub`.
-          const inStack = frame.stack != null && (frame.stack.kinds[i] ?? 0) !== 0
-          const stub = inStack
-            ? stackedStub(frame.rtl, boxes[i * 4]!, boxes[i * 4 + 1]!, boxes[i * 4 + 2]!, boxes[i * 4 + 3]!)
+          // A card in a stacked column hangs it from its own spine, cut to the
+          // gap above the next card — see `stackedStub`.
+          const stack = frame.stack != null && (frame.stack.kinds[i] ?? 0) !== 0 ? frame.stack : null
+          const stub: { x: number; y: number; dx: number; dy: number; room?: number } | null = stack
+            ? stackedStub(
+                frame.rtl,
+                boxes[i * 4]!,
+                boxes[i * 4 + 1]!,
+                boxes[i * 4 + 2]!,
+                boxes[i * 4 + 3]!,
+                stack,
+              )
             : hiddenStub(
                 frame.edgeStyle,
                 frame.horizontal,
@@ -1573,8 +1580,9 @@ export function createCanvas2DRenderer(
           // where it matters most.
           const sx = stub.x * k + camera.x
           const sy = stub.y * k + camera.y
-          const ex = sx + stub.dx * HIDDEN_STUB_PX
-          const ey = sy + stub.dy * HIDDEN_STUB_PX
+          const len = markLength(stub.room, k)
+          const ex = sx + stub.dx * len
+          const ey = sy + stub.dy * len
           ctx.strokeStyle = theme.edgeStroke
           ctx.globalAlpha = 0.75
           ctx.beginPath()

@@ -21,12 +21,13 @@ import {
   linkRingRadius,
   linkMarks,
   linkPaths,
+  markLength,
   railPoints,
   stackedStub,
 } from './edge-geometry.js'
 import type { FrameStack } from './edge-geometry.js'
 import { computeNodeFills, inkOn } from './palette.js'
-import { HIDDEN_DOT_PX, HIDDEN_STUB_PX } from './canvas2d.js'
+import { HIDDEN_DOT_PX } from './canvas2d.js'
 import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
 
 /**
@@ -738,23 +739,25 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     for (let i = 0; i < n; i++) {
       if (hidden[i] !== 1) continue
       const o = i * 4
-      const stub =
-        data.stack != null && (data.stack.kinds[i] ?? 0) !== 0
-          ? stackedStub(data.rtl, boxes[o]!, boxes[o + 1]!, boxes[o + 2]!, boxes[o + 3]!)
-          : hiddenStub(
-              data.edgeStyle,
-              data.horizontal,
-              data.rtl,
-              boxes[o]!,
-              boxes[o + 1]!,
-              boxes[o + 2]!,
-              boxes[o + 3]!,
-            )
+      const stack = data.stack != null && (data.stack.kinds[i] ?? 0) !== 0 ? data.stack : null
+      const stub: { x: number; y: number; dx: number; dy: number; room?: number } | null = stack
+        ? stackedStub(data.rtl, boxes[o]!, boxes[o + 1]!, boxes[o + 2]!, boxes[o + 3]!, stack)
+        : hiddenStub(
+            data.edgeStyle,
+            data.horizontal,
+            data.rtl,
+            boxes[o]!,
+            boxes[o + 1]!,
+            boxes[o + 2]!,
+            boxes[o + 3]!,
+          )
       if (stub === null) continue
       const sx = stub.x + offsetX
       const sy = stub.y + offsetY
-      const ex = sx + stub.dx * HIDDEN_STUB_PX
-      const ey = sy + stub.dy * HIDDEN_STUB_PX
+      // Zoom 1, for the same reason as the lengths above.
+      const len = markLength(stub.room, 1)
+      const ex = sx + stub.dx * len
+      const ey = sy + stub.dy * len
       const ink = escapeXml(theme.edgeStroke)
       nodeParts.push(
         `<path class="hs" stroke="${ink}" d="M${fmt(sx)} ${fmt(sy)}L${fmt(ex)} ${fmt(ey)}"/>` +

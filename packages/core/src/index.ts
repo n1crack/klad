@@ -3846,7 +3846,13 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       stack:
         result.stacked === undefined
           ? null
-          : { kinds: result.stacked, bus: stackGeo.bus, gutter: stackGeo.gutter },
+          : {
+              kinds: result.stacked,
+              bus: stackGeo.bus,
+              gutter: stackGeo.gutter,
+              gap: stackGeo.gap,
+              indent: stackGeo.indent,
+            },
       sectors: result.sectors ?? null,
       // Recomputed here rather than mirrored from the engine, for the same
       // reason the rest of `buildExportData` is: in worker mode the live

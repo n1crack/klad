@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { edgeAnchors, edgeBBox, edgeStyleDrawsConnectors, FOLDER_SPINE_FRAC } from './edge-geometry.js'
+import {
+  edgeAnchors,
+  edgeBBox,
+  edgeStyleDrawsConnectors,
+  markLength,
+  stackedStub,
+  FOLDER_SPINE_FRAC,
+  HIDDEN_DOT_PX,
+  HIDDEN_STUB_PX,
+} from './edge-geometry.js'
+import { stackGeometry } from '../layout/stack.js'
 
 // A parent row and a child row indented under it, the shape the `file` layout
 // produces: same width, same height, the child one indent to the right and one
@@ -105,5 +115,31 @@ describe('edgeBBox', () => {
       expect(p.y).toBeGreaterThanOrEqual(box.y)
       expect(p.y).toBeLessThanOrEqual(box.y + box.h)
     }
+  })
+})
+
+describe('stackedStub', () => {
+  const geo = stackGeometry(16, 48)
+  const stack = { kinds: new Uint8Array(0), ...geo }
+
+  it('hangs down from where the card’s own children will be joined, not out of its side', () => {
+    const [x, y, w, h] = [100, 200, 180, 64]
+    const stub = stackedStub(false, x, y, w, h, stack)
+    // A real child sits one indent in, one gap down: the folder spine to it is
+    // the x the mark must share.
+    const spine = edgeAnchors('folder', false, false, x, y, w, h, x + geo.indent, y + h + geo.gap, w, h)
+    expect(stub).toMatchObject({ x: spine.px, y: y + h, dx: 0, dy: 1 })
+    expect(stackedStub(true, x, y, w, h, stack).x).toBeCloseTo(x + w - (spine.px - x))
+  })
+
+  it('keeps its dot clear of the next card in the column at any zoom', () => {
+    const stub = stackedStub(false, 0, 0, 180, 64, stack)
+    for (const k of [0.25, 0.5, 1, 2, 4]) {
+      const len = markLength(stub.room, k)
+      expect(len).toBeGreaterThanOrEqual(0)
+      expect(len).toBeLessThanOrEqual(HIDDEN_STUB_PX)
+      if (len > 0) expect(len + HIDDEN_DOT_PX).toBeLessThan(geo.gap * k)
+    }
+    expect(markLength(undefined, 0.5)).toBe(HIDDEN_STUB_PX)
   })
 })

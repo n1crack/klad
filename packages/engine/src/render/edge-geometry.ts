@@ -58,12 +58,16 @@ export type EdgeShape = EdgeStyle | 'rail'
 /**
  * What a frame knows about stacked columns: `kinds` per node, as
  * `LayoutResult.stacked` (0 none, 1 in a column, 2 nested in one), plus the
- * two distances a rail is drawn with, in world units — see `stackGeometry`.
+ * distances it is drawn with, in world units — see `stackGeometry`. `bus` and
+ * `gutter` place a rail; `gap` and `indent` place a column card's "more
+ * inside" mark (see `stackedStub`).
  */
 export interface FrameStack {
   kinds: Uint8Array
   bus: number
   gutter: number
+  gap: number
+  indent: number
 }
 
 /**
@@ -258,10 +262,14 @@ export function hiddenStub(
 }
 
 /**
- * The "more inside" mark for a card in a stacked column: out of its TRAILING
- * edge, into the gap beside the column. Under the card is the next card, a
- * few pixels away, so the mark the rest of the chart hangs below a node would
- * land on somebody else.
+ * The "more inside" mark for a card in a stacked column: straight down from
+ * where its own children's guide line will leave it — the folder spine, half
+ * an indent in from its leading edge — since that is where they are listed
+ * when it opens. It used to stick out of the card's side, which pointed one
+ * way while the children arrived from another.
+ *
+ * Under the card is the next card in the column, `stack.gap` away, so the
+ * mark carries that as its `room` and is cut to fit — see `markLength`.
  */
 export function stackedStub(
   rtl: boolean,
@@ -269,8 +277,21 @@ export function stackedStub(
   y: number,
   w: number,
   h: number,
-): { x: number; y: number; dx: number; dy: number } {
-  return rtl ? { x, y: y + h / 2, dx: -1, dy: 0 } : { x: x + w, y: y + h / 2, dx: 1, dy: 0 }
+  stack: FrameStack,
+): { x: number; y: number; dx: number; dy: number; room: number } {
+  const inset = stack.indent * FOLDER_SPINE_FRAC
+  return { x: rtl ? x + w - inset : x + inset, y: y + h, dx: 0, dy: 1, room: stack.gap }
+}
+
+/**
+ * How long a mark's line is on screen, in pixels: `HIDDEN_STUB_PX`, or less
+ * when `room` (world units, at zoom `k`) is all there is before the next card,
+ * so the dot stops a pixel short of it. Never negative — at a zoom where even
+ * the dot does not fit, the dot alone is what says a branch continues.
+ */
+export function markLength(room: number | undefined, k: number): number {
+  if (room === undefined) return HIDDEN_STUB_PX
+  return Math.max(0, Math.min(HIDDEN_STUB_PX, room * k - HIDDEN_DOT_PX - 1))
 }
 
 /**

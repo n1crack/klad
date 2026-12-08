@@ -9,10 +9,11 @@ import {
   edgeStyleDrawsConnectors,
   exitShapeFor,
   hiddenStub,
+  markLength,
   HIDDEN_DOT_PX,
-  HIDDEN_STUB_PX,
   railBBox,
   railPoints,
+  stackedStub,
   type FrameStack,
 } from './render/edge-geometry.js'
 import { isSectorVisible } from './render/sector.js'
@@ -570,15 +571,37 @@ function boxAt(boxes: Float64Array, i: number): Box {
  * at every zoom, so the reveal starts the same distance out however far the
  * camera is. Styles with no mark (`folder`) start at the plain exit point —
  * there is no tip to start from.
+ *
+ * `column` is the frame's stack when `box` is a card in a stacked column, and
+ * `null` otherwise: such a card hangs its mark from its own spine, cut to the
+ * gap above the next card (`stackedStub`), so its branch opens out of that.
  */
-function revealOrigin(box: Box, horizontal: boolean, style: EdgeStyle, rtl: boolean, k: number): Box {
+function revealOrigin(
+  box: Box,
+  horizontal: boolean,
+  style: EdgeStyle,
+  rtl: boolean,
+  k: number,
+  column: FrameStack | null,
+): Box {
+  if (column !== null) {
+    const stub = stackedStub(rtl, box.x, box.y, box.w, box.h, column)
+    if (k <= 0) return { x: stub.x, y: stub.y, w: 0, h: 0 }
+    const reach = (markLength(stub.room, k) + HIDDEN_DOT_PX * 2) / k
+    return { x: stub.x, y: stub.y + reach, w: 0, h: 0 }
+  }
   const exit = exitBox(box, horizontal, style, rtl)
   const stub = hiddenStub(style, horizontal, rtl, box.x, box.y, box.w, box.h)
   if (stub === null || k <= 0) return exit
   // Past the dot, not merely to it: the dot has a radius, and starting inside
   // it reads as the card emerging from behind the mark.
-  const reach = (HIDDEN_STUB_PX + HIDDEN_DOT_PX * 2) / k
+  const reach = (markLength(undefined, k) + HIDDEN_DOT_PX * 2) / k
   return { x: exit.x + stub.dx * reach, y: exit.y + stub.dy * reach, w: 0, h: 0 }
+}
+
+/** The frame's stack if `node` sits in one of its columns, else `null`. */
+function columnOf(stack: FrameStack | null, node: number): FrameStack | null {
+  return stack !== null && (stack.kinds[node] ?? 0) !== 0 ? stack : null
 }
 
 function exitBox(box: Box, horizontal: boolean, style: EdgeStyle, rtl: boolean): Box {
@@ -1942,7 +1965,13 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       frameStack = null
     } else {
       const geo = stackGeometry(options.spacingX, options.spacingY)
-      frameStack = { kinds: result.stacked, bus: geo.bus, gutter: geo.gutter }
+      frameStack = {
+        kinds: result.stacked,
+        bus: geo.bus,
+        gutter: geo.gutter,
+        gap: geo.gap,
+        indent: geo.indent,
+      }
     }
 
     // Branch colours. Defaults on for the sunburst — its sectors have no
@@ -2374,6 +2403,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
             exitShapeFor(edgeStyle, frameStack, entry.anchor),
             options.rtl,
             camera.k,
+            columnOf(frameStack, entry.anchor),
           )
         }
         writeBox(renderBoxes, idx, lerpBox(from, settled, easing.emphasisPos))
@@ -2474,6 +2504,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
               exitShapeFor(edgeStyle, frameStack, ghost.anchor),
               options.rtl,
               camera.k,
+              columnOf(frameStack, ghost.anchor),
             )
           }
           writeBox(ghostDrawBoxes, g, lerpBox(ghost.from, to, easing.emphasisPos))
