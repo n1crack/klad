@@ -152,7 +152,13 @@ const DATA: NodeData[] = [
 /** A real frame out of the engine, at zoom `k` with the camera at the origin. */
 function frameFor(
   titles: Record<string, string>,
-  opts: { k?: number; orientation?: Orientation; rtl?: boolean; closed?: string[] } = {},
+  opts: {
+    k?: number
+    orientation?: Orientation
+    rtl?: boolean
+    closed?: string[]
+    edgeStyle?: 'spoke' | 'folder'
+  } = {},
 ): { frame: Frame; at: (id: string) => number; exported: () => ExportData } {
   let frame: Frame | null = null
   const engine = createChartEngine({
@@ -182,7 +188,11 @@ function frameFor(
     null,
     tree.indexToId.map((id) => titles[id] ?? null),
   )
-  engine.setOptions({ orientation: opts.orientation ?? 'tb', rtl: opts.rtl ?? false })
+  engine.setOptions({
+    orientation: opts.orientation ?? 'tb',
+    rtl: opts.rtl ?? false,
+    ...(opts.edgeStyle === undefined ? {} : { edgeStyle: opts.edgeStyle }),
+  })
   engine.setViewport(4000, 4000, 1)
   engine.setCamera({ x: 0, y: 0, k: opts.k ?? 1 })
   engine.render(0)
@@ -279,6 +289,55 @@ describe('group boxes on the canvas', () => {
     },
   )
 
+  it.each(['spoke', 'folder'] as const)('keeps a %s connector out of the group box', (edgeStyle) => {
+    const { frame, at } = frameFor({ d: 'Design' }, { edgeStyle })
+    const r = rectAt(frame.groups!.boxes, 0)
+    const ceo = rectAt(frame.boxes, at('ceo'))
+    const edges = draw(frame).filter((o) => o.kind === 'stroke' && o.style === DEFAULT_THEME.edgeStroke)
+    // The one leaving the chief executive that ends nearest the group.
+    const cx = r.x + r.w / 2
+    const cy = r.y + r.h / 2
+    const into = edges
+      .flatMap((o) => o.paths)
+      .filter((p) => p[0]!.y <= ceo.y + ceo.h + 0.5)
+      .sort(
+        (p, q) =>
+          Math.hypot(p.at(-1)!.x - cx, p.at(-1)!.y - cy) - Math.hypot(q.at(-1)!.x - cx, q.at(-1)!.y - cy),
+      )
+    expect(into.length).toBeGreaterThan(0)
+    const end = into[0]!.at(-1)!
+    const onEdge =
+      (near(end.y, r.y) || near(end.y, r.y + r.h) || near(end.x, r.x) || near(end.x, r.x + r.w)) &&
+      end.x >= r.x - 0.5 &&
+      end.x <= r.x + r.w + 0.5 &&
+      end.y >= r.y - 0.5 &&
+      end.y <= r.y + r.h + 0.5
+    expect(onEdge, `${end.x},${end.y}`).toBe(true)
+    for (const pt of into[0]!) {
+      const inside = pt.x > r.x + 0.5 && pt.x < r.x + r.w - 0.5 && pt.y > r.y + 0.5 && pt.y < r.y + r.h - 0.5
+      expect(inside, `${pt.x},${pt.y}`).toBe(false)
+    }
+  })
+
+  it('ends a link at the card, not at the group box', () => {
+    const { frame, at } = frameFor({ d: 'Design' })
+    frame.links = Int32Array.from([at('s'), at('d')])
+    const card = rectAt(frame.boxes, at('d'))
+    const box = rectAt(frame.groups!.boxes, 0)
+    const links = draw(frame).filter((o) => o.kind === 'stroke' && o.style === DEFAULT_THEME.linkStroke)
+    const points = links.flatMap((o) => o.paths.flat())
+    expect(points.length).toBeGreaterThan(0)
+    // The end nearest the head, measured to its card.
+    const gap = (p: { x: number; y: number }) =>
+      Math.hypot(
+        Math.max(card.x - p.x, 0, p.x - card.x - card.w),
+        Math.max(card.y - p.y, 0, p.y - card.y - card.h),
+      )
+    const nearest = Math.min(...points.map(gap))
+    expect(nearest).toBeLessThan(GROUP_PAD / 2)
+    expect(box.w).toBeGreaterThan(card.w)
+  })
+
   it.each<Orientation>(['tb', 'bt', 'lr', 'rl'])(
     'keeps a closed head’s mark inside its box (%s)',
     (orientation) => {
@@ -332,6 +391,23 @@ describe('group boxes in the SVG export', () => {
     expect(svg).toContain('>Team</text>')
     // The connector into the head ends on the box.
     expect(edgePoints(svg).some((p) => near(p.x, r.x + r.w / 2) && near(p.y, r.y))).toBe(true)
+  })
+
+  it('cuts a long title to the box, never past it', () => {
+    const data = frameFor({ d: 'Design' }).exported()
+    data.groups!.boxes[2] = 80
+    data.groups!.titles[0] = 'Research and Development'
+    const text = /<text class="g"[^>]*>([^<]*)<\/text>/.exec(toSVG(data, { padding: 0 }))![1]!
+    expect(text.endsWith('…')).toBe(true)
+    // The export's own estimate: 0.55em a character at the title's 12px.
+    expect(text.length * 12 * 0.55).toBeLessThanOrEqual(80 - 2 * GROUP_PAD)
+  })
+
+  it('ends a spoke at the group box in the export too', () => {
+    const data = frameFor({ d: 'Design' }, { edgeStyle: 'spoke' }).exported()
+    const r = rectAt(data.groups!.boxes, 0)
+    const svg = toSVG({ ...data, edgeStyle: 'spoke' }, { padding: 0 })
+    expect(edgePoints(svg).some((p) => near(p.x, r.x + r.w / 2) && near(p.y, r.y + r.h / 2))).toBe(false)
   })
 
   it('anchors the title at the box’s right under rtl', () => {

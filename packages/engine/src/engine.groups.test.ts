@@ -151,11 +151,11 @@ describe('group boxes in the engine', () => {
     engine.render(0)
     const groups = last().groups!
     const rect = rectAt(groups.boxes, 0)
-    const end = childEndBox(new Float64Array(4), last().boxes, at('d'), groups)
+    const end = new Float64Array(4)
+    expect(childEndBox(end, last().boxes, at('d'), groups)).toBe(true)
     expect(Array.from(end)).toEqual([rect.x, rect.y, rect.w, rect.h])
-    expect(Array.from(childEndBox(new Float64Array(4), last().boxes, at('a'), groups))).toEqual(
-      Object.values(card('a')),
-    )
+    expect(childEndBox(end, last().boxes, at('a'), groups)).toBe(false)
+    expect(Array.from(end)).toEqual(Object.values(card('a')))
 
     const midX = rect.x + rect.w / 2
     const ceo = card('ceo')

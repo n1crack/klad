@@ -75,6 +75,21 @@ describe('edgeAnchors', () => {
     expect(horizontal.cy).toBe(CHILD.y + CHILD.h / 2)
   })
 
+  it('joins a child behind its parent (bt, rl) by the far edges, as it always has', () => {
+    // A chart without groups draws exactly as before — the spec's own words.
+    const up = edgeAnchors('tiered', false, false, 0, 100, 120, 40, 0, 0, 120, 40)
+    expect(up).toEqual({ px: 60, py: 140, cx: 60, cy: 0 })
+    const left = edgeAnchors('tiered', true, false, 200, 0, 120, 40, 0, 0, 120, 40)
+    expect(left).toEqual({ px: 320, py: 20, cx: 0, cy: 20 })
+  })
+
+  it('joins a group box behind its parent by the facing edges', () => {
+    const up = edgeAnchors('tiered', false, false, 0, 100, 120, 40, 0, 0, 120, 60, true)
+    expect(up).toEqual({ px: 60, py: 100, cx: 60, cy: 60 })
+    const left = edgeAnchors('bezier', true, false, 200, 0, 120, 40, 0, 0, 150, 40, true)
+    expect(left).toEqual({ px: 200, py: 20, cx: 150, cy: 20 })
+  })
+
   it('degenerates rather than producing NaN for a style that draws nothing', () => {
     const a = anchors('none')
     expect(a.px).toBe(a.cx)

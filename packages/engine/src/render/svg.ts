@@ -33,6 +33,7 @@ import { HIDDEN_DOT_PX } from './canvas2d.js'
 import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
 import { TEAM_FLAT_NONE, TEAM_PAD, teamShapes, traceTeamShapes } from './teams.js'
 import { GROUP_PAD, GROUP_TITLE } from '../layout/groups.js'
+import { createTextMeasurer } from '../text/measure.js'
 
 /**
  * Pure geometry export never touches a canvas. It re-derives its own SVG
@@ -301,7 +302,7 @@ function buildEdgePath(
     if (p === -1) continue
     const po = p * 4
     // A connector into a group head ends at the group's box.
-    childEndBox(end, boxes, i, groups)
+    const toBox = childEndBox(end, boxes, i, groups)
     const style = edgeShapeFor(frameStyle, stack, i)
     // Same shared anchors the canvas and the culler use — see
     // `render/edge-geometry.ts`. Only the `tiered` elbow's own bend maths is
@@ -318,6 +319,7 @@ function buildEdgePath(
       end[1]!,
       end[2]!,
       end[3]!,
+      toBox,
     )
     if (style === 'rail') {
       const pts = railPoints(anchors, stack!, rtl)
@@ -635,10 +637,14 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
    * consumer's own string. */
   const css = (value: string | number): string => String(value).replace(/[<>]/g, '')
 
-  // Group boxes, outer before inner, as the canvas draws them. Titles whole:
-  // an export never cuts text short — see the docblock above.
+  // Group boxes, outer before inner, as the canvas draws them. A title, unlike
+  // a label, IS cut to fit: a label that overflows says `nodeSize` is too
+  // small, and the host can fix that; a group's box is as wide as its people,
+  // and a title running past it lands on someone else's card. Cut on the
+  // same estimate the label check uses — see `estimateWidth`.
   let groupPart = ''
   if (groups !== null) {
+    const titleFit = createTextMeasurer({ measureWidth: (t) => estimateWidth(t, theme.groupTitleFont) })
     const shape = [0, 0, 0, 0, TEAM_FLAT_NONE]
     const drawBox = theme.groupFill !== 'transparent' || theme.groupStroke !== 'transparent'
     for (let s = 0; s < groups.count; s++) {
@@ -668,7 +674,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
         )
         groupPart += `<path fill="${escapeXml(theme.groupFill)}" stroke="${escapeXml(theme.groupStroke)}"${opacity} d="${d}"/>`
       }
-      const title = groups.titles[s] ?? ''
+      const title = titleFit.truncate(groups.titles[s] ?? '', Math.max(0, w - GROUP_PAD * 2))
       if (title !== '' && theme.groupTitle !== 'transparent') {
         const tx = (data.rtl ? x + w - GROUP_PAD : x + GROUP_PAD) + offsetX
         const ty = y + GROUP_PAD + GROUP_TITLE / 2 + offsetY

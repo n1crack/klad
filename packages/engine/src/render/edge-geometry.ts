@@ -118,6 +118,10 @@ export function railPoints(a: EdgeAnchors, stack: FrameStack, rtl: boolean): num
  *
  * `rtl` mirrors the folder spine to the row's right-hand edge, since a
  * right-to-left file list indents the other way.
+ *
+ * `toBox`: the child box is a group's box (see `childEndBox`), which is
+ * translucent and has a title along its top. A line into it stops at its edge
+ * — the one facing the parent — and never runs on inside it.
  */
 export function edgeAnchors(
   style: EdgeShape,
@@ -131,6 +135,7 @@ export function edgeAnchors(
   cy0: number,
   cw: number,
   ch: number,
+  toBox = false,
 ): EdgeAnchors {
   switch (style) {
     case 'folder': {
@@ -144,12 +149,11 @@ export function edgeAnchors(
       // line down the gutter rather than as a separate bracket per row.
       const parentLead = rtl ? px0 + pw : px0
       const childLead = rtl ? cx0 + cw : cx0
-      return {
-        px: parentLead + (childLead - parentLead) * FOLDER_SPINE_FRAC,
-        py: py0 + ph,
-        cx: childLead,
-        cy: cy0 + ch / 2,
-      }
+      const spine = parentLead + (childLead - parentLead) * FOLDER_SPINE_FRAC
+      // A spine over a group's box would come down through its title: it
+      // stops on the box's top edge instead.
+      if (toBox && spine > cx0 && spine < cx0 + cw) return { px: spine, py: py0 + ph, cx: spine, cy: cy0 }
+      return { px: spine, py: py0 + ph, cx: childLead, cy: cy0 + ch / 2 }
     }
     case 'rail':
       // Out of the parent like a tiered elbow; into the card's leading edge at
@@ -160,9 +164,19 @@ export function edgeAnchors(
         cx: rtl ? cx0 + cw : cx0,
         cy: cy0 + ch / 2,
       }
-    case 'spoke':
-      // Centre to centre: the shortest straight line between the two nodes.
-      return { px: px0 + pw / 2, py: py0 + ph / 2, cx: cx0 + cw / 2, cy: cy0 + ch / 2 }
+    case 'spoke': {
+      // Centre to centre: the shortest straight line between the two nodes —
+      // into a group's box, only as far as its edge.
+      const px = px0 + pw / 2
+      const py = py0 + ph / 2
+      const cx = cx0 + cw / 2
+      const cy = cy0 + ch / 2
+      if (!toBox) return { px, py, cx, cy }
+      const dx = cx - px
+      const dy = cy - py
+      const back = Math.min(1, dx === 0 ? 1 : cw / 2 / Math.abs(dx), dy === 0 ? 1 : ch / 2 / Math.abs(dy))
+      return { px, py, cx: cx - dx * back, cy: cy - dy * back }
+    }
     case 'none':
       // Degenerate but well-defined: a zero-length connector at the parent's
       // centre. Nothing draws it (see `edgeStyleDrawsConnectors`), and a
@@ -173,19 +187,17 @@ export function edgeAnchors(
     // agree and only the middle differs.
     case 'bezier':
     default:
-      // The two edges that face each other. A child behind its parent (`rl`,
-      // `bt`) is joined parent's near edge to child's near edge too: the far
-      // edges used to be joined, through both cards, which only looked right
-      // because the cards are opaque — a group box is not. Strictly behind,
-      // so a zero-size child at the parent's corner (`exitBox`) still asks
-      // for the forward exit.
-      if (horizontal) {
-        return cx0 + cw < px0
+      // A child behind its parent (`bt`, `rl`) is joined by the far edges,
+      // through both cards, which the opaque cards hide. A group's box is not
+      // opaque: a line into one behind its parent joins the two edges that
+      // face each other instead, so it stops at the box.
+      if (toBox && (horizontal ? cx0 + cw < px0 : cy0 + ch < py0)) {
+        return horizontal
           ? { px: px0, py: py0 + ph / 2, cx: cx0 + cw, cy: cy0 + ch / 2 }
-          : { px: px0 + pw, py: py0 + ph / 2, cx: cx0, cy: cy0 + ch / 2 }
+          : { px: px0 + pw / 2, py: py0, cx: cx0 + cw / 2, cy: cy0 + ch }
       }
-      return cy0 + ch < py0
-        ? { px: px0 + pw / 2, py: py0, cx: cx0 + cw / 2, cy: cy0 + ch }
+      return horizontal
+        ? { px: px0 + pw, py: py0 + ph / 2, cx: cx0, cy: cy0 + ch / 2 }
         : { px: px0 + pw / 2, py: py0 + ph, cx: cx0 + cw / 2, cy: cy0 }
   }
 }
@@ -929,14 +941,15 @@ export const LINK_LABEL_PAD_Y = 2
  * `[x, y, w, h]`: the box of the group `i` heads, or its own card. To the tree
  * around it a group is one child — its box — so its parent's line stops at the
  * box's edge and the title strip stays clear. The connector OUT of a node
- * always leaves its card.
+ * always leaves its card. True when it is a group's box — `edgeAnchors`'
+ * `toBox`.
  */
 export function childEndBox(
   out: Float64Array,
   boxes: ArrayLike<number>,
   i: number,
   groups: FrameGroups | null | undefined,
-): Float64Array {
+): boolean {
   const slot = groups === null || groups === undefined ? -1 : (groups.slotOf[i] ?? -1)
   const from = slot === -1 ? boxes : groups!.boxes
   const o = (slot === -1 ? i : slot) * 4
@@ -944,5 +957,5 @@ export function childEndBox(
   out[1] = from[o + 1]!
   out[2] = from[o + 2]!
   out[3] = from[o + 3]!
-  return out
+  return slot !== -1
 }

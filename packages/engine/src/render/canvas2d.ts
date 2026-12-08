@@ -737,7 +737,8 @@ export function createCanvas2DRenderer(
       const po = p * 4
       const style = edgeShapeFor(frame.edgeStyle, frame.stack, i)
       // A connector into a group head ends at the group's box.
-      const c = childEndBox(childEnd, boxes, i, frame.groups)
+      const toBox = childEndBox(childEnd, boxes, i, frame.groups)
+      const c = childEnd
       // Anchors from the shared source (`edge-geometry.ts`), so the drawn
       // path, the engine's cull box and the SVG export cannot disagree about
       // where a connector starts and ends.
@@ -753,6 +754,7 @@ export function createCanvas2DRenderer(
         c[1]!,
         c[2]!,
         c[3]!,
+        toBox,
       )
       if (style !== 'tiered') {
         if (style === 'rail') {

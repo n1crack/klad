@@ -487,7 +487,7 @@ function buildEdgeIndex(
     if (p === -1) continue
     const po = p * 4
     // A connector into a group head ends at the group's box.
-    childEndBox(end, boxes, i, groups)
+    const toBox = childEndBox(end, boxes, i, groups)
     // Shared with both renderers — see `render/edge-geometry.ts`. This box has
     // to describe the same path canvas2d/svg actually paint, or the culler
     // either drops connectors that are drawn or invents ones that aren't.
@@ -504,6 +504,7 @@ function buildEdgeIndex(
       end[1]!,
       end[2]!,
       end[3]!,
+      toBox,
     )
     // A rail reaches out to its gutter, past both of its anchors.
     const box = shape === 'rail' ? railBBox(railPoints(anchors, stack!, rtl)) : edgeBBox(anchors)
