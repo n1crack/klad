@@ -1647,6 +1647,29 @@ export const EXAMPLES: Example[] = [
     content: 'card',
   },
   {
+    id: 'department-boxes',
+    name: 'Department boxes',
+    description:
+      'A titled box round each department. `group` returns a title per person, and a person starts a box when their title is not the one of the box their manager is in — so everyone in Design stays in Design’s box. Here Product’s managers each start a box of their own, inside Product’s.',
+    data: TEAM_DATA,
+    options: {
+      group: (item, at) => {
+        if (item.department === 'Executive') return null
+        if (item.department === 'Product' && at.depth >= 2)
+          return at.depth === 2 ? `${String(item.name)}’s team` : null
+        return String(item.department)
+      },
+      // Product open, as in Team boxes; Design and Sales closed, each a box
+      // round its head.
+      collapsedByDefault: (_item, at) => (at.depth === 1 && at.index !== 1) || at.depth === 3,
+    },
+    source: {
+      group:
+        "(item, at) => {\n    if (item.department === 'Executive') return null\n    // Product's managers each get a box of their own, inside Product's.\n    if (item.department === 'Product' && at.depth >= 2) return at.depth === 2 ? `${item.name}’s team` : null\n    return item.department\n  }",
+    },
+    content: 'card',
+  },
+  {
     id: 'several-roots',
     name: 'Several roots',
     description:

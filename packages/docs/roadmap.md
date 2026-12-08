@@ -357,6 +357,14 @@ colour is the theme's `teamFill`. Also: the arrow where a line runs off the
 screen sits on the line round rounded elbows and curves, and the playground has
 a forest example — several roots side by side.
 
+## 1.20 — group boxes
+
+`group` draws a titled box round a branch — a department, say: return a title
+per node, and a node starts a box when its title is not the one of the box its
+manager is in. Boxes nest, never overlap, open and close with the cards, and
+are in the SVG and PNG exports. Connectors end at the box, so no line crosses a
+title.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways

@@ -101,6 +101,35 @@ The box is filled with the theme's [`teamFill`](/api/theme#team-boxes),
 translucent by default so it tints the page behind the chart. It is in the SVG
 and PNG exports too. `tidy` only.
 
+### Group boxes
+
+`group` draws a titled box round a branch — a department, say. Return a title
+for each node, or nothing:
+
+```ts
+createKlad(host, { data, group: (item) => item.department })
+```
+
+<div class="demo-frame">
+  <iframe :src="withBase(`/playground/?example=department-boxes&embed=1&v=${playgroundBuild}`)" title="An org chart with a titled box round each department" loading="lazy" />
+</div>
+
+- **Where a box starts**: at a node whose title is a non-empty string and not
+  the title of the box its manager is in. The box holds that node and everyone
+  under it, so a report with the same department — or none — stays in its
+  manager's box.
+- **Nesting**: a different title under a box starts a box of its own, inside.
+  Each group is laid out as one block, so boxes never overlap and every title
+  has its strip across the top.
+- **Connectors** into a group end at its box, so no line crosses a title.
+- **Closed**, a group is its head's card in a box with the title; it opens and
+  closes with the cards.
+
+Colours and font come from the theme's
+[group tokens](/api/theme#group-boxes). The boxes are in the SVG and PNG
+exports too. `group` is read again on `refresh()`, like `label`. `tidy` only;
+every orientation.
+
 ## file
 
 One indented row per node, with folder guide lines down the indent gutter.

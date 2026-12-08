@@ -119,6 +119,17 @@ The box behind each team when [`teamBoxes`](/guide/layouts#team-boxes) is on.
 | ---------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `teamFill` | `'rgba(113, 113, 122, 0.1)'` (dark: `'rgba(148, 163, 184, 0.1)'`) | Its fill. Translucent, so it tints whatever is behind the chart. `'transparent'` hides it. |
 
+## Group boxes
+
+The titled box round a branch when [`group`](/guide/layouts#group-boxes) is set.
+
+| Token            | Default                                                            |                                                                                               |
+| ---------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `groupFill`      | `'rgba(113, 113, 122, 0.1)'` (dark: `'rgba(148, 163, 184, 0.1)'`)  | Its fill. Translucent, so a box inside a box reads a shade deeper.                            |
+| `groupStroke`    | `'rgba(113, 113, 122, 0.3)'` (dark: `'rgba(148, 163, 184, 0.28)'`) | Its outline. With `groupFill`, `'transparent'` draws no box; the title stays.                 |
+| `groupTitle`     | `'#3f3f46'` (dark: `'#cbd5e1'`)                                    | The title's colour. `'transparent'` hides it.                                                 |
+| `groupTitleFont` | `'600 12px system-ui, -apple-system, Segoe UI, sans-serif'`        | The title's font. It shrinks with the chart when zoomed out, and goes once too small to read. |
+
 ## Grid
 
 A dot grid painted under everything, off by default.

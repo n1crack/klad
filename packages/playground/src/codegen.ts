@@ -103,6 +103,7 @@ function optionsOf(snapshot: ConfigSnapshot): [key: string, value: unknown][] {
     'rowGap',
     'stack',
     'teamBoxes',
+    'group',
     'maxRings',
     'centre',
     'colourBranches',
