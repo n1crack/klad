@@ -32,6 +32,7 @@ export {
   stackGeometry,
   stacksByDefault,
 } from './layout/stack.js'
+export { TEAM_PAD } from './render/teams.js'
 
 export type { DropMode, DropTarget } from './drag/drop-target.js'
 export { dropPosition, isDropAllowed, resolveDropMode, subtreeMask } from './drag/drop-target.js'

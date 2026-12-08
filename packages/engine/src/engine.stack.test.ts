@@ -5,6 +5,7 @@ import { normalize } from './tree.js'
 import { toSVG } from './render/svg.js'
 import type { Frame, Renderer } from './render/renderer.js'
 import { STACK_CHILD, STACK_NESTED, STACK_NONE } from './layout/stack.js'
+import { TEAM_PAD } from './render/teams.js'
 
 /** Stacked children through the whole engine: option in, frame and export out. */
 
@@ -110,5 +111,31 @@ describe('stacked children in the engine', () => {
     engine.render(1)
     const drawn = Array.from(last().edges.subarray(0, last().edgeCount))
     expect(drawn).toContain(p0)
+  })
+})
+
+describe('team boxes in the engine', () => {
+  it('spreads a row by twice the box padding, flags the frame and the export, and turns off again', () => {
+    const { engine, last } = engineWith(0)
+    engine.render(0)
+    const gap = (): number => {
+      // p0 and p1, neighbours in lead's row.
+      const { boxes: b, labels } = last()
+      const p0 = labels.indexOf('p0')
+      const p1 = labels.indexOf('p1')
+      return b[p1 * 4]! - (b[p0 * 4]! + b[p0 * 4 + 2]!)
+    }
+    const plain = gap()
+    expect(last().teamBoxes).toBe(false)
+
+    engine.setOptions({ teamBoxes: true })
+    engine.render(10_000)
+    expect(gap()).toBeCloseTo(plain + TEAM_PAD * 2, 6)
+    expect(last().teamBoxes).toBe(true)
+    expect(engine.getExportData().teamBoxes).toBe(true)
+
+    engine.setOptions({ teamBoxes: false })
+    engine.render(20_000)
+    expect(gap()).toBeCloseTo(plain, 6)
   })
 })

@@ -348,6 +348,15 @@ stack, so the upper levels keep their rows. Someone opened inside a column
 lists their own team under them, in the same column. Top-down `tidy` only, and
 off by default.
 
+## 1.19 — released: team boxes
+
+`teamBoxes` puts a box behind each team — a manager and the people under them —
+in rows or in columns, the guide line included. A manager of managers gets
+none; open someone in a team and the box moves down to their own people. Its
+colour is the theme's `teamFill`. Also: the arrow where a line runs off the
+screen sits on the line round rounded elbows and curves, and the playground has
+a forest example — several roots side by side.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways

@@ -878,8 +878,6 @@ export const LINK_EDGE_ALPHA = 1
  * the camera stops so the turn can finish. */
 export const LINK_EDGE_TURN_S = 0.05
 export const LINK_EDGE_TURN_FRAMES_S = 0.2
-/** The margin cleared round it, so the line does not run through it. */
-export const LINK_EDGE_CLEAR = 2
 /** Width of the round-joined stroke that softens the arrow's corners. */
 export const LINK_EDGE_ROUND = 1.5
 

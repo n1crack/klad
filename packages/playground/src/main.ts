@@ -178,7 +178,14 @@ controlsButton.onclick = () => setControlsOpen(!layout.classList.contains('is-co
 // share a row of their own, and they have to be siblings in the right order
 // for that.
 
+/** True where the sidebar is the drawer — the same `max-width: 720px` as style.css. */
+const drawerQuery = matchMedia('(max-width: 720px)')
+
 function setControlsOpen(open: boolean): void {
+  // "No panel open" is a desktop choice — handing the chart the sidebar's
+  // width. Carried into the drawer it is a drawer with nothing in it, so the
+  // drawer opens on the examples instead.
+  if (open && activePanel === null) openPanel(PANELS[0]!.id)
   layout.classList.toggle('is-controls-open', open)
   controlsButton.setAttribute('aria-expanded', String(open))
 }
@@ -569,6 +576,10 @@ function syncLayoutKnobs(example: Example, layout: LayoutName): void {
           stack: v === 0 ? undefined : v,
         }),
       ),
+      // `teamBoxes`: a box behind each team — with or without the columns.
+      layoutToggle('Team boxes', layoutState.teamBoxes ?? preset.teamBoxes ?? false, (on) => ({
+        teamBoxes: on,
+      })),
     )
   }
 
@@ -2796,7 +2807,9 @@ for (const panel of PANELS) {
   const label = document.createElement('span')
   label.textContent = panel.label
   tab.append(label)
-  tab.onclick = () => openPanel(activePanel === panel.id ? null : panel.id)
+  // Tapping the open tab closes it — except in the drawer, where that would
+  // empty the drawer rather than give the chart any room.
+  tab.onclick = () => openPanel(activePanel === panel.id && !drawerQuery.matches ? null : panel.id)
   railTabs.set(panel.id, tab)
   rail.append(tab)
 

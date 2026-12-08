@@ -775,6 +775,19 @@ const TEAM_DATA = forDataState(
 )
 
 /**
+ * An organisation with nobody at the top: five department heads, each with a
+ * team, and the chief executive above them left out — so every head is a
+ * root of their own and the chart is a forest.
+ */
+const FOREST_DATA = forDataState(
+  buildOrg(100, (counter, parentId, depth) =>
+    depth === 0 ? 5 : depth === 1 ? wideFanOut(counter, parentId, depth) : 0,
+  ).flatMap(({ parentId, ...item }) =>
+    item.id === 'ceo' ? [] : [parentId === 'ceo' || parentId === undefined ? item : { ...item, parentId }],
+  ),
+)
+
+/**
  * Which department everybody is in, for the Editing example's `canMove`.
  *
  * A map rather than a look through `data`, because `canMove` is asked while
@@ -1617,6 +1630,31 @@ export const EXAMPLES: Example[] = [
       // team of their own start closed.
       collapsedByDefault: (_item, at) => (at.depth === 1 && at.index !== 1) || at.depth === 3,
     },
+    content: 'card',
+  },
+  {
+    id: 'team-boxes',
+    name: 'Team boxes',
+    description:
+      'A box behind each team — a manager and the people under them. `teamBoxes: true`; a manager of managers gets none, the teams under them do. Open someone in a team and the box moves down to their own people. Tick Team boxes under View on any tidy example, with team columns or without.',
+    data: TEAM_DATA,
+    // The middle head's branch open, as in Team columns, but in rows: three
+    // teams of 9, 13 and 6.
+    options: {
+      teamBoxes: true,
+      collapsedByDefault: (_item, at) => (at.depth === 1 && at.index !== 1) || at.depth === 3,
+    },
+    content: 'card',
+  },
+  {
+    id: 'several-roots',
+    name: 'Several roots',
+    description:
+      'No one at the top: every row without a `parentId` — or with one that is not in `data` — is a root, and the roots sit side by side, each a tree of its own. Here five department heads, with the chief executive above them left out. Open any of them for their team.',
+    data: FOREST_DATA,
+    // Every head closed, so the five fit side by side at 1:1 — open, the
+    // trees are wider than a screen and the chart would open on the first.
+    options: { collapsedByDefault: true },
     content: 'card',
   },
   {

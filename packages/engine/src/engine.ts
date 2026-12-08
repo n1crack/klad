@@ -24,6 +24,7 @@ import { pruneToVisible, resolveLinkSet, type LinkStyle } from './visible.js'
 import { edgeStyleForLayout, isPolarLayout, resolveLayout } from './layout/index.js'
 import { hitTestSector } from './layout/sunburst.js'
 import { stackColumnsFor, stackGeometry } from './layout/stack.js'
+import { TEAM_PAD } from './render/teams.js'
 import { applyOrientation } from './layout/orientation.js'
 import { buildQuadTree, type QuadTree } from './spatial/quadtree.js'
 import { visibleRect, easeOutCubic, easeInOutCubic } from './viewport.js'
@@ -1949,8 +1950,12 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         ? stackColumnsFor(pruned.tree, visibleToSource, sourceTree, sourceUnloaded, options.stackColumns!)
         : null
 
+    // Team boxes take `TEAM_PAD` either side of a team's cards, so the cards
+    // across a row move that much further apart and the boxes keep the
+    // spacing the cards had.
+    const teamRoom = tidyLayout && options.teamBoxes === true ? TEAM_PAD * 2 : 0
     const result = resolveLayout(options.layout)(pruned.tree, sizes, {
-      spacingX: horizontal ? options.spacingY : options.spacingX,
+      spacingX: (horizontal ? options.spacingY : options.spacingX) + teamRoom,
       spacingY: horizontal ? options.spacingX : options.spacingY,
       step: options.layoutStep,
       rowGap: options.rowGap,
@@ -1964,7 +1969,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     if (result.stacked === undefined) {
       frameStack = null
     } else {
-      const geo = stackGeometry(options.spacingX, options.spacingY)
+      const geo = stackGeometry(options.spacingX + teamRoom, options.spacingY)
       frameStack = {
         kinds: result.stacked,
         bus: geo.bus,
@@ -2626,6 +2631,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       tier,
       edgeStyle,
       stack: frameStack,
+      teamBoxes: options.teamBoxes === true && options.layout === 'tidy',
       // `renderSectors` aliases `sectors` outside a focus transition, so this
       // is the final geometry in the steady state and the interpolated
       // geometry while a drill-down is in flight — the same discipline
@@ -2833,6 +2839,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         next.maxRings !== options.maxRings ||
         next.stackColumns !== options.stackColumns ||
         next.stackRows !== options.stackRows ||
+        next.teamBoxes !== options.teamBoxes ||
         next.colourBranches !== options.colourBranches ||
         next.focus !== options.focus
       ) {
@@ -3052,6 +3059,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         branchShift,
         edgeStyle,
         stack: frameStack,
+        teamBoxes: options.teamBoxes === true && options.layout === 'tidy',
         rtl: options.rtl,
         horizontal:
           options.layout === 'tidy' && (options.orientation === 'lr' || options.orientation === 'rl'),

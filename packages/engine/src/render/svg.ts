@@ -29,6 +29,7 @@ import type { FrameStack } from './edge-geometry.js'
 import { computeNodeFills, inkOn } from './palette.js'
 import { HIDDEN_DOT_PX } from './canvas2d.js'
 import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
+import { TEAM_PAD, teamShapes, traceTeamShapes } from './teams.js'
 
 /**
  * Pure geometry export never touches a canvas. It re-derives its own SVG
@@ -76,6 +77,8 @@ export interface ExportData {
   edgeStyle: EdgeStyle
   /** Mirrors `Frame.stack`: which nodes sit in stacked columns. */
   stack?: FrameStack | null
+  /** Mirrors `Frame.teamBoxes`. */
+  teamBoxes?: boolean
   /** Mirrors `Frame.sectors` — polar geometry for a sunburst, `null`
    * otherwise. When present, nodes are exported as arc segments rather than
    * rects, and `boxes` is used only for the bounds it already produced. */
@@ -621,6 +624,25 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
    * consumer's own string. */
   const css = (value: string | number): string => String(value).replace(/[<>]/g, '')
 
+  // A box behind each team, as the canvas draws it — see `teamShapes`.
+  let teamPart = ''
+  if (data.teamBoxes === true && sectors === null && theme.teamFill !== 'transparent') {
+    let d = ''
+    traceTeamShapes(
+      {
+        moveTo: (x, y) => void (d += `M${fmt(x)} ${fmt(y)}`),
+        lineTo: (x, y) => void (d += `L${fmt(x)} ${fmt(y)}`),
+        quadraticCurveTo: (cx, cy, x, y) => void (d += `Q${fmt(cx)} ${fmt(cy)} ${fmt(x)} ${fmt(y)}`),
+        closePath: () => void (d += 'Z'),
+      },
+      teamShapes(data.boxes, data.parent, data.stack ?? null, data.horizontal, data.rtl),
+      theme.cornerRadius + TEAM_PAD,
+      (x) => x + offsetX,
+      (y) => y + offsetY,
+    )
+    if (d.length > 0) teamPart = `<path fill="${escapeXml(theme.teamFill)}" d="${d}"/>`
+  }
+
   /**
    * The connectors, as one `<path>` normally and one per COLOUR when the theme
    * paints them by branch — the same grouping the canvas does, for the same
@@ -935,6 +957,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${fmt(width)} ${fmt(height)}"` +
     ` width="${fmt(width)}" height="${fmt(height)}">` +
     `<style>${style}</style>` +
+    teamPart +
     edgeParts.join('') +
     nodeParts.join('') +
     linkPart +

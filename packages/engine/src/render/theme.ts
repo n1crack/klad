@@ -152,6 +152,12 @@ export interface Theme {
    * fall behind — and it scales and offsets with the zoom for free.
    */
   gridDot: string
+  /**
+   * The box behind each team when `teamBoxes` is on — see `Options.teamBoxes`.
+   * Translucent by default, so it tints whatever the page puts behind the
+   * chart rather than covering it.
+   */
+  teamFill: string
   /** Spacing between grid dots, in world units. */
   gridSpacing: number
   /** Radius of each grid dot, in world units. */
@@ -343,6 +349,7 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   highlightLift: 0.1,
   hiddenMark: true,
   gridDot: 'transparent',
+  teamFill: 'rgba(113, 113, 122, 0.1)',
   gridSpacing: 24,
   gridDotSize: 1,
   edgeFlowStroke: '#2563eb',
@@ -428,6 +435,7 @@ export const DARK_THEME: Readonly<Theme> = Object.freeze({
   // Lifted like the rest: the default blue disappears into a dark connector.
   edgeFlowStroke: '#60a5fa',
   linkStroke: '#a78bfa',
+  teamFill: 'rgba(148, 163, 184, 0.1)',
 })
 
 /** Assigns `value` into `target[key]` only when it is not `undefined`. */

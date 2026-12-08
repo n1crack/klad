@@ -79,6 +79,47 @@ function pixelAt(canvas: HTMLCanvasElement, x: number, y: number): Uint8ClampedA
   return canvas.getContext('2d')!.getImageData(x, y, 1, 1).data
 }
 
+/**
+ * The off-screen arrows a renderer draws on `canvas`: each is a moveTo at its
+ * tip, inside the view, then three corners — the notch straight behind the tip
+ * second, the middle of its back between the other two.
+ */
+function recordArrows(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d')!
+  const points: Array<[string, number, number]> = []
+  const moveTo = ctx.moveTo.bind(ctx)
+  const lineTo = ctx.lineTo.bind(ctx)
+  ctx.moveTo = (x: number, y: number) => {
+    points.push(['M', x, y])
+    moveTo(x, y)
+  }
+  ctx.lineTo = (x: number, y: number) => {
+    points.push(['L', x, y])
+    lineTo(x, y)
+  }
+  const all = (): Array<{ tip: [number, number]; back: [number, number]; angle: number }> => {
+    const found: Array<{ tip: [number, number]; back: [number, number]; angle: number }> = []
+    for (let i = 0; i + 3 < points.length; i++) {
+      const [op, x, y] = points[i]!
+      if (op !== 'M' || x < 0 || x > canvas.width || y < 0 || y > canvas.height) continue
+      if (points[i + 3]![0] !== 'L' || points[i + 4]?.[0] === 'L') continue
+      if (points[i + 1]![0] !== 'L' || points[i + 2]![0] !== 'L') continue
+      const [, nx, ny] = points[i + 2]!
+      const [, lx, ly] = points[i + 1]!
+      const [, rx, ry] = points[i + 3]!
+      found.push({ tip: [x, y], back: [(lx + rx) / 2, (ly + ry) / 2], angle: Math.atan2(y - ny, x - nx) })
+    }
+    return found
+  }
+  return {
+    only: () => {
+      const found = all()
+      expect(found).toHaveLength(1)
+      return found[0]!
+    },
+  }
+}
+
 describe('createCanvas2DRenderer', () => {
   it('turns an off-screen arrow to its new way over a few frames, not in one', () => {
     const canvas = makeCanvas()
@@ -178,6 +219,23 @@ describe('createCanvas2DRenderer', () => {
     // …and it hangs below the line it is on, the side it points to. The
     // link runs along the gap between the two rows, between y 50 and 200.
     expect(ty).toBeGreaterThan(ny)
+  })
+
+  it('sits the off-screen arrow on a rounded bend where the edge cuts it, pointing at the end', () => {
+    const canvas = makeCanvas()
+    const arrows = recordArrows(canvas)
+    const renderer = createCanvas2DRenderer(canvas, { ...DEFAULT_THEME, edgeCornerRadius: 40 }, measurerFor)
+    renderer.resize(400, 300, 1)
+    // The parent's stem at x -10, out of sight; its first bend — a quarter
+    // circle of radius 40 round (30, 85) — is cut by the left edge of the view.
+    renderer.draw(
+      frame({ boxes: Float64Array.from([-60, 0, 100, 50, 250, 200, 100, 50]), camera: { x: 0, y: 0, k: 1 } }),
+    )
+    const { back, angle } = arrows.only()
+    // Its back on the arc, not on the square corner the arc rounds off…
+    expect(Math.abs(Math.hypot(back[0] - 30, back[1] - 85) - 40)).toBeLessThan(1)
+    // …and pointing up and to the left, where the parent's end is.
+    expect(angle).toBeCloseTo((-3 * Math.PI) / 4, 5)
   })
 
   it('fades the links that do not touch the focused node, and only with one to focus', () => {

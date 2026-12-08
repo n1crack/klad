@@ -16,7 +16,6 @@ import {
   LINK_ARROW_START,
   LINK_EDGE_ALPHA,
   LINK_EDGE_ARROW,
-  LINK_EDGE_CLEAR,
   LINK_EDGE_INSET,
   LINK_EDGE_TURN_S,
   LINK_EDGE_ROUND,
@@ -37,6 +36,7 @@ import {
 } from './edge-geometry.js'
 import { computeNodeFills, inkOn, lift } from './palette.js'
 import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
+import { TEAM_PAD, teamShapes, traceTeamShapes } from './teams.js'
 
 // Re-exported from where the mark's GEOMETRY lives, so the numbers and the
 // function that places them cannot drift apart — and so the engine can read
@@ -57,19 +57,72 @@ export { HIDDEN_DOT_PX, HIDDEN_STUB_PX } from './edge-geometry.js'
 /** Reused so resetting the dash does not allocate an array per frame. */
 const EMPTY_DASH: number[] = []
 
-/** Points a curve is sampled at for the off-screen arrows, which need to
- * land on the line actually drawn. */
+/** Points a curve or a bend is sampled at for the off-screen arrows, which
+ * need to land on the line actually drawn. */
 const CURVE_SAMPLES = 12
+
+/** The calls that trace a connector or a link — a context's, or a
+ * `pathRecorder`'s. */
+type PathPen = Pick<RenderContext2D, 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'bezierCurveTo' | 'arcTo'>
+
+/**
+ * A pen that keeps the line it is given as points on `pts` instead of drawing
+ * it — corners as they are, bends and curves sampled — so an off-screen arrow
+ * can be put on exactly the line a context draws from the same calls.
+ */
+function pathRecorder(pts: number[]): PathPen {
+  return {
+    moveTo: (x, y) => void pts.push(x, y),
+    lineTo: (x, y) => void pts.push(x, y),
+    // Every bend traced here turns a right angle (see `bend` in the
+    // renderer), so it is a quarter circle from the current point to (x, y)
+    // round the corner (cx, cy), centred where the two legs' offsets meet.
+    arcTo: (cx, cy, x, y) => {
+      const sx = pts[pts.length - 2]!
+      const sy = pts[pts.length - 1]!
+      const ox = sx + x - cx
+      const oy = sy + y - cy
+      for (let q = 1; q <= CURVE_SAMPLES; q++) {
+        const c = Math.cos(((q / CURVE_SAMPLES) * Math.PI) / 2)
+        const s = Math.sin(((q / CURVE_SAMPLES) * Math.PI) / 2)
+        pts.push(ox + (sx - ox) * c + (x - ox) * s, oy + (sy - oy) * c + (y - oy) * s)
+      }
+    },
+    quadraticCurveTo: (cx, cy, x, y) => {
+      const x0 = pts[pts.length - 2]!
+      const y0 = pts[pts.length - 1]!
+      for (let q = 1; q <= CURVE_SAMPLES; q++) {
+        const t = q / CURVE_SAMPLES
+        const u = 1 - t
+        pts.push(u * u * x0 + 2 * u * t * cx + t * t * x, u * u * y0 + 2 * u * t * cy + t * t * y)
+      }
+    },
+    bezierCurveTo: (c1x, c1y, c2x, c2y, x, y) => {
+      const x0 = pts[pts.length - 2]!
+      const y0 = pts[pts.length - 1]!
+      for (let q = 1; q <= CURVE_SAMPLES; q++) {
+        const t = q / CURVE_SAMPLES
+        const u = 1 - t
+        pts.push(
+          u * u * u * x0 + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * x,
+          u * u * u * y0 + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * y,
+        )
+      }
+    },
+  }
+}
 
 /**
  * Small arrows for a path that runs off the screen with an end out of sight:
- * one just inside the edge where it leaves, beside the line, pointing at
+ * one just inside the edge where it leaves, its back on the line, pointing at
  * where that end actually is — up and left, down and right — so a line
  * longer than the view says which way to go to find what it joins. `pts` is
- * the path's corners in screen pixels, ends included. Each arrow goes on
- * `out` for `paintOffscreenArrows`; `seen` drops a second arrow on the same
- * spot pointing the same way, which siblings sharing a crossbar would
- * otherwise stack. Returns whether it added any.
+ * the line as drawn in screen pixels, ends included — bends and curves
+ * sampled (see `pathRecorder`), so the arrow sits on the line even where the
+ * edge of the view cuts a rounded corner. Each arrow goes on `out` for
+ * `paintOffscreenArrows`; `seen` drops a second arrow on the same spot
+ * pointing the same way, which siblings sharing a crossbar would otherwise
+ * stack. Returns whether it added any.
  */
 function offscreenEndArrows(
   out: number[],
@@ -135,7 +188,7 @@ function offscreenEndArrows(
     const angle = turn(`${id}${fromEnd ? '>' : '<'}`, Math.atan2(sy, sx))
     const ux = Math.cos(angle)
     const uy = Math.sin(angle)
-    // Its tail on the line, one arrow's length in from the edge, and its head
+    // Its back on the line, one arrow's length in from the edge, and its head
     // out the way it points — so one pointing down hangs below the line and
     // one pointing up stands above it, rather than the other way round.
     const length = size * 2
@@ -154,10 +207,9 @@ function offscreenEndArrows(
 
 /**
  * Paints the arrows `offscreenEndArrows` collected — `out`, eight numbers
- * each — after clearing what is under them: the line from each one's tail to
- * the edge of the view, so the line ends at its arrow rather than running on
- * past it, and a thin margin round the arrow itself, so it reads as a mark of
- * its own rather than something on top of the line.
+ * each — after clearing the line from the edge of the view to each one's
+ * back, so the line runs into its arrow and ends there rather than running
+ * on past it.
  */
 function paintOffscreenArrows(
   ctx: RenderContext2D,
@@ -195,17 +247,13 @@ function paintOffscreenArrows(
       const y = out[q + 5]!
       const inX = out[q + 6]!
       const inY = out[q + 7]!
-      // From past the view's edge to the arrow's tail.
+      // From past the view's edge to the arrow's back.
       const back = LINK_EDGE_INSET + lineWidth * 2
       ctx.moveTo(x - inX * back, y - inY * back)
       ctx.lineTo(x + inX * length, y + inY * length)
     }
     ctx.lineCap = 'butt'
     ctx.lineWidth = lineWidth + 2
-    ctx.stroke()
-    shapes()
-    ctx.lineWidth = LINK_EDGE_ROUND + LINK_EDGE_CLEAR * 2
-    ctx.fill()
     ctx.stroke()
     ctx.restore()
   }
@@ -459,6 +507,25 @@ export function createCanvas2DRenderer(
       }
     }
 
+    // A box behind each team, under its connectors and cards — see
+    // `teamShapes`. One path and one fill: where a team's two rectangles
+    // overlap, they are filled once.
+    if (frame.teamBoxes === true && frame.sectors == null && theme.teamFill !== 'transparent') {
+      const shapes = teamShapes(boxes, parent, frame.stack ?? null, frame.horizontal, frame.rtl)
+      if (shapes.length > 0) {
+        ctx.beginPath()
+        traceTeamShapes(
+          ctx,
+          shapes,
+          (theme.cornerRadius + TEAM_PAD) * k,
+          (x) => x * k + camera.x,
+          (y) => y * k + camera.y,
+        )
+        ctx.fillStyle = theme.teamFill
+        ctx.fill()
+      }
+    }
+
     // Connectors are drawn as one path per colour, so their ends and bends are
     // set once here: round, because a slot-cornered elbow arriving at a port
     // reads as cut off with the default butt cap.
@@ -501,9 +568,9 @@ export function createCanvas2DRenderer(
      * circular arc does not do it, and it is also the truer quarter-circle.
      * The quadratic stays as the fallback for a context without `arcTo`.
      */
-    const bend = (cornerX: number, cornerY: number, x: number, y: number, r: number): void => {
-      if (ctx.arcTo !== undefined) ctx.arcTo(cornerX, cornerY, x, y, r)
-      else ctx.quadraticCurveTo(cornerX, cornerY, x, y)
+    const bend = (to: PathPen, cornerX: number, cornerY: number, x: number, y: number, r: number): void => {
+      if (to.arcTo !== undefined) to.arcTo(cornerX, cornerY, x, y, r)
+      else to.quadraticCurveTo(cornerX, cornerY, x, y)
     }
 
     /**
@@ -550,7 +617,7 @@ export function createCanvas2DRenderer(
      * runs carry on in the same direction is no corner and is skipped, which
      * is the trunk of a column straight under its parent.
      */
-    const traceRail = (pts: number[]): void => {
+    const traceRail = (pts: number[], to: PathPen): void => {
       // Drop repeated points: a zero-length run has no direction to bend from.
       const xs: number[] = []
       const ys: number[] = []
@@ -563,7 +630,7 @@ export function createCanvas2DRenderer(
         ys.push(y)
       }
       if (xs.length < 2) return
-      ctx.moveTo(xs[0]!, ys[0]!)
+      to.moveTo(xs[0]!, ys[0]!)
       for (let q = 1; q < xs.length - 1; q++) {
         const inX = xs[q]! - xs[q - 1]!
         const inY = ys[q]! - ys[q - 1]!
@@ -574,16 +641,16 @@ export function createCanvas2DRenderer(
         if (Math.abs(inX * outY - inY * outX) < 1e-6) continue
         const r = Math.min(edgeRadius, inLen / 2, outLen / 2)
         if (r <= 0) {
-          ctx.lineTo(xs[q]!, ys[q]!)
+          to.lineTo(xs[q]!, ys[q]!)
           continue
         }
-        ctx.lineTo(xs[q]! - (inX / inLen) * r, ys[q]! - (inY / inLen) * r)
-        bend(xs[q]!, ys[q]!, xs[q]! + (outX / outLen) * r, ys[q]! + (outY / outLen) * r, r)
+        to.lineTo(xs[q]! - (inX / inLen) * r, ys[q]! - (inY / inLen) * r)
+        bend(to, xs[q]!, ys[q]!, xs[q]! + (outX / outLen) * r, ys[q]! + (outY / outLen) * r, r)
       }
-      ctx.lineTo(xs[xs.length - 1]!, ys[ys.length - 1]!)
+      to.lineTo(xs[xs.length - 1]!, ys[ys.length - 1]!)
     }
 
-    const traceEdge = (i: number, p: number): void => {
+    const traceEdge = (i: number, p: number, to: PathPen = ctx): void => {
       const io = i * 4
       const po = p * 4
       const style = edgeShapeFor(frame.edgeStyle, frame.stack, i)
@@ -610,20 +677,20 @@ export function createCanvas2DRenderer(
             pts[q] = pts[q]! * k + camera.x
             pts[q + 1] = pts[q + 1]! * k + camera.y
           }
-          traceRail(pts)
+          traceRail(pts, to)
           return
         }
         const px = a.px * k + camera.x
         const py = a.py * k + camera.y
         const cx = a.cx * k + camera.x
         const cy = a.cy * k + camera.y
-        ctx.moveTo(px, py)
+        to.moveTo(px, py)
         if (style === 'bezier') {
           // Control points from the shared source, for the same reason the
           // anchors are: the SVG export draws this curve too, and the two
           // have to be the same curve.
           const c = bezierControls(a, frame.horizontal)
-          ctx.bezierCurveTo(
+          to.bezierCurveTo(
             c.c1x * k + camera.x,
             c.c1y * k + camera.y,
             c.c2x * k + camera.x,
@@ -634,7 +701,7 @@ export function createCanvas2DRenderer(
         } else if (style === 'spoke') {
           // Centre to centre, straight: the shortest path between the two
           // nodes, with nothing gained by bending it.
-          ctx.lineTo(cx, cy)
+          to.lineTo(cx, cy)
         } else {
           // 'folder': straight down the gutter under the parent, then a short
           // stub into the child's leading edge — the guide line of every file
@@ -646,14 +713,14 @@ export function createCanvas2DRenderer(
           // meeting at it.
           const r = Math.min(edgeRadius, Math.abs(cy - py), Math.abs(cx - px))
           if (r <= 0) {
-            ctx.lineTo(px, cy)
-            ctx.lineTo(cx, cy)
+            to.lineTo(px, cy)
+            to.lineTo(cx, cy)
           } else {
             const dirDown = cy > py ? 1 : -1
             const dirOut = cx > px ? 1 : -1
-            ctx.lineTo(px, cy - dirDown * r)
-            bend(px, cy, px + dirOut * r, cy, r)
-            ctx.lineTo(cx, cy)
+            to.lineTo(px, cy - dirDown * r)
+            bend(to, px, cy, px + dirOut * r, cy, r)
+            to.lineTo(cx, cy)
           }
         }
         return
@@ -673,23 +740,27 @@ export function createCanvas2DRenderer(
           if (Math.abs(cy - py) < ALIGNED) {
             // In line with its parent: one straight segment, stroked on its
             // own — see `straight`.
-            straight.push(px, py, cx, cy)
+            if (to === ctx) straight.push(px, py, cx, cy)
+            else {
+              to.moveTo(px, py)
+              to.lineTo(cx, cy)
+            }
             return
           }
-          ctx.moveTo(px, py)
+          to.moveTo(px, py)
           if (r <= 0) {
-            ctx.lineTo(midX, py)
-            ctx.lineTo(midX, cy)
-            ctx.lineTo(cx, cy)
+            to.lineTo(midX, py)
+            to.lineTo(midX, cy)
+            to.lineTo(cx, cy)
           } else {
             const dir0 = midX > px ? 1 : -1
             const dirMid = cy > py ? 1 : -1
             const dir2 = cx > midX ? 1 : -1
-            ctx.lineTo(midX - dir0 * r, py)
-            bend(midX, py, midX, py + dirMid * r, r)
-            ctx.lineTo(midX, cy - dirMid * r)
-            bend(midX, cy, midX + dir2 * r, cy, r)
-            ctx.lineTo(cx, cy)
+            to.lineTo(midX - dir0 * r, py)
+            bend(to, midX, py, midX, py + dirMid * r, r)
+            to.lineTo(midX, cy - dirMid * r)
+            bend(to, midX, cy, midX + dir2 * r, cy, r)
+            to.lineTo(cx, cy)
           }
         } else {
           const px = (boxes[po]! + boxes[po + 2]! / 2) * k + camera.x
@@ -704,23 +775,27 @@ export function createCanvas2DRenderer(
           if (Math.abs(cx - px) < ALIGNED) {
             // Straight below its parent: one straight segment, stroked on its
             // own — see `straight`.
-            straight.push(px, py, cx, cy)
+            if (to === ctx) straight.push(px, py, cx, cy)
+            else {
+              to.moveTo(px, py)
+              to.lineTo(cx, cy)
+            }
             return
           }
-          ctx.moveTo(px, py)
+          to.moveTo(px, py)
           if (r <= 0) {
-            ctx.lineTo(px, midY)
-            ctx.lineTo(cx, midY)
-            ctx.lineTo(cx, cy)
+            to.lineTo(px, midY)
+            to.lineTo(cx, midY)
+            to.lineTo(cx, cy)
           } else {
             const dir0 = midY > py ? 1 : -1
             const dirMid = cx > px ? 1 : -1
             const dir2 = cy > midY ? 1 : -1
-            ctx.lineTo(px, midY - dir0 * r)
-            bend(px, midY, px + dirMid * r, midY, r)
-            ctx.lineTo(cx - dirMid * r, midY)
-            bend(cx, midY, cx, midY + dir2 * r, r)
-            ctx.lineTo(cx, cy)
+            to.lineTo(px, midY - dir0 * r)
+            bend(to, px, midY, px + dirMid * r, midY, r)
+            to.lineTo(cx - dirMid * r, midY)
+            bend(to, cx, midY, cx, midY + dir2 * r, r)
+            to.lineTo(cx, cy)
           }
         }
       }
@@ -989,62 +1064,16 @@ export function createCanvas2DRenderer(
         const size = LINK_EDGE_ARROW + theme.edgeWidth * 0.5
         const seen = new Set<string>()
         const pts: number[] = []
+        const recorder = pathRecorder(pts)
         const out: number[] = []
         for (let n = 0; n < edgeCount; n++) {
           const i = edges[n]!
           const p = parent[i]!
           if (p === -1) continue
-          const shape = edgeShapeFor(frame.edgeStyle, frame.stack, i)
-          const a = edgeAnchors(
-            shape,
-            frame.horizontal,
-            frame.rtl,
-            boxes[p * 4]!,
-            boxes[p * 4 + 1]!,
-            boxes[p * 4 + 2]!,
-            boxes[p * 4 + 3]!,
-            boxes[i * 4]!,
-            boxes[i * 4 + 1]!,
-            boxes[i * 4 + 2]!,
-            boxes[i * 4 + 3]!,
-          )
-          const px = a.px * k + camera.x
-          const py = a.py * k + camera.y
-          const cx = a.cx * k + camera.x
-          const cy = a.cy * k + camera.y
+          // The line exactly as `traceEdge` draws it — bends and curves
+          // included — so the arrow sits on it.
           pts.length = 0
-          // The connector's corners: an elbow through the middle of the gap
-          // for rows, down the gutter then across for a file list, straight
-          // otherwise (a curve by its chord).
-          if (shape === 'rail') {
-            const rail = railPoints(a, frame.stack!, frame.rtl)
-            for (let q = 0; q + 1 < rail.length; q += 2)
-              pts.push(rail[q]! * k + camera.x, rail[q + 1]! * k + camera.y)
-          } else if (shape === 'bezier') {
-            // The curve itself, sampled, so the arrow lands on the line drawn.
-            const c = bezierControls(a, frame.horizontal)
-            const c1x = c.c1x * k + camera.x
-            const c1y = c.c1y * k + camera.y
-            const c2x = c.c2x * k + camera.x
-            const c2y = c.c2y * k + camera.y
-            for (let q = 0; q <= CURVE_SAMPLES; q++) {
-              const t = q / CURVE_SAMPLES
-              const u = 1 - t
-              pts.push(
-                u * u * u * px + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * cx,
-                u * u * u * py + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * cy,
-              )
-            }
-          } else if (shape === 'tiered') {
-            if (frame.horizontal) {
-              const mx = (px + cx) / 2
-              pts.push(px, py, mx, py, mx, cy, cx, cy)
-            } else {
-              const my = (py + cy) / 2
-              pts.push(px, py, px, my, cx, my, cx, cy)
-            }
-          } else if (shape === 'folder') pts.push(px, py, px, cy, cx, cy)
-          else pts.push(px, py, cx, cy)
+          traceEdge(i, p, recorder)
           offscreenEndArrows(out, pts, viewW, viewH, size, seen, `e${i}`, turnArrow)
         }
         if (out.length > 0) {
@@ -1266,6 +1295,20 @@ export function createCanvas2DRenderer(
         frame.rtl,
         frame.stack?.kinds ?? null,
       )
+      /** One link's `linkPath`, on screen, to `to` — the context, or a
+       * `pathRecorder` for its off-screen arrows. */
+      const traceLink = (d: readonly number[], to: PathPen): void => {
+        const X = (j: number): number => d[j]! * k + camera.x
+        const Y = (j: number): number => d[j]! * k + camera.y
+        for (let j = 0; j < d.length;) {
+          const op = d[j]!
+          if (op === LINK_MOVE) to.moveTo(X(j + 1), Y(j + 2))
+          else if (op === LINK_LINE) to.lineTo(X(j + 1), Y(j + 2))
+          else if (op === LINK_QUAD) to.quadraticCurveTo(X(j + 1), Y(j + 2), X(j + 3), Y(j + 4))
+          else to.bezierCurveTo(X(j + 1), Y(j + 2), X(j + 3), Y(j + 4), X(j + 5), Y(j + 6))
+          j += op === LINK_CUBIC ? 7 : op === LINK_QUAD ? 5 : 3
+        }
+      }
       // One stroke per colour: every link in the theme's colour together, and
       // each group a link's own `color` makes on its own.
       const colours = frame.linkColors ?? null
@@ -1296,19 +1339,7 @@ export function createCanvas2DRenderer(
         const colour = key.slice(1)
         ctx.globalAlpha = alphaOf(key[0] === '1')
         ctx.beginPath()
-        for (const p of group) {
-          const d = paths[p]!
-          const X = (j: number): number => d[j]! * k + camera.x
-          const Y = (j: number): number => d[j]! * k + camera.y
-          for (let j = 0; j < d.length;) {
-            const op = d[j]!
-            if (op === LINK_MOVE) ctx.moveTo(X(j + 1), Y(j + 2))
-            else if (op === LINK_LINE) ctx.lineTo(X(j + 1), Y(j + 2))
-            else if (op === LINK_QUAD) ctx.quadraticCurveTo(X(j + 1), Y(j + 2), X(j + 3), Y(j + 4))
-            else ctx.bezierCurveTo(X(j + 1), Y(j + 2), X(j + 3), Y(j + 4), X(j + 5), Y(j + 6))
-            j += op === LINK_CUBIC ? 7 : op === LINK_QUAD ? 5 : 3
-          }
-        }
+        for (const p of group) traceLink(paths[p]!, ctx)
         ctx.strokeStyle = colour
         ctx.stroke()
         calls.edgeStrokes += 1
@@ -1324,37 +1355,9 @@ export function createCanvas2DRenderer(
         const out: number[] = []
         const seen = new Set<string>()
         for (const p of group) {
-          const d = paths[p]!
-          // The path's corners on screen; a curve by its end point.
+          // The line exactly as drawn, curves sampled, so the arrow sits on it.
           const pts: number[] = []
-          for (let j = 0; j < d.length;) {
-            const op = d[j]!
-            const n = op === LINK_CUBIC ? 3 : op === LINK_QUAD ? 2 : 1
-            const X = (q: number): number => d[j + 1 + q * 2]! * k + camera.x
-            const Y = (q: number): number => d[j + 2 + q * 2]! * k + camera.y
-            if (op === LINK_MOVE || op === LINK_LINE) pts.push(X(0), Y(0))
-            else {
-              // A curve, sampled, so the arrow follows the line drawn.
-              const x0 = pts[pts.length - 2]!
-              const y0 = pts[pts.length - 1]!
-              for (let q = 1; q <= CURVE_SAMPLES; q++) {
-                const t = q / CURVE_SAMPLES
-                const u = 1 - t
-                if (op === LINK_QUAD) {
-                  pts.push(
-                    u * u * x0 + 2 * u * t * X(0) + t * t * X(1),
-                    u * u * y0 + 2 * u * t * Y(0) + t * t * Y(1),
-                  )
-                } else {
-                  pts.push(
-                    u * u * u * x0 + 3 * u * u * t * X(0) + 3 * u * t * t * X(1) + t * t * t * X(2),
-                    u * u * u * y0 + 3 * u * u * t * Y(0) + 3 * u * t * t * Y(1) + t * t * t * Y(2),
-                  )
-                }
-              }
-            }
-            j += 1 + n * 2
-          }
+          traceLink(paths[p]!, pathRecorder(pts))
           offscreenEndArrows(out, pts, viewW, viewH, size, seen, `l${p}`, turnArrow)
         }
         if (out.length > 0) {

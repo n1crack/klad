@@ -174,6 +174,8 @@ export interface Frame {
    * leaves every connector the `edgeStyle` above.
    */
   stack?: FrameStack | null
+  /** Whether to draw a box behind each team — see `teamShapes`. */
+  teamBoxes?: boolean
   /**
    * Polar geometry for a sunburst — `[cx, cy, innerR, outerR, a0, a1]` per node
    * index, in world units — or `null` for every rectangular layout. When

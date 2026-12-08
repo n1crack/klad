@@ -811,3 +811,20 @@ describe('branch-coloured connectors', () => {
     expect(coloured.match(/ d="/g)).toHaveLength(paths.length)
   })
 })
+
+describe('toSVG team boxes', () => {
+  it('fills a box behind each team, under the connectors, only when asked', () => {
+    const built = buildFixture('tb')
+    const fill = DEFAULT_THEME.teamFill
+    const off = toSVG(exportDataFrom(built))
+    expect(off).not.toContain(`fill="${fill}"`)
+    const on = toSVG({ ...exportDataFrom(built), teamBoxes: true })
+    const team = on.match(/<path fill="([^"]+)" d="([^"]+)"\/>/)
+    expect(team?.[1]).toBe(fill)
+    // Two teams — a with a1 and a2, b with b1 — two rectangles each; the root
+    // manages managers and gets none.
+    expect(team?.[2]?.match(/Z/g)).toHaveLength(4)
+    // Drawn first, so the connectors and cards paint over it.
+    expect(on.indexOf(team![0])).toBeLessThan(on.indexOf('<path class="e"'))
+  })
+})

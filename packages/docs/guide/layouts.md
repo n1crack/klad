@@ -73,6 +73,34 @@ in a column reaches it from the side, so it never runs through the cards above
 and below. Off by default, and off it changes nothing. Other orientations
 ignore it, as do `file` and `sunburst`.
 
+### Team boxes
+
+`teamBoxes` puts a box behind each team — a manager and the people under them —
+so a team reads as one group at a glance. It works with or without `stack`.
+
+```ts
+createKlad(host, { data, teamBoxes: true })
+createKlad(host, { data, teamBoxes: true, stack: true }) // boxed columns
+```
+
+<div class="demo-frame">
+  <iframe :src="withBase(`/playground/?example=team-boxes&embed=1&v=${playgroundBuild}`)" title="An org chart with a box behind each team" loading="lazy" />
+</div>
+
+- **Which teams**: a manager whose people on screen have nobody open under
+  them, or with `stack`, a column's manager and everyone in the column — the
+  guide line included. A manager of managers gets no box of their own; the
+  teams under them do. Open someone in a team and the box moves down to their
+  own people.
+- **The shape** follows the cards: the manager's card joined to the band their
+  people sit in, so a closed card packed in beside the manager stays outside.
+- **Room**: the cards across a row move 16 units further apart while it is on,
+  so neighbouring boxes keep `spacing.x` between them.
+
+The box is filled with the theme's [`teamFill`](/api/theme#team-boxes),
+translucent by default so it tints the page behind the chart. It is in the SVG
+and PNG exports too. `tidy` only.
+
 ## file
 
 One indented row per node, with folder guide lines down the indent gutter.
