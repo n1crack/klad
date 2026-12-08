@@ -1,5 +1,6 @@
 import type { Tree } from '../tree.js'
 import type { LayoutOptions, LayoutResult } from './types.js'
+import { layoutGrouped } from './groups.js'
 import { layoutStacked } from './stack.js'
 
 // Re-exported so the 1.0 import path (`from './layout/tidy.js'`) keeps
@@ -21,6 +22,12 @@ const NONE = -1
  * this is the plain algorithm below and nothing else.
  */
 export function layout(tree: Tree, sizes: Float64Array, opts: LayoutOptions): LayoutResult {
+  if (opts.groups !== undefined && opts.groups !== null) return layoutGrouped(tree, sizes, opts, ungrouped)
+  return ungrouped(tree, sizes, opts)
+}
+
+/** The layout inside and around every group: stacked or plain tidy. */
+function ungrouped(tree: Tree, sizes: Float64Array, opts: LayoutOptions): LayoutResult {
   if (opts.stack !== undefined && opts.stack !== null) return layoutStacked(tree, sizes, opts, tidy)
   return tidy(tree, sizes, opts)
 }

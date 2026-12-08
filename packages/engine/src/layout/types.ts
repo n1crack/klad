@@ -1,5 +1,6 @@
 import type { Tree } from '../tree.js'
 import type { Bounds } from '../types.js'
+import type { GroupLayout } from './groups.js'
 import type { StackLayout } from './stack.js'
 
 export interface LayoutOptions {
@@ -61,6 +62,13 @@ export interface LayoutOptions {
    * nobody stacks and the layout is exactly the plain tidy tree.
    */
   stack?: StackLayout | null | undefined
+  /**
+   * `tidy` only: the nodes that start a group, each laid out with everyone
+   * under it as one padded block with a title strip — see `groups.ts`.
+   * Omitted or `null`, nothing is grouped and the layout is exactly the one
+   * without.
+   */
+  groups?: GroupLayout | null | undefined
 }
 
 export interface LayoutResult {
@@ -86,6 +94,12 @@ export interface LayoutResult {
    * column is joined by a rail down its side, not an elbow into its top.
    */
   stacked?: Uint8Array | undefined
+  /**
+   * Per node, the box of the group it starts: `[x, y, w, h]`, the same layout
+   * space as `boxes`, with `w = h = 0` for a node that starts none. Absent
+   * when nothing is grouped.
+   */
+  groups?: Float64Array | undefined
 }
 
 /**
