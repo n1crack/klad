@@ -4,6 +4,7 @@ import type { Theme } from './theme.js'
 import { easeOutCubic } from '../viewport.js'
 import {
   bezierControls,
+  childEndBox,
   edgeAnchors,
   edgeShapeFor,
   edgeStyleDrawsConnectors,
@@ -36,7 +37,8 @@ import {
 } from './edge-geometry.js'
 import { computeNodeFills, inkOn, lift } from './palette.js'
 import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
-import { TEAM_PAD, teamShapes, traceTeamShapes } from './teams.js'
+import { TEAM_FLAT_NONE, TEAM_PAD, teamShapes, traceTeamShapes } from './teams.js'
+import { GROUP_PAD, GROUP_TITLE } from '../layout/groups.js'
 
 // Re-exported from where the mark's GEOMETRY lives, so the numbers and the
 // function that places them cannot drift apart — and so the engine can read
@@ -283,6 +285,11 @@ export function createCanvas2DRenderer(
   // relayout-adjacent cost this call is not meant to pay.
   let theme = initialTheme
   const measurer = measurerFor(theme.labelFont)
+  /** For group titles, made on first use and again if the theme's font changes. */
+  let groupMeasurer: TextMeasurer | null = null
+  let groupMeasurerFont = ''
+  /** Scratch for the end of a connector into a group head — see `childEndBox`. */
+  const childEnd = new Float64Array(4)
   let devicePixelRatio = 1
   /** Each off-screen arrow's angle as last drawn, by connector and end, and
    * the frame time it was drawn at — see `turnArrow`. */
@@ -507,6 +514,82 @@ export function createCanvas2DRenderer(
       }
     }
 
+    // Group boxes, outer before inner, under everything but the grid: a box
+    // is behind its cards and the connectors that run between them.
+    const groups = frame.sectors == null ? (frame.groups ?? null) : null
+    if (groups !== null && groups.count > 0) {
+      const drawBox = theme.groupFill !== 'transparent' || theme.groupStroke !== 'transparent'
+      const titleScale = Math.min(1, k)
+      const drawTitle =
+        theme.groupTitle !== 'transparent' &&
+        lineHeightOf(theme.groupTitleFont) * titleScale >= LINK_LABEL_MIN_PX
+      if (drawTitle && (groupMeasurer === null || groupMeasurerFont !== theme.groupTitleFont)) {
+        groupMeasurer = measurerFor(theme.groupTitleFont)
+        groupMeasurerFont = theme.groupTitleFont
+      }
+      const shape = [0, 0, 0, 0, TEAM_FLAT_NONE]
+      const radius = (theme.cornerRadius + GROUP_PAD) * k
+      ctx.lineWidth = 1
+      for (let s = 0; s < groups.count; s++) {
+        const o = s * 4
+        const x = groups.boxes[o]!
+        const y = groups.boxes[o + 1]!
+        const w = groups.boxes[o + 2]!
+        const h = groups.boxes[o + 3]!
+        ctx.globalAlpha = groups.alpha[s] ?? 1
+        if (drawBox) {
+          shape[0] = x
+          shape[1] = y
+          shape[2] = w
+          shape[3] = h
+          ctx.beginPath()
+          traceTeamShapes(
+            ctx,
+            shape,
+            radius,
+            (v) => v * k + camera.x,
+            (v) => v * k + camera.y,
+          )
+          if (theme.groupFill !== 'transparent') {
+            ctx.fillStyle = theme.groupFill
+            ctx.fill()
+          }
+          if (theme.groupStroke !== 'transparent') {
+            ctx.strokeStyle = theme.groupStroke
+            ctx.stroke()
+          }
+        }
+        if (drawTitle) {
+          // Sized like a link label: shrinks with the chart, gone once too
+          // small to read. Cut to the box, never widening it.
+          const text = groupMeasurer!.truncate(
+            groups.titles[s] ?? '',
+            Math.max(0, ((w - GROUP_PAD * 2) * k) / titleScale),
+          )
+          if (text !== '') {
+            const tx = (frame.rtl ? x + w - GROUP_PAD : x + GROUP_PAD) * k + camera.x
+            const ty = (y + GROUP_PAD + GROUP_TITLE / 2) * k + camera.y
+            ctx.save()
+            ctx.font = theme.groupTitleFont
+            ctx.textAlign = frame.rtl ? 'right' : 'left'
+            ctx.textBaseline = 'middle'
+            ctx.fillStyle = theme.groupTitle
+            ctx.setTransform(
+              devicePixelRatio * titleScale,
+              0,
+              0,
+              devicePixelRatio * titleScale,
+              tx * devicePixelRatio,
+              ty * devicePixelRatio,
+            )
+            ctx.fillText(text, 0, 0)
+            ctx.restore()
+          }
+        }
+      }
+      ctx.globalAlpha = 1
+    }
+
     // A box behind each team, under its connectors and cards — see
     // `teamShapes`. One path and one fill: where a team's two rectangles
     // overlap, they are filled once.
@@ -651,26 +734,27 @@ export function createCanvas2DRenderer(
     }
 
     const traceEdge = (i: number, p: number, to: PathPen = ctx): void => {
-      const io = i * 4
       const po = p * 4
       const style = edgeShapeFor(frame.edgeStyle, frame.stack, i)
+      // A connector into a group head ends at the group's box.
+      const c = childEndBox(childEnd, boxes, i, frame.groups)
+      // Anchors from the shared source (`edge-geometry.ts`), so the drawn
+      // path, the engine's cull box and the SVG export cannot disagree about
+      // where a connector starts and ends.
+      const a = edgeAnchors(
+        style,
+        frame.horizontal,
+        frame.rtl,
+        boxes[po]!,
+        boxes[po + 1]!,
+        boxes[po + 2]!,
+        boxes[po + 3]!,
+        c[0]!,
+        c[1]!,
+        c[2]!,
+        c[3]!,
+      )
       if (style !== 'tiered') {
-        // Anchors from the shared source (`edge-geometry.ts`), so the drawn
-        // path, the engine's cull box and the SVG export cannot disagree about
-        // where a connector starts and ends.
-        const a = edgeAnchors(
-          style,
-          frame.horizontal,
-          frame.rtl,
-          boxes[po]!,
-          boxes[po + 1]!,
-          boxes[po + 2]!,
-          boxes[po + 3]!,
-          boxes[io]!,
-          boxes[io + 1]!,
-          boxes[io + 2]!,
-          boxes[io + 3]!,
-        )
         if (style === 'rail') {
           const pts = railPoints(a, frame.stack!, frame.rtl)
           for (let q = 0; q + 1 < pts.length; q += 2) {
@@ -726,12 +810,12 @@ export function createCanvas2DRenderer(
         return
       }
       {
+        const px = a.px * k + camera.x
+        const py = a.py * k + camera.y
+        const cx = a.cx * k + camera.x
+        const cy = a.cy * k + camera.y
         if (frame.horizontal) {
-          // Growth axis is x: leave the parent's right edge, split on x.
-          const px = (boxes[po]! + boxes[po + 2]!) * k + camera.x
-          const py = (boxes[po + 1]! + boxes[po + 3]! / 2) * k + camera.y
-          const cx = boxes[io]! * k + camera.x
-          const cy = (boxes[io + 1]! + boxes[io + 3]! / 2) * k + camera.y
+          // Growth axis is x: split on x.
           const midX = (px + cx) / 2
           const r =
             edgeRadius > 0
@@ -763,10 +847,6 @@ export function createCanvas2DRenderer(
             to.lineTo(cx, cy)
           }
         } else {
-          const px = (boxes[po]! + boxes[po + 2]! / 2) * k + camera.x
-          const py = (boxes[po + 1]! + boxes[po + 3]!) * k + camera.y
-          const cx = (boxes[io]! + boxes[io + 2]! / 2) * k + camera.x
-          const cy = boxes[io + 1]! * k + camera.y
           const midY = (py + cy) / 2
           const r =
             edgeRadius > 0
@@ -1578,6 +1658,23 @@ export function createCanvas2DRenderer(
                 boxes[i * 4 + 3]!,
               )
           if (stub === null) continue
+          // A group head's mark stays inside its box: cut to the room between
+          // the card and the box's edge, which is the box's padding on a
+          // closed head.
+          const slot = frame.groups == null ? -1 : (frame.groups.slotOf[i] ?? -1)
+          if (slot !== -1) {
+            const g = frame.groups!.boxes
+            const o = slot * 4
+            const room =
+              stub.dx > 0
+                ? g[o]! + g[o + 2]! - stub.x
+                : stub.dx < 0
+                  ? stub.x - g[o]!
+                  : stub.dy > 0
+                    ? g[o + 1]! + g[o + 3]! - stub.y
+                    : stub.y - g[o + 1]!
+            stub.room = Math.min(stub.room ?? Infinity, room)
+          }
           // Screen-space length, so the mark stays the same size however far
           // out the camera is — a world-length stub would vanish at the zoom
           // where it matters most.

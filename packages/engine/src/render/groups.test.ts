@@ -1,0 +1,305 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createChartEngine } from '../engine.js'
+import { toWireTree } from '../worker/protocol.js'
+import { normalize } from '../tree.js'
+import { createCanvas2DRenderer } from './canvas2d.js'
+import { createTextMeasurer } from '../text/measure.js'
+import { DEFAULT_THEME, type Theme } from './theme.js'
+import { GROUP_PAD, GROUP_TITLE } from '../layout/groups.js'
+import type { Orientation } from '../layout/orientation.js'
+import type { Frame, RenderContext2D, RenderSurface } from './renderer.js'
+import type { NodeData } from '../types.js'
+
+/** Group boxes on the canvas: the box, its title, and what meets it. */
+
+interface Op {
+  kind: 'fill' | 'stroke' | 'text' | 'dot'
+  style: unknown
+  alpha: number
+  /** The subpaths a fill or stroke drew, in screen pixels. */
+  paths: { x: number; y: number }[][]
+  text?: string
+  x?: number
+  y?: number
+  align?: string
+  /** The font's on-screen scale, from the transform the text was drawn under. */
+  scale?: number
+  r?: number
+}
+
+/** A canvas that writes down what was painted, in order. */
+function recorder(): { surface: RenderSurface; ops: Op[] } {
+  const ops: Op[] = []
+  let paths: { x: number; y: number }[][] = []
+  let current: { x: number; y: number }[] | null = null
+  let transform = [1, 0, 0, 1, 0, 0]
+  const stack: number[][] = []
+  const ctx: RenderContext2D = {
+    fillStyle: undefined,
+    strokeStyle: undefined,
+    lineWidth: 0,
+    shadowColor: undefined,
+    shadowBlur: 0,
+    lineCap: '',
+    lineJoin: '',
+    font: '',
+    globalAlpha: 1,
+    textBaseline: '',
+    textAlign: '',
+    lineDashOffset: 0,
+    save() {
+      stack.push(transform)
+    },
+    restore() {
+      transform = stack.pop() ?? [1, 0, 0, 1, 0, 0]
+    },
+    scale() {},
+    translate() {},
+    rotate() {},
+    setTransform(a, b, c, d, e, f) {
+      transform = [a, b, c, d, e, f]
+    },
+    clearRect() {},
+    setLineDash() {},
+    beginPath() {
+      paths = []
+      current = null
+    },
+    moveTo(x, y) {
+      current = [{ x, y }]
+      paths.push(current)
+    },
+    lineTo(x, y) {
+      current?.push({ x, y })
+    },
+    quadraticCurveTo(cx, cy, x, y) {
+      current?.push({ x: cx, y: cy }, { x, y })
+    },
+    bezierCurveTo(c1x, c1y, c2x, c2y, x, y) {
+      current?.push({ x: c1x, y: c1y }, { x: c2x, y: c2y }, { x, y })
+    },
+    arcTo(x1, y1, x2, y2) {
+      current?.push({ x: x1, y: y1 }, { x: x2, y: y2 })
+    },
+    arc(x, y, r) {
+      ops.push({ kind: 'dot', style: ctx.fillStyle, alpha: ctx.globalAlpha, paths: [], x, y, r })
+    },
+    closePath() {},
+    roundRect(x, y, w, h) {
+      paths.push([
+        { x, y },
+        { x: x + w, y: y + h },
+      ])
+    },
+    rect(x, y, w, h) {
+      paths.push([
+        { x, y },
+        { x: x + w, y: y + h },
+      ])
+    },
+    fill() {
+      ops.push({ kind: 'fill', style: ctx.fillStyle, alpha: ctx.globalAlpha, paths })
+    },
+    stroke() {
+      ops.push({ kind: 'stroke', style: ctx.strokeStyle, alpha: ctx.globalAlpha, paths })
+    },
+    fillText(text, x, y) {
+      const [a, , , d, e, f] = transform
+      ops.push({
+        kind: 'text',
+        style: ctx.fillStyle,
+        alpha: ctx.globalAlpha,
+        paths: [],
+        text,
+        x: e! + a! * x,
+        y: f! + d! * y,
+        align: ctx.textAlign,
+        scale: a!,
+      })
+    },
+    measureText(text) {
+      return { width: text.length * 7 }
+    },
+  }
+  return { surface: { width: 100_000, height: 100_000, getContext: () => ctx }, ops }
+}
+
+const measurerFor = () => createTextMeasurer({ measureWidth: (t) => t.length * 7 })
+
+interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+const rectAt = (a: ArrayLike<number>, i: number): Rect => ({
+  x: a[i * 4]!,
+  y: a[i * 4 + 1]!,
+  w: a[i * 4 + 2]!,
+  h: a[i * 4 + 3]!,
+})
+
+/** ceo → d ("Design") → a, b; ceo → s. */
+const DATA: NodeData[] = [
+  { id: 'ceo' },
+  { id: 'd', parentId: 'ceo' },
+  { id: 'a', parentId: 'd' },
+  { id: 'b', parentId: 'd' },
+  { id: 's', parentId: 'ceo' },
+]
+
+/** A real frame out of the engine, at zoom `k` with the camera at the origin. */
+function frameFor(
+  titles: Record<string, string>,
+  opts: { k?: number; orientation?: Orientation; rtl?: boolean; closed?: string[] } = {},
+): { frame: Frame; at: (id: string) => number } {
+  let frame: Frame | null = null
+  const engine = createChartEngine({
+    resize: vi.fn(),
+    draw: (f: Frame) => {
+      frame = f
+    },
+    setTheme: vi.fn(),
+    stats: { lastDrawCalls: { edgeStrokes: 0, nodes: 0, labels: 0 } },
+  })
+  const tree = normalize(DATA)
+  const sizes = new Float64Array(tree.count * 2)
+  for (let i = 0; i < tree.count; i++) {
+    sizes[i * 2] = 120
+    sizes[i * 2 + 1] = 40
+  }
+  const open = new Uint8Array(tree.count).fill(1)
+  for (const id of opts.closed ?? []) open[tree.idToIndex.get(id)!] = 0
+  engine.setData(
+    toWireTree(tree),
+    sizes,
+    tree.indexToId.slice(),
+    open,
+    null,
+    null,
+    null,
+    null,
+    tree.indexToId.map((id) => titles[id] ?? null),
+  )
+  engine.setOptions({ orientation: opts.orientation ?? 'tb', rtl: opts.rtl ?? false })
+  engine.setViewport(4000, 4000, 1)
+  engine.setCamera({ x: 0, y: 0, k: opts.k ?? 1 })
+  engine.render(0)
+  const f = frame! as Frame
+  return { frame: f, at: (id) => f.labels.indexOf(id) }
+}
+
+function draw(frame: Frame, theme: Partial<Theme> = {}): Op[] {
+  const { surface, ops } = recorder()
+  createCanvas2DRenderer(surface, { ...DEFAULT_THEME, offscreenArrows: false, ...theme }, measurerFor).draw(
+    frame,
+  )
+  return ops
+}
+
+const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.5
+
+describe('group boxes on the canvas', () => {
+  it('fills and strokes each group box before any connector', () => {
+    const { frame } = frameFor({ d: 'Design', a: 'Team' })
+    frame.groups!.alpha[1] = 0.5
+    const ops = draw(frame)
+    const fills = ops.filter((o) => o.kind === 'fill' && o.style === DEFAULT_THEME.groupFill)
+    const strokes = ops.filter((o) => o.kind === 'stroke' && o.style === DEFAULT_THEME.groupStroke)
+    expect(fills).toHaveLength(2)
+    expect(strokes).toHaveLength(2)
+    expect(fills.map((o) => o.alpha)).toEqual([1, 0.5])
+    const firstEdge = ops.findIndex((o) => o.kind === 'stroke' && o.style === DEFAULT_THEME.edgeStroke)
+    expect(firstEdge).toBeGreaterThan(-1)
+    expect(ops.indexOf(strokes[1]!)).toBeLessThan(firstEdge)
+    // The path is the box itself.
+    const r = rectAt(frame.groups!.boxes, 0)
+    const xs = fills[0]!.paths.flat().map((p) => p.x)
+    const ys = fills[0]!.paths.flat().map((p) => p.y)
+    expect(Math.min(...xs)).toBeCloseTo(r.x, 6)
+    expect(Math.max(...xs)).toBeCloseTo(r.x + r.w, 6)
+    expect(Math.min(...ys)).toBeCloseTo(r.y, 6)
+    expect(Math.max(...ys)).toBeCloseTo(r.y + r.h, 6)
+  })
+
+  it('writes the title in the strip, truncated to the box', () => {
+    for (const rtl of [false, true]) {
+      const { frame } = frameFor({ d: 'Design' }, { rtl })
+      const g = frame.groups!
+      g.boxes[2] = 60
+      g.titles[0] = 'Research and Development'
+      const r = rectAt(g.boxes, 0)
+      const title = draw(frame).find((o) => o.kind === 'text' && o.style === DEFAULT_THEME.groupTitle)!
+      expect(title.text!.endsWith('…')).toBe(true)
+      expect(title.text!.length * 7).toBeLessThanOrEqual(60 - 2 * GROUP_PAD)
+      expect(title.y).toBeCloseTo(r.y + GROUP_PAD + GROUP_TITLE / 2, 6)
+      expect(title.align).toBe(rtl ? 'right' : 'left')
+      expect(title.x).toBeCloseTo(rtl ? r.x + r.w - GROUP_PAD : r.x + GROUP_PAD, 6)
+    }
+  })
+
+  it('shrinks the title with the chart when zoomed out', () => {
+    const { frame } = frameFor({ d: 'Design' }, { k: 0.8 })
+    const title = draw(frame).find((o) => o.kind === 'text' && o.style === DEFAULT_THEME.groupTitle)!
+    expect(title.text).toBe('Design')
+    expect(title.scale).toBeCloseTo(0.8, 6)
+  })
+
+  it('leaves the title out when it is too small to read', () => {
+    const { frame } = frameFor({ d: 'Design' }, { k: 0.3 })
+    const ops = draw(frame)
+    expect(ops.some((o) => o.kind === 'text' && o.style === DEFAULT_THEME.groupTitle)).toBe(false)
+    expect(ops.some((o) => o.kind === 'fill' && o.style === DEFAULT_THEME.groupFill)).toBe(true)
+  })
+
+  it.each<Orientation>(['tb', 'bt', 'lr', 'rl'])(
+    'ends the connector at the group box edge facing the parent (%s)',
+    (orientation) => {
+      const { frame } = frameFor({ d: 'Design' }, { orientation })
+      const r = rectAt(frame.groups!.boxes, 0)
+      const facing = {
+        tb: { x: r.x + r.w / 2, y: r.y },
+        bt: { x: r.x + r.w / 2, y: r.y + r.h },
+        lr: { x: r.x, y: r.y + r.h / 2 },
+        rl: { x: r.x + r.w, y: r.y + r.h / 2 },
+      }[orientation]
+      const edges = draw(frame).filter((o) => o.kind === 'stroke' && o.style === DEFAULT_THEME.edgeStroke)
+      const ends = edges.flatMap((o) => o.paths.map((p) => p.at(-1)!))
+      expect(ends.some((e) => near(e.x, facing.x) && near(e.y, facing.y))).toBe(true)
+      // Nothing is drawn inside the box but the connectors between its own cards.
+      const into = edges
+        .flatMap((o) => o.paths)
+        .find((p) => near(p.at(-1)!.x, facing.x) && near(p.at(-1)!.y, facing.y))!
+      for (const pt of into) {
+        const inside =
+          pt.x > r.x + 0.5 && pt.x < r.x + r.w - 0.5 && pt.y > r.y + 0.5 && pt.y < r.y + r.h - 0.5
+        expect(inside, `${pt.x},${pt.y}`).toBe(false)
+      }
+    },
+  )
+
+  it.each<Orientation>(['tb', 'bt', 'lr', 'rl'])(
+    'keeps a closed head’s mark inside its box (%s)',
+    (orientation) => {
+      const k = 0.5
+      const { frame } = frameFor({ d: 'Design' }, { k, orientation, closed: ['d'] })
+      const r = rectAt(frame.groups!.boxes, 0)
+      const dots = draw(frame).filter((o) => o.kind === 'dot')
+      expect(dots).toHaveLength(1)
+      const dot = dots[0]!
+      expect(dot.x! - dot.r!).toBeGreaterThanOrEqual(r.x * k - 1e-6)
+      expect(dot.y! - dot.r!).toBeGreaterThanOrEqual(r.y * k - 1e-6)
+      expect(dot.x! + dot.r!).toBeLessThanOrEqual((r.x + r.w) * k + 1e-6)
+      expect(dot.y! + dot.r!).toBeLessThanOrEqual((r.y + r.h) * k + 1e-6)
+    },
+  )
+
+  it('draws nothing for a transparent group fill and stroke', () => {
+    const { frame } = frameFor({ d: 'Design' })
+    const clear = { groupFill: 'transparent', groupStroke: 'transparent' }
+    const painted = (ops: Op[]) => ops.filter((o) => o.kind === 'fill' || o.kind === 'stroke').length
+    const without = draw({ ...frame, groups: null }, clear)
+    const withGroups = draw(frame, clear)
+    expect(painted(withGroups)).toBe(painted(without))
+  })
+})

@@ -158,6 +158,15 @@ export interface Theme {
    * chart rather than covering it.
    */
   teamFill: string
+  /**
+   * A group box — see `Options.group`: its fill, its outline, its title's
+   * colour and font. Translucent like `teamFill`, so nested boxes deepen.
+   * `'transparent'` fill and stroke draw no box; the title stays.
+   */
+  groupFill: string
+  groupStroke: string
+  groupTitle: string
+  groupTitleFont: string
   /** Spacing between grid dots, in world units. */
   gridSpacing: number
   /** Radius of each grid dot, in world units. */
@@ -350,6 +359,10 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   hiddenMark: true,
   gridDot: 'transparent',
   teamFill: 'rgba(113, 113, 122, 0.1)',
+  groupFill: 'rgba(113, 113, 122, 0.1)',
+  groupStroke: 'rgba(113, 113, 122, 0.3)',
+  groupTitle: '#3f3f46',
+  groupTitleFont: '600 12px system-ui, -apple-system, Segoe UI, sans-serif',
   gridSpacing: 24,
   gridDotSize: 1,
   edgeFlowStroke: '#2563eb',
@@ -436,6 +449,9 @@ export const DARK_THEME: Readonly<Theme> = Object.freeze({
   edgeFlowStroke: '#60a5fa',
   linkStroke: '#a78bfa',
   teamFill: 'rgba(148, 163, 184, 0.1)',
+  groupFill: 'rgba(148, 163, 184, 0.1)',
+  groupStroke: 'rgba(148, 163, 184, 0.28)',
+  groupTitle: '#cbd5e1',
 })
 
 /** Assigns `value` into `target[key]` only when it is not `undefined`. */

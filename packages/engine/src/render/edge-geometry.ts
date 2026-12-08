@@ -173,8 +173,19 @@ export function edgeAnchors(
     // agree and only the middle differs.
     case 'bezier':
     default:
-      return horizontal
-        ? { px: px0 + pw, py: py0 + ph / 2, cx: cx0, cy: cy0 + ch / 2 }
+      // The two edges that face each other. A child behind its parent (`rl`,
+      // `bt`) is joined parent's near edge to child's near edge too: the far
+      // edges used to be joined, through both cards, which only looked right
+      // because the cards are opaque — a group box is not. Strictly behind,
+      // so a zero-size child at the parent's corner (`exitBox`) still asks
+      // for the forward exit.
+      if (horizontal) {
+        return cx0 + cw < px0
+          ? { px: px0, py: py0 + ph / 2, cx: cx0 + cw, cy: cy0 + ch / 2 }
+          : { px: px0 + pw, py: py0 + ph / 2, cx: cx0, cy: cy0 + ch / 2 }
+      }
+      return cy0 + ch < py0
+        ? { px: px0 + pw / 2, py: py0, cx: cx0 + cw / 2, cy: cy0 + ch }
         : { px: px0 + pw / 2, py: py0 + ph, cx: cx0 + cw / 2, cy: cy0 }
   }
 }
