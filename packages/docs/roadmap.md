@@ -339,6 +339,15 @@ it. Link labels scale with the zoom and stick to the edge rather than leaving
 with their spot. The minimap takes the theme's card colours and can fade
 while it is not in use.
 
+## 1.18 — released: teams as columns
+
+`stack` lists each team in short columns under its manager, the way a printed
+org chart does, instead of one long row: a guide line down the side of each
+column, a tick into every card. Only parents whose children are mostly leaves
+stack, so the upper levels keep their rows. Someone opened inside a column
+lists their own team under them, in the same column. Top-down `tidy` only, and
+off by default.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways
