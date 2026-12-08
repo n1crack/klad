@@ -33,6 +33,11 @@ function tidy(tree: Tree, sizes: Float64Array, opts: LayoutOptions): LayoutResul
   }
 
   const { parent, childStart, childIndex, order, roots } = tree
+  // The walks go over `order`, not `0..count`: `stack.ts` hands in a tree
+  // whose `order` leaves out the nodes it places itself (everyone inside a
+  // block), and those must neither be visited nor counted into the bounds.
+  // For any other tree the two lengths are the same.
+  const visited = order.length
 
   // Per-node algorithm state.
   const prelim = new Float64Array(n)
@@ -53,7 +58,7 @@ function tidy(tree: Tree, sizes: Float64Array, opts: LayoutOptions): LayoutResul
   // Absolute y is fixed by the parent chain and never changes, so resolve it up
   // front in preorder. This is what makes the tree "non-layered": a node's depth
   // position depends on its ancestors' heights, not on a uniform row height.
-  for (let k = 0; k < n; k++) {
+  for (let k = 0; k < visited; k++) {
     const i = order[k]!
     const p = parent[i]!
     y[i] = p === NONE ? 0 : y[p]! + height(p) + opts.spacingY
@@ -328,7 +333,7 @@ function tidy(tree: Tree, sizes: Float64Array, opts: LayoutOptions): LayoutResul
   }
 
   // First walk: children before parents, so iterate preorder backwards.
-  for (let k = n - 1; k >= 0; k--) {
+  for (let k = visited - 1; k >= 0; k--) {
     const i = order[k]!
     settle(i, childIndex, childStart[i]!, childStart[i + 1]!)
   }
@@ -353,7 +358,7 @@ function tidy(tree: Tree, sizes: Float64Array, opts: LayoutOptions): LayoutResul
   let maxX = -Infinity
   let maxY = -Infinity
 
-  for (let k = 0; k < n; k++) {
+  for (let k = 0; k < visited; k++) {
     const i = order[k]!
     const p = parent[i]!
     modSum[i] = (p === NONE ? 0 : modSum[p]!) + mod[i]!

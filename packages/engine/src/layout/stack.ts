@@ -11,10 +11,11 @@ import type { LayoutFn, LayoutOptions, LayoutResult } from './types.js'
  * or three under their manager, with a guide line down the side. This is that.
  *
  * How it fits into `tidy` without touching the algorithm: every stacked
- * parent (a "head") is handed to the tidy pass as a LEAF whose box is the
- * union of its own card and the block of columns under it. Tidy separates and
- * centres that rectangle exactly as it would any other leaf, so siblings,
- * cousins and roots keep their spacing guarantees; the block is then filled in
+ * parent (a "head") is handed to the tidy pass with ONE child in place of its
+ * team — a box the size of the block of columns. Tidy separates and centres
+ * that box exactly as it would any other subtree, row by row, so siblings,
+ * cousins and roots keep their spacing guarantees and a closed neighbour can
+ * still sit right beside the head's card; the block is then filled in
  * afterwards, inside the room tidy left for it. A chart where nothing stacks
  * never reaches any of this — `layoutStacked` hands straight back to tidy.
  *
@@ -233,64 +234,68 @@ export function layoutStacked(
     blockH[h] = height
   }
 
-  // The tree tidy sees: every block folded into its head. Same index space,
-  // so its output needs no translating back — the members it never visits
-  // are simply overwritten below.
-  const reducedStart = new Int32Array(n + 1)
+  // The tree tidy sees: each block folded into ONE extra node, its head's only
+  // child, the size of the whole block. A child rather than a bigger head, so
+  // tidy's contours see the head's row as just its card and the row below as
+  // the block — a closed sibling then sits beside the card, over the empty
+  // room the block leaves, instead of outside the block's whole width.
+  // Block members keep their index but are left out of `order`, so tidy never
+  // visits them; their boxes are written below.
+  const total = n + heads.length
+  const blockOf = new Int32Array(n).fill(-1)
+  for (let j = 0; j < heads.length; j++) blockOf[heads[j]!] = n + j
+  const reducedParent = new Int32Array(total)
+  reducedParent.set(parent)
+  const reducedStart = new Int32Array(total + 1)
   const reducedIndex: number[] = []
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < total; i++) {
     reducedStart[i] = reducedIndex.length
-    if (kind[i] !== STACK_NONE || headOf[i] === i) continue
+    if (i >= n || kind[i] !== STACK_NONE) continue
+    if (headOf[i] === i) {
+      reducedIndex.push(blockOf[i]!)
+      reducedParent[blockOf[i]!] = i
+      continue
+    }
     for (let j = childStart[i]!; j < childStart[i + 1]!; j++) reducedIndex.push(childIndex[j]!)
   }
-  reducedStart[n] = reducedIndex.length
+  reducedStart[total] = reducedIndex.length
   const reducedOrder: number[] = []
-  for (let k = 0; k < n; k++) if (kind[order[k]!] === STACK_NONE) reducedOrder.push(order[k]!)
+  for (let k = 0; k < n; k++) {
+    const i = order[k]!
+    if (kind[i] !== STACK_NONE) continue
+    reducedOrder.push(i)
+    if (headOf[i] === i) reducedOrder.push(blockOf[i]!)
+  }
 
-  const reducedSizes = Float64Array.from(sizes)
+  const reducedSizes = new Float64Array(total * 2)
+  reducedSizes.set(sizes)
   for (const h of heads) {
-    const w = sizes[h * 2]!
-    reducedSizes[h * 2] = Math.max(w, blockW[h]!)
-    reducedSizes[h * 2 + 1] = sizes[h * 2 + 1]! + opts.spacingY + blockH[h]!
+    reducedSizes[blockOf[h]! * 2] = blockW[h]!
+    reducedSizes[blockOf[h]! * 2 + 1] = blockH[h]!
   }
 
   const reduced: Tree = {
     ...tree,
+    count: total,
+    parent: reducedParent,
     childStart: reducedStart,
     childIndex: Int32Array.from(reducedIndex),
     order: Int32Array.from(reducedOrder),
   }
   const result = tidy(reduced, reducedSizes, { ...opts, stack: null })
-  const boxes = result.boxes
-
-  // Each head back to its own card, centred over its block — the block is
-  // centred under the same middle, so the trunk leaves the card straight down.
-  const blockX = new Float64Array(n)
-  const blockY = new Float64Array(n)
-  for (const h of heads) {
-    const o = h * 4
-    const x = boxes[o]!
-    const y = boxes[o + 1]!
-    const outer = reducedSizes[h * 2]!
-    const w = sizes[h * 2]!
-    const hh = sizes[h * 2 + 1]!
-    boxes[o] = x + (outer - w) / 2
-    boxes[o + 2] = w
-    boxes[o + 3] = hh
-    blockX[h] = x + (outer - blockW[h]!) / 2
-    blockY[h] = y + hh + opts.spacingY
-  }
+  // Tidy centred each head over its block and put the block one gap below
+  // the card, which is where the members go.
+  const boxes = result.boxes.slice(0, n * 4)
   for (let i = 0; i < n; i++) {
     if (kind[i] === STACK_NONE) continue
-    const h = headOf[i]!
+    const b = blockOf[headOf[i]!]! * 4
     const o = i * 4
-    boxes[o] = blockX[h]! + offset[i * 2]!
-    boxes[o + 1] = blockY[h]! + offset[i * 2 + 1]!
+    boxes[o] = result.boxes[b]! + offset[i * 2]!
+    boxes[o + 1] = result.boxes[b + 1]! + offset[i * 2 + 1]!
     boxes[o + 2] = sizes[i * 2]!
     boxes[o + 3] = sizes[i * 2 + 1]!
   }
 
-  // Tidy's bounds already cover every block: each one sat inside its head's
-  // enlarged box, which tidy measured.
+  // Tidy's bounds already cover every block: each one was a node it measured.
   return { boxes, bounds: result.bounds, stacked: kind }
 }

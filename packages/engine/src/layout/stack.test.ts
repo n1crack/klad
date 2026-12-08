@@ -125,6 +125,42 @@ describe('stacked children', () => {
     expect(minY).toBe(m1.y + m1.h + opts.spacingY)
   })
 
+  it('lets a closed sibling sit right beside the parent’s card, over the room its block leaves', () => {
+    // `a` and `c` are managers whose teams are closed: they have reports in
+    // the whole tree, none in the tree being laid out — so the root is a
+    // manager of managers and keeps its row, and only `b` stacks.
+    const shown = [{ id: 'root' }, { id: 'a', parentId: 'root' }, { id: 'b', parentId: 'root' }]
+    for (let i = 0; i < 15; i++) shown.push({ id: `p${i}`, parentId: 'b' })
+    shown.push({ id: 'c', parentId: 'root' })
+    const source = normalize([...shown, { id: 'a1', parentId: 'a' }, { id: 'c1', parentId: 'c' }])
+    const tree = normalize(shown)
+    const toSource = Int32Array.from(tree.indexToId, (id) => source.idToIndex.get(id)!)
+    const r = layout(tree, sizesFor(tree.count), {
+      ...opts,
+      stack: { columns: stackColumnsFor(tree, toSource, source, null, 3)!, rows: 6 },
+    })
+    const at = (id: string) => box(r.boxes, tree.idToIndex.get(id)!)
+    const [a, b, c] = [at('a'), at('b'), at('c')]
+    // Card to card, not card to the edge of a three-column block.
+    expect(b.x - (a.x + a.w)).toBeCloseTo(opts.spacingX)
+    expect(c.x - (b.x + b.w)).toBeCloseTo(opts.spacingX)
+    // …which only holds because the block reaches out under both of them.
+    let minX = Infinity
+    let maxX = -Infinity
+    for (let i = 0; i < 15; i++) {
+      const p = at(`p${i}`)
+      minX = Math.min(minX, p.x)
+      maxX = Math.max(maxX, p.x + p.w)
+    }
+    expect(minX).toBeLessThan(a.x + a.w)
+    expect(maxX).toBeGreaterThan(c.x)
+    for (let i = 0; i < tree.count; i++) {
+      for (let j = i + 1; j < tree.count; j++) {
+        expect(overlap(box(r.boxes, i), box(r.boxes, j))).toBe(false)
+      }
+    }
+  })
+
   it('lists an open child’s own children under it, in the same column, and keeps every other card in its row', () => {
     const closed = stacked(org(20))
     const tree = org(20, 3)
