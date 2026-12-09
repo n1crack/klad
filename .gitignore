@@ -42,6 +42,7 @@ dist/
 
 # vitest browser-mode screenshot output
 .vitest-attachments/
+.vitest/
 **/__screenshots__/
 
 # Licence copies placed into each publishable package at build time by
