@@ -111,6 +111,9 @@ export interface ChartHost {
    * mode this comes from each `frame` message's own field of the same name.
    */
   readonly lastDrawnAlpha: Float32Array | null
+  /** Mirrors `ChartEngine.lastStuckGroupTitles` on either path. In worker
+   * mode it comes from each `frame` message's `stuckGroupTitles`. */
+  readonly lastStuckGroupTitles: Float64Array | null
   /** Mirrors `ChartEngine.lastGhostSource` and its two companions on either
    * path — the nodes leaving this frame, so a DOM overlay can fade their
    * cards rather than dropping them. */
@@ -214,6 +217,8 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
   let workerGhostAlpha: Float32Array | null = null
   // Same mirroring for `engine.lastDrawnAlpha`.
   let workerLastDrawnAlpha: Float32Array | null = null
+  // And for `engine.lastStuckGroupTitles`.
+  let workerStuckGroupTitles: Float64Array | null = null
 
   /**
    * Stamps every message with the main thread's clock — see `MainToWorker`'s
@@ -302,6 +307,7 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
             workerGhostSource = message.ghostSource
             workerGhostBoxes = message.ghostBoxes
             workerGhostAlpha = message.ghostAlpha
+            workerStuckGroupTitles = message.stuckGroupTitles
             // Usually one, more only when renders piled up (see
             // `pendingFrames`). They all get THIS frame's answer.
             pendingFrames = pendingFrames.filter((each) => framesReceived < each.target)
@@ -533,6 +539,9 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
     },
     get lastDrawnAlpha() {
       return engine !== null ? engine.lastDrawnAlpha : workerLastDrawnAlpha
+    },
+    get lastStuckGroupTitles() {
+      return engine !== null ? engine.lastStuckGroupTitles : workerStuckGroupTitles
     },
     get lastGhostSource() {
       return engine !== null ? engine.lastGhostSource : workerGhostSource

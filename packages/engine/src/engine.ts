@@ -17,7 +17,7 @@ import {
   childEndBox,
   type FrameStack,
 } from './render/edge-geometry.js'
-import { collectGroups, type FrameGroups } from './render/groups.js'
+import { collectGroups, placeGroupTitles, TITLE_STUCK, type FrameGroups } from './render/groups.js'
 import { titleSideFor, type GroupHead, type GroupStyle } from './layout/groups.js'
 import { isSectorVisible } from './render/sector.js'
 import type { ExportData } from './render/svg.js'
@@ -347,6 +347,16 @@ export interface ChartEngine {
    * something is actually fading.
    */
   readonly lastDrawnAlpha: Float32Array | null
+  /**
+   * The group titles stuck to the top of the view in the frame just drawn,
+   * for a host that draws the cards as HTML over the canvas (`overlayCards`)
+   * and so has to draw these over them — see `placeGroupTitles`. Five numbers
+   * each: the head's SOURCE index, the title's room `x0`, `x1`, its centre
+   * line `cy` (screen pixels) and its opacity. `null` when there are none,
+   * which is nearly every frame, and always when the canvas draws the cards:
+   * it draws these itself then.
+   */
+  readonly lastStuckGroupTitles: Float64Array | null
   /**
    * The nodes that have LEFT the tree and are still fading, this frame:
    * their SOURCE indices, their interpolated boxes and their alphas, three
@@ -1848,6 +1858,9 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   // allocation discipline, for the reveal alpha — see
   // `ChartEngine.lastDrawnAlpha`.
   let lastDrawnAlpha: Float32Array | null = null
+  // `ChartEngine.lastStuckGroupTitles`, and the placement scratch it is read out of.
+  let lastStuckGroupTitles: Float64Array | null = null
+  let groupTitleAt: Float64Array | null = null
   // Companions to the two above, for the nodes on their way OUT — see
   // `ChartEngine.lastGhostSource`.
   let lastGhostSource: Uint32Array | null = null
@@ -2834,6 +2847,31 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     // where the drag source changes once per gesture.
     const dropPruned = dropSource === -1 ? -1 : (prunedFromSource[dropSource] ?? -1)
 
+    // Cards as HTML: a title stuck over them is the host's to draw, above
+    // them. The same test the host uses to show those cards — `overlayEnabled`
+    // is `lodFor(k) === 'full'` — so the two cannot disagree about who draws.
+    const groupTitlesInDom = tier === 'full' && options.overlayCards && drawnGroups !== null
+    lastStuckGroupTitles = null
+    if (groupTitlesInDom && drawnGroups!.count > 0) {
+      groupTitleAt = placeGroupTitles(drawnGroups!, camera, viewport.width, viewport.height, groupTitleAt)
+      let stuck = 0
+      for (let s = 0; s < drawnGroups!.count; s++) if (groupTitleAt[s * 4 + 3] === TITLE_STUCK) stuck++
+      if (stuck > 0) {
+        const out = new Float64Array(stuck * 5)
+        let o = 0
+        for (let s = 0; s < drawnGroups!.count; s++) {
+          if (groupTitleAt[s * 4 + 3] !== TITLE_STUCK) continue
+          out[o] = drawnGroupSources[s]!
+          out[o + 1] = groupTitleAt[s * 4]!
+          out[o + 2] = groupTitleAt[s * 4 + 1]!
+          out[o + 3] = groupTitleAt[s * 4 + 2]!
+          out[o + 4] = drawnGroups!.alpha[s] ?? 1
+          o += 5
+        }
+        lastStuckGroupTitles = out
+      }
+    }
+
     renderer.draw({
       boxes: renderBoxes,
       parent: prunedParent,
@@ -2849,6 +2887,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       stack: frameStack,
       teamBoxes: options.teamBoxes === true && options.layout === 'tidy',
       groups: drawnGroups,
+      groupTitlesInDom,
       // `renderSectors` aliases `sectors` outside a focus transition, so this
       // is the final geometry in the steady state and the interpolated
       // geometry while a drill-down is in flight — the same discipline
@@ -3222,6 +3261,9 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     },
     get lastDrawnAlpha() {
       return lastDrawnAlpha
+    },
+    get lastStuckGroupTitles() {
+      return lastStuckGroupTitles
     },
     get lastGhostSource() {
       return lastGhostSource

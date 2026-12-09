@@ -233,6 +233,9 @@ function draw(now: number, forRender: boolean): void {
     const ghostSource = engine.lastGhostSource
     const ghostBoxes = engine.lastGhostBoxes
     const ghostAlpha = engine.lastGhostAlpha
+    // And the group titles stuck over HTML cards: `null` on nearly every
+    // frame, a few numbers per stuck title otherwise.
+    const stuckGroupTitles = engine.lastStuckGroupTitles
     // Handed to the host to put on screen, instead of this canvas showing
     // itself. A worker's own canvas reaches the screen whenever the worker
     // finishes its task; the cards over it change only once the main thread
@@ -248,6 +251,7 @@ function draw(now: number, forRender: boolean): void {
     if (ghostSource !== null) transfer.push(ghostSource.buffer)
     if (ghostBoxes !== null) transfer.push(ghostBoxes.buffer)
     if (ghostAlpha !== null) transfer.push(ghostAlpha.buffer)
+    if (stuckGroupTitles !== null) transfer.push(stuckGroupTitles.buffer)
     post(
       {
         t: 'frame',
@@ -262,6 +266,7 @@ function draw(now: number, forRender: boolean): void {
         ghostSource,
         ghostBoxes,
         ghostAlpha,
+        stuckGroupTitles,
       },
       transfer,
     )

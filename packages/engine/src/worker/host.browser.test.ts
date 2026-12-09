@@ -156,6 +156,36 @@ describe('createChartHost with a worker', () => {
     b.host.destroy()
   })
 
+  it('hands over the group titles stuck over HTML cards on both paths', async () => {
+    const stuckOn = async (preferWorker: boolean) => {
+      const host = createChartHost(mount(), DEFAULT_THEME, preferWorker)
+      const tree = normalize(DATA)
+      host.setViewport(800, 600, 1)
+      host.setOptions({ overlayCards: true })
+      host.setData(
+        toWireTree(tree),
+        sizes(tree.count),
+        ['a', 'b', 'c'],
+        new Uint8Array(tree.count).fill(1),
+        null,
+        null,
+        null,
+        null,
+        ['Team', null, null],
+      )
+      // The box's top 40px above the view: its title sticks.
+      host.setCamera({ x: 0, y: -40, k: 1 })
+      await host.render()
+      const stuck = host.lastStuckGroupTitles
+      host.destroy()
+      return stuck === null ? null : Array.from(stuck)
+    }
+    const viaMain = await stuckOn(false)
+    expect(viaMain).toHaveLength(5)
+    expect(viaMain![0]).toBe(0)
+    expect(await stuckOn(true)).toEqual(viaMain)
+  })
+
   it('exposes identical layout output on both paths', async () => {
     const a = await seed(false)
     const b = await seed(true)

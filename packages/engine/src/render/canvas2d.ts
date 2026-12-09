@@ -39,6 +39,15 @@ import { computeNodeFills, inkOn, lift } from './palette.js'
 import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
 import { TEAM_FLAT_NONE, TEAM_PAD, teamShapes, traceTeamShapes } from './teams.js'
 import { GROUP_PAD, GROUP_TITLE } from '../layout/groups.js'
+import {
+  GROUP_CHIP_INSET,
+  GROUP_CHIP_PAD,
+  groupTitleScale,
+  placeGroupTitles,
+  TITLE_IN_STRIP,
+  TITLE_STUCK,
+  type FrameGroups,
+} from './groups.js'
 
 // Re-exported from where the mark's GEOMETRY lives, so the numbers and the
 // function that places them cannot drift apart — and so the engine can read
@@ -288,6 +297,65 @@ export function createCanvas2DRenderer(
   /** For group titles, made on first use and again if the theme's font changes. */
   let groupMeasurer: TextMeasurer | null = null
   let groupMeasurerFont = ''
+  /** Per group, where its title goes this frame — see `placeGroupTitles`. Reused. */
+  let groupTitleAt: Float64Array | null = null
+  /**
+   * One group title at its place this frame: in its strip as plain text, or,
+   * stuck over the cards, on a chip of the page's colour tinted like its box.
+   * Sized like a link label — shrinks with the chart — and cut to its room.
+   */
+  const drawGroupTitle = (
+    groups: FrameGroups,
+    s: number,
+    at: Float64Array,
+    scale: number,
+    rtl: boolean,
+    chip: boolean,
+  ): void => {
+    const style = groups.styles[s] ?? null
+    const colour = style?.titleColor ?? theme.groupTitle
+    if (colour === 'transparent') return
+    const o = s * 4
+    const text = groupMeasurer!.truncate(groups.titles[s] ?? '', Math.max(0, (at[o + 1]! - at[o]!) / scale))
+    if (text === '') return
+    const tx = rtl ? at[o + 1]! : at[o]!
+    const ty = at[o + 2]!
+    ctx.save()
+    ctx.globalAlpha = groups.alpha[s] ?? 1
+    ctx.font = theme.groupTitleFont
+    ctx.textAlign = rtl ? 'right' : 'left'
+    ctx.textBaseline = 'middle'
+    ctx.setTransform(
+      devicePixelRatio * scale,
+      0,
+      0,
+      devicePixelRatio * scale,
+      tx * devicePixelRatio,
+      ty * devicePixelRatio,
+    )
+    if (chip) {
+      const w = ctx.measureText(text).width + GROUP_CHIP_PAD * 2
+      const h = GROUP_TITLE - GROUP_CHIP_INSET * 2
+      ctx.beginPath()
+      ctx.roundRect(rtl ? GROUP_CHIP_PAD - w : -GROUP_CHIP_PAD, -h / 2, w, h, h / 2)
+      ctx.fillStyle = theme.surface
+      ctx.fill()
+      const fill = style?.fill ?? theme.groupFill
+      const stroke = style?.stroke ?? theme.groupStroke
+      if (fill !== 'transparent') {
+        ctx.fillStyle = fill
+        ctx.fill()
+      }
+      if (stroke !== 'transparent') {
+        ctx.lineWidth = 1 / scale
+        ctx.strokeStyle = stroke
+        ctx.stroke()
+      }
+    }
+    ctx.fillStyle = colour
+    ctx.fillText(text, 0, 0)
+    ctx.restore()
+  }
   /** Scratch for the end of a connector into a group head — see `childEndBox`. */
   const childEnd = new Float64Array(4)
   let devicePixelRatio = 1
@@ -517,13 +585,25 @@ export function createCanvas2DRenderer(
     // Group boxes, outer before inner, under everything but the grid: a box
     // is behind its cards and the connectors that run between them.
     const groups = frame.sectors == null ? (frame.groups ?? null) : null
+    // Where each title goes, for this pass and the stuck ones' pass near the end.
+    let titleAt: Float64Array | null = null
+    let titleScale = 1
     if (groups !== null && groups.count > 0) {
-      const titleScale = Math.min(1, k)
-      const drawTitle = lineHeightOf(theme.groupTitleFont) * titleScale >= LINK_LABEL_MIN_PX
+      titleScale = groupTitleScale(k, theme.groupTitleFont)
+      const drawTitle = titleScale > 0
       if (drawTitle && (groupMeasurer === null || groupMeasurerFont !== theme.groupTitleFont)) {
         groupMeasurer = measurerFor(theme.groupTitleFont)
         groupMeasurerFont = theme.groupTitleFont
       }
+      titleAt = drawTitle
+        ? (groupTitleAt = placeGroupTitles(
+            groups,
+            camera,
+            surface.width / devicePixelRatio,
+            surface.height / devicePixelRatio,
+            groupTitleAt,
+          ))
+        : null
       const shape = [0, 0, 0, 0, TEAM_FLAT_NONE]
       const radius = (theme.cornerRadius + GROUP_PAD) * k
       ctx.lineWidth = 1
@@ -537,7 +617,6 @@ export function createCanvas2DRenderer(
         const style = groups.styles[s] ?? null
         const fill = style?.fill ?? theme.groupFill
         const stroke = style?.stroke ?? theme.groupStroke
-        const titleColour = style?.titleColor ?? theme.groupTitle
         if (fill !== 'transparent' || stroke !== 'transparent') {
           shape[0] = x
           shape[1] = y
@@ -560,33 +639,9 @@ export function createCanvas2DRenderer(
             ctx.stroke()
           }
         }
-        if (drawTitle && titleColour !== 'transparent') {
-          // Sized like a link label: shrinks with the chart, gone once too
-          // small to read. Cut to the box, never widening it.
-          const text = groupMeasurer!.truncate(
-            groups.titles[s] ?? '',
-            Math.max(0, ((w - GROUP_PAD * 2) * k) / titleScale),
-          )
-          if (text !== '') {
-            const tx = (frame.rtl ? x + w - GROUP_PAD : x + GROUP_PAD) * k + camera.x
-            const ty = (y + GROUP_PAD + GROUP_TITLE / 2) * k + camera.y
-            ctx.save()
-            ctx.font = theme.groupTitleFont
-            ctx.textAlign = frame.rtl ? 'right' : 'left'
-            ctx.textBaseline = 'middle'
-            ctx.fillStyle = titleColour
-            ctx.setTransform(
-              devicePixelRatio * titleScale,
-              0,
-              0,
-              devicePixelRatio * titleScale,
-              tx * devicePixelRatio,
-              ty * devicePixelRatio,
-            )
-            ctx.fillText(text, 0, 0)
-            ctx.restore()
-          }
-        }
+        // In its strip, no card is over it; a stuck one waits for the cards.
+        if (titleAt !== null && titleAt[o + 3] === TITLE_IN_STRIP)
+          drawGroupTitle(groups, s, titleAt, titleScale, frame.rtl, false)
       }
       ctx.globalAlpha = 1
     }
@@ -1789,6 +1844,17 @@ export function createCanvas2DRenderer(
     // Lighting up whatever is under the pointer would leave the three modes
     // indistinguishable, and the edge bands exist precisely because they mean
     // different things.
+    // Group titles stuck to the top of the view, over the cards and their
+    // names: their strips have gone above the view and the boxes have not —
+    // see `placeGroupTitles`. Not when the cards are HTML over this canvas:
+    // the page draws these above them instead.
+    if (titleAt !== null && groups !== null && frame.groupTitlesInDom !== true) {
+      for (let s = 0; s < groups.count; s++) {
+        if (titleAt[s * 4 + 3] === TITLE_STUCK)
+          drawGroupTitle(groups, s, titleAt, titleScale, frame.rtl, true)
+      }
+    }
+
     if (frame.dropIndex !== -1) {
       const i = frame.dropIndex
       ctx.strokeStyle = frame.dropValid ? theme.dropStroke : theme.dropRefusedStroke

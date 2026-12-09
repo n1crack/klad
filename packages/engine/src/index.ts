@@ -37,6 +37,7 @@ export {
   GROUP_PAD,
   GROUP_TITLE,
   groupTitlesFor,
+  headStyle,
   headTitle,
   titleSideFor,
   type GroupHead,
@@ -44,7 +45,17 @@ export {
   type GroupSide,
   type GroupStyle,
 } from './layout/groups.js'
-export { collectGroups, type FrameGroups } from './render/groups.js'
+export {
+  collectGroups,
+  GROUP_CHIP_INSET,
+  GROUP_CHIP_PAD,
+  groupTitleScale,
+  placeGroupTitles,
+  TITLE_HIDDEN,
+  TITLE_IN_STRIP,
+  TITLE_STUCK,
+  type FrameGroups,
+} from './render/groups.js'
 
 export type { DropMode, DropTarget } from './drag/drop-target.js'
 export { dropPosition, isDropAllowed, resolveDropMode, subtreeMask } from './drag/drop-target.js'

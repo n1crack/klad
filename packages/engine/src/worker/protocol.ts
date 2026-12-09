@@ -338,6 +338,8 @@ export type WorkerToMain =
       ghostSource: Uint32Array | null
       ghostBoxes: Float64Array | null
       ghostAlpha: Float32Array | null
+      /** Mirrors `ChartEngine.lastStuckGroupTitles`. Transferred when present. */
+      stuckGroupTitles: Float64Array | null
       /** The picture this frame drew, when the host presents frames itself
        * (`init.present`). Transferred, never copied. An `ImageBitmap`, typed
        * loosely because this module is built without the DOM lib. */

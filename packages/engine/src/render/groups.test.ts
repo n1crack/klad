@@ -370,6 +370,59 @@ describe('group boxes on the canvas', () => {
     expect(styleOf('text', DEFAULT_THEME.groupTitle).map((o) => o.text)).toEqual(['Team'])
   })
 
+  describe('a title that stays on screen', () => {
+    const SURFACE = '#fafafa'
+    /** The Design group's frame with the camera moved so its box's top is `above` px above the view. */
+    function scrolled(above: number, more: Partial<Frame> = {}) {
+      const { frame } = frameFor({ d: 'Design' })
+      const r = rectAt(frame.groups!.boxes, 0)
+      Object.assign(frame, { camera: { x: 0, y: -(r.y + above), k: 1 } }, more)
+      const ops = draw(frame, { surface: SURFACE })
+      const title = ops.find((o) => o.kind === 'text' && o.text === 'Design')
+      return { r, ops, title }
+    }
+
+    it('pins the title to the top of the view, as a chip over the cards and their names', () => {
+      const { ops, title } = scrolled(40)
+      expect(title!.y).toBeCloseTo(4 + GROUP_TITLE / 2, 6)
+      const at = ops.indexOf(title!)
+      const lastCard = ops.findLastIndex((o) => o.kind === 'fill' && o.style === DEFAULT_THEME.nodeFill)
+      const lastName = ops.findLastIndex((o) => o.kind === 'text' && o.style === DEFAULT_THEME.labelColour)
+      expect(lastCard).toBeGreaterThan(-1)
+      expect(lastName).toBeGreaterThan(-1)
+      expect(at).toBeGreaterThan(Math.max(lastCard, lastName))
+      // On a chip: the page's colour, then the group's tint, then its outline.
+      const chip = ops.slice(lastName + 1, at)
+      expect(chip.map((o) => `${o.kind} ${String(o.style)}`)).toEqual([
+        `fill ${SURFACE}`,
+        `fill ${DEFAULT_THEME.groupFill}`,
+        `stroke ${DEFAULT_THEME.groupStroke}`,
+      ])
+    })
+
+    it('leaves a title in its strip where it was, with no chip', () => {
+      const { r, ops, title } = scrolled(-10)
+      // The box's top is 10px into the view.
+      expect(title!.y).toBeCloseTo(10 + GROUP_PAD + GROUP_TITLE / 2, 6)
+      expect(title!.x).toBeCloseTo(r.x + GROUP_PAD, 6)
+      expect(ops.some((o) => o.kind === 'fill' && o.style === SURFACE)).toBe(false)
+    })
+
+    it('leaves a stuck title to the page when the cards are HTML', () => {
+      expect(scrolled(40, { groupTitlesInDom: true }).title).toBeUndefined()
+      // One in its strip is still the canvas's: there are no cards over it.
+      expect(scrolled(-10, { groupTitlesInDom: true }).title).toBeDefined()
+    })
+
+    it('moves the title into the part of the box in view', () => {
+      const { frame } = frameFor({ d: 'Design' })
+      const r = rectAt(frame.groups!.boxes, 0)
+      frame.camera = { x: -(r.x + 30), y: 0, k: 1 }
+      const title = draw(frame).find((o) => o.kind === 'text' && o.text === 'Design')!
+      expect(title.x).toBeCloseTo(GROUP_PAD, 6)
+    })
+  })
+
   it('draws nothing for a transparent group fill and stroke', () => {
     const { frame } = frameFor({ d: 'Design' })
     const clear = { groupFill: 'transparent', groupStroke: 'transparent' }

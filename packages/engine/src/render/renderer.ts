@@ -183,6 +183,12 @@ export interface Frame {
    */
   groups?: FrameGroups | null
   /**
+   * The cards are HTML over the canvas (core's `renderNode`), so a group title
+   * stuck over them is the page's to draw — see `placeGroupTitles`. The canvas
+   * still draws titles in their own strips, where no card is.
+   */
+  groupTitlesInDom?: boolean
+  /**
    * Polar geometry for a sunburst — `[cx, cy, innerR, outerR, a0, a1]` per node
    * index, in world units — or `null` for every rectangular layout. When
    * present the renderer draws sectors INSTEAD of boxes; `boxes` still holds

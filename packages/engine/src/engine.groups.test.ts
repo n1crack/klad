@@ -339,6 +339,48 @@ describe('group boxes through expand and collapse', () => {
   })
 })
 
+describe('group titles stuck over HTML cards', () => {
+  /** The Design group scrolled 40px above the view, with the cards as HTML or not. */
+  function scrolled(overlayCards: boolean, k = 1) {
+    const made = engineWith(DATA, { d: 'Design' })
+    made.engine.setOptions({ overlayCards })
+    made.engine.render(0)
+    const r = rectAt(made.last().groups!.boxes, 0)
+    made.engine.setCamera({ x: 0, y: -(r.y + 40) * k, k })
+    made.engine.render(1)
+    return made
+  }
+
+  it('hands the host the stuck titles when the cards are HTML', () => {
+    const { engine, last, tree } = scrolled(true)
+    expect(last().groupTitlesInDom).toBe(true)
+    const stuck = engine.lastStuckGroupTitles!
+    expect(stuck).toHaveLength(5)
+    expect(stuck[0]).toBe(tree.idToIndex.get('d'))
+    expect(stuck[3]).toBeCloseTo(4 + GROUP_TITLE / 2, 6)
+    expect(stuck[4]).toBe(1)
+  })
+
+  it('hands over nothing when the canvas draws the cards', () => {
+    const { engine, last } = scrolled(false)
+    expect(last().groupTitlesInDom).toBe(false)
+    expect(engine.lastStuckGroupTitles).toBeNull()
+  })
+
+  it('hands over nothing when zoomed out past the HTML cards', () => {
+    const { engine, last } = scrolled(true, 0.4)
+    expect(last().groupTitlesInDom).toBe(false)
+    expect(engine.lastStuckGroupTitles).toBeNull()
+  })
+
+  it('hands over nothing while every title is in its strip', () => {
+    const { engine } = engineWith(DATA, { d: 'Design' })
+    engine.setOptions({ overlayCards: true })
+    engine.render(0)
+    expect(engine.lastStuckGroupTitles).toBeNull()
+  })
+})
+
 describe('group boxes in the export data', () => {
   it('exports the groups the frame draws at rest', () => {
     const { engine, last } = engineWith(DATA, { d: 'Design' })
