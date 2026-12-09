@@ -4,20 +4,17 @@
 [![gzip size](https://img.shields.io/bundlejs/size/@klad/engine?label=gzip)](https://bundlejs.com/?q=%40klad%2Fengine)
 [![licence](https://img.shields.io/npm/l/@klad/engine?label=licence)](https://github.com/n1crack/klad/blob/main/LICENSE)
 
-The pure-logic layer of [Klad](https://github.com/n1crack/klad): tree
-normalization, the layout registry (tidy, file and sunburst),
-orientation/RTL mirroring, the
-viewport (pan/zoom/inertia) math, a quadtree for hit-testing, the Canvas2D
-renderer, and the typed worker protocol. No DOM dependency in the main entry,
-so it can run inside a Web Worker.
+The layer of [Klad](https://github.com/n1crack/klad) under the bindings: tree
+normalisation, the layouts (`tidy`, `file`, `sunburst`), orientation and RTL,
+viewport maths (pan, zoom, inertia), a quadtree for hit-testing, the Canvas2D
+renderer and the worker protocol. The main entry has no DOM dependency, so it
+runs inside a Web Worker.
 
-Most consumers don't need this package directly — use
-[`@klad/core`](https://www.npmjs.com/package/klad)
-(frameworkless) or
-[`@klad/vue`](https://www.npmjs.com/package/@klad/vue)
-instead. Depend on this package directly only if you're building a new
-framework adapter; `@klad/core`'s source is the reference
-implementation to read.
+You only need this package to write a binding for a new framework. Otherwise
+use [`@klad/core`](https://www.npmjs.com/package/@klad/core),
+[`@klad/vue`](https://www.npmjs.com/package/@klad/vue) or
+[`@klad/react`](https://www.npmjs.com/package/@klad/react); `@klad/core`'s
+source is the reference for a binding.
 
 ```bash
 npm install @klad/engine
@@ -37,14 +34,13 @@ for (let i = 0; i < tree.count; i++) {
 const { boxes, bounds } = layout(tree, sizes, { spacingX: 16, spacingY: 48 })
 ```
 
-The one DOM-touching module, `ChartHost`, is exported from a separate
-subpath — `@klad/engine/host` — rather than the main entry, so the
-main entry stays importable inside the Web Worker it also ships
-(`worker/chart.worker.ts`).
+`ChartHost`, the one module that touches the DOM, is exported from its own
+subpath, `@klad/engine/host`, so the main entry stays importable inside the
+worker the package ships (`worker/chart.worker.ts`).
 
-Full architecture notes live in the
-[repository README](https://github.com/n1crack/klad#readme) and in the
-[documentation](https://klad.ozdemir.be).
+How the packages fit together:
+[CONTRIBUTING.md](https://github.com/n1crack/klad/blob/main/CONTRIBUTING.md).
+Documentation: [klad.ozdemir.be](https://klad.ozdemir.be).
 
 ## Licence
 

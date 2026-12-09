@@ -1,18 +1,17 @@
-# klad
+# @klad/core
 
 [![npm](https://img.shields.io/npm/v/@klad/core?color=cb3837&logo=npm&logoColor=white&label=npm)](https://www.npmjs.com/package/@klad/core)
 [![gzip size](https://img.shields.io/bundlejs/size/@klad/core?label=gzip)](https://bundlejs.com/?q=%40klad%2Fcore)
 [![licence](https://img.shields.io/npm/l/@klad/core?label=licence)](https://github.com/n1crack/klad/blob/main/LICENSE)
 
-The frameworkless API for [Klad](https://github.com/n1crack/klad) — a tree
-engine that stays smooth where a chart made of elements cannot, by laying
-out and drawing the tree on a `<canvas>` inside a Web Worker, overlaying real DOM only for the
-nodes currently on screen and zoomed in far enough to read.
+[Klad](https://github.com/n1crack/klad) without a framework. Klad draws trees
+(org charts, file trees, any hierarchy) on a `<canvas>` in a Web Worker, and
+mounts your own DOM only for the nodes on screen and large enough to read.
 
-One flat array of `{ id, parentId }` in; whichever shape reads best out —
-tiered, indented rows, or a wheel you can drill into.
+Give it a flat array of `{ id, parentId }`. Draw it as an org chart (`tidy`),
+indented rows (`file`) or a wheel you can drill into (`sunburst`).
 
-This package is one function.
+This package is one function, `createKlad`.
 
 ```bash
 npm install @klad/core
@@ -36,11 +35,11 @@ chart.on('nodeClick', ({ id, item }) => console.log(id, item))
 // chart.destroy() when done
 ```
 
-Using Vue? Use [`@klad/vue`](https://www.npmjs.com/package/@klad/vue)
-instead — it's built on this package and adds a `#node` scoped slot.
+With Vue or React, use [`@klad/vue`](https://www.npmjs.com/package/@klad/vue)
+or [`@klad/react`](https://www.npmjs.com/package/@klad/react) instead. Both are
+built on this package.
 
-Guide, API reference and roadmap:
-[the documentation](https://github.com/n1crack/klad).
+Guide, API reference and playground: [klad.ozdemir.be](https://klad.ozdemir.be).
 
 ## Licence
 

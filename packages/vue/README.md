@@ -4,11 +4,9 @@
 [![gzip size](https://img.shields.io/bundlejs/size/@klad/vue?label=gzip)](https://bundlejs.com/?q=%40klad%2Fvue)
 [![licence](https://img.shields.io/npm/l/@klad/vue?label=licence)](https://github.com/n1crack/klad/blob/main/LICENSE)
 
-The Vue 3 adapter for [Klad](https://github.com/n1crack/klad) — a tree
-engine that stays smooth where a chart made of elements cannot, by laying out and
-drawing the tree on a `<canvas>` inside a Web Worker, overlaying real Vue
-components only for the nodes currently on screen and zoomed in far enough to
-read.
+[Klad](https://github.com/n1crack/klad) for Vue 3. Klad draws trees (org
+charts, file trees, any hierarchy) on a `<canvas>` in a Web Worker, and mounts
+your Vue components only for the nodes on screen and large enough to read.
 
 ```bash
 npm install @klad/vue
@@ -43,12 +41,10 @@ const options: Options = {
 </template>
 ```
 
-Reach the imperative API from a descendant component with `useKlad()`
-(`const { api, state } = useKlad()`), or from a template `ref` on
-`<Klad>` itself.
+The imperative API is on `useKlad()` in a component inside `<Klad>`
+(`const { api, state } = useKlad()`), or on a template `ref` to `<Klad>`.
 
-Guide, API reference and roadmap:
-[the documentation](https://github.com/n1crack/klad).
+Guide, API reference and playground: [klad.ozdemir.be](https://klad.ozdemir.be).
 
 ## Licence
 

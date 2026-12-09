@@ -5,49 +5,33 @@
 [![gzip size](https://img.shields.io/bundlejs/size/@klad/core?label=gzip)](https://bundlejs.com/?q=%40klad%2Fcore)
 [![licence](https://img.shields.io/npm/l/@klad/core?label=licence)](LICENSE)
 
-A framework-agnostic tree engine. The tree is laid out and drawn on a
-`<canvas>` inside a Web Worker; real framework components are mounted only for
-the handful of nodes actually on screen and zoomed in far enough to read.
+Klad draws trees: org charts, file trees, hierarchies of any size. Layout and
+drawing run on a `<canvas>` in a Web Worker. Your own components (plain DOM,
+Vue or React) are mounted only for the nodes on screen and large enough to
+read, so the work done for each frame depends on what is in view, not on the
+size of the tree.
 
-**The shape is a setting.** `{ id, parentId }` in; a tiered org chart, an
-indented file explorer, or a wheel you can drill into —
-whichever reads best for what you are showing. Change `layout` and nothing
-else.
-
-**Editable, if you want it.** `dragAndDrop: true` and a drag moves a node to a
-new parent or between two siblings — with the whole selection if it is in one.
-Closed branches spring open as the pointer rests on them, cycles are refused,
-Escape puts the node back, and the same move is on the keyboard. Every move is
-reported before it happens, so refusing one is a `preventDefault()`.
-
-**Why it holds up on a big tree.** Nothing here creates DOM for a node unless
-that node is both visible and legible — which is the one thing a chart made of
-elements cannot do, since every node is an element and so is every connector,
-whether or not you can see them. Here the whole tree is laid out and drawn on a
-canvas, and only the handful you are actually looking at get real components.
-
-📖 **[Documentation](https://klad.ozdemir.be)** — guide, API
-reference, and a playground you can dial a chart in with. Run it locally with
-`pnpm docs`.
+[Documentation](https://klad.ozdemir.be): guide, API reference and a
+playground with every example.
 
 ## Packages
 
-| Package                           | For                                                                                                                |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| [`@klad/core`](packages/core)     | The frameworkless API. One function, `createKlad`. Use it directly, or read it as the reference for a new binding. |
-| [`@klad/vue`](packages/vue)       | Vue 3: a `<Klad>` component with a `#node` scoped slot, plus `useKlad()`.                                          |
-| [`@klad/react`](packages/react)   | React: `<Klad>` with a render prop and a ref handle.                                                               |
-| [`@klad/engine`](packages/engine) | Layout, viewport maths, spatial index, renderer, worker protocol. No DOM. Only needed to build a new binding.      |
+| Package                           | For                                                                                     |
+| --------------------------------- | --------------------------------------------------------------------------------------- |
+| [`@klad/core`](packages/core)     | No framework. One function, `createKlad`.                                               |
+| [`@klad/vue`](packages/vue)       | Vue 3: `<Klad>` with a `#node` slot, and `useKlad()`.                                   |
+| [`@klad/react`](packages/react)   | React: `<Klad>` with a render prop and a ref.                                           |
+| [`@klad/engine`](packages/engine) | Layout, viewport, renderer and worker protocol, no DOM. Only for writing a new binding. |
 
-Each depends on the layers beneath it, so installing one is enough — you never
-also install `@klad/core` to use the Vue adapter.
+The Vue and React packages bring `@klad/core` and `@klad/engine` with them, so
+install only the one you use.
 
 ## Install
 
 ```bash
-npm install @klad/core   # frameworkless
-npm install @klad/vue    # Vue 3 (>=3.5 <4)
-npm install @klad/react  # React (>=18)
+npm install @klad/core   # no framework
+npm install @klad/vue    # Vue >=3.5 <4
+npm install @klad/react  # React >=19
 ```
 
 ## Quick start
@@ -67,67 +51,81 @@ chart.on('nodeClick', ({ id, item }) => console.log('clicked', id, item))
 // later: chart.destroy()
 ```
 
-`data` is the only option without a default: nodes are sized `180x64` and
-labelled from each item's `name` (or `label`, `title`, failing those its
-`id`). Everything else — your own cards, a minimap, a different orientation —
-is added one option at a time.
+`data` is a flat array of `{ id, parentId?, ...your fields }`. It is the only
+required option. Nodes default to 180×64 and take their label from `name`,
+`label`, `title` or `id`, in that order. An item whose `parentId` matches no
+other item becomes a root and fires a `warning` event.
 
-`data` is flat. Every item is `{ id, parentId?, ...your own fields }`; there is
-no nested-children shape, and an item whose `parentId` names nothing becomes a
-root with a `warning` event rather than an exception.
+## Features
 
-The Vue and React versions of this, and everything else, are in the docs.
+- **Layouts:** `tidy` (an org chart, in four orientations and right-to-left),
+  `file` (indented rows) and `sunburst` (a wheel you can drill into). Switch
+  with `layout`.
+- **Your own cards** through `renderNode`, the Vue slot or the React render
+  prop. Zoomed out, the canvas draws labels, then plain shapes.
+- **Big and lazy trees:** `collapsedByDefault`, `loadChildren` to fetch a
+  node's children when it is first opened, and `maxChildren` to roll a long
+  row of children into one node.
+- **Group boxes:** `group` draws a titled box round a branch, such as a
+  department, in colours of its own. A box's title stays on screen while any
+  of the box does.
+- **Team columns:** `stack` lists a manager's reports in short columns
+  instead of one long row.
+- **Links** between any two nodes, outside the tree: dotted-line reports,
+  dependencies.
+- **Editing:** `dragAndDrop` moves a node, or the selection, to a new parent
+  or between siblings, by mouse or keyboard. `add`, `remove`, `move`, with
+  undo and redo.
+- **Finding things:** `search`, `filter`, `highlight`, `pathTo`, `reveal`.
+- **Getting around:** a minimap, keyboard navigation, and an arrow at the edge
+  of the view wherever a line leads off it.
+- **Export:** `toSVG`, `toBlob` (PNG) and `print` draw the whole tree as it is
+  open, not only the part in view.
+- **Themes:** every colour and size is a `theme` token. `DEFAULT_THEME` and
+  `DARK_THEME` ship with it.
 
-## `nodeSize` is declared, not measured
+## Node sizes are declared
 
 ```ts
 nodeSize: Size | ((item: NodeData) => Size) // Size = { w: number; h: number }
 ```
 
-Every DOM-based org chart can mount a node, read its
-`getBoundingClientRect()`, and lay out around whatever size it turned out to
-be. This one cannot, and that is not an oversight: layout runs inside a Web
-Worker, which has no DOM. There is no element to mount, nothing to measure.
+Layout runs in a Web Worker, which has no DOM, so Klad cannot measure your
+cards. You give it each node's size. If your chart is small and every card's
+height depends on its content, a DOM-based chart will suit you better.
 
-That single constraint is what the scale is bought with. If your chart is a
-hundred nodes and every card is a different height decided by its own content,
-a DOM-based chart will serve you better.
-
-When a card genuinely does change height, `api.refresh()` re-reads every node's
-size and lays out again while keeping expand/collapse state, camera and
-highlight.
+When a size changes, `api.refresh()` lays the tree out again and keeps what is
+open, the camera and the highlight.
 
 ## Accessibility
 
-Canvas is invisible to screen readers and keyboard focus, so the chart keeps a
-real, hidden DOM tree alongside it: `role="tree"` / `role="treeitem"` rows, one
-per node, with `aria-expanded` and `aria-level` in sync. Rows are hidden by
-clipping rather than `display: none`, which would also remove them from the
-accessibility tree, and use `content-visibility: auto` so the mirror of a very
-large tree stays cheap.
+A canvas is invisible to screen readers and to keyboard focus, so the chart
+keeps a hidden DOM tree beside it: `role="tree"` with one `role="treeitem"` row
+per node, `aria-expanded` and `aria-level` kept in sync. The rows are clipped
+rather than `display: none`, which would hide them from assistive technology
+too, and use `content-visibility: auto` to stay cheap on a large tree.
 
-| Key               | Effect                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `↑` / `↓`         | Previous / next row in document order.                                                                             |
-| `→`               | Expands a collapsed node; on an already-expanded one, moves in to the first child.                                 |
-| `←`               | Collapses an expanded node; on a collapsed one or a leaf, moves out to the parent.                                 |
-| `Enter` / `Space` | Toggle the focused row.                                                                                            |
-| `Home` / `End`    | First / last row.                                                                                                  |
-| `m`               | Pick the focused node up; `m` again drops it on wherever focus now is. `Escape` puts it back. Needs `dragAndDrop`. |
+| Key               | Effect                                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------------------------- |
+| `↑` / `↓`         | Previous / next row.                                                                                      |
+| `→`               | Opens a closed node; on an open one, moves to its first child.                                            |
+| `←`               | Closes an open node; on a closed one or a leaf, moves to its parent.                                      |
+| `Enter` / `Space` | Opens or closes the focused node.                                                                         |
+| `Home` / `End`    | First / last row.                                                                                         |
+| `m`               | Picks the focused node up; `m` again drops it where focus is. `Escape` puts it back. Needs `dragAndDrop`. |
 
-Moving focus pans the camera to the focused node, subject to `animate`.
+Moving focus pans the camera to the focused node.
 
 ## Browser support
 
-Layout and rendering prefer a Web Worker, via `OffscreenCanvas` and
-`transferControlToOffscreen()`. If that fails for any reason — a CSP that
-blocks worker scripts, a browser without `OffscreenCanvas`, a canvas whose 2D
-context was already claimed — it falls back to the main thread with a
-`console.warn` explaining why. Nothing else changes: same options, same events,
-same API. `worker: false` forces the fallback yourself.
+Klad draws in a Web Worker through `OffscreenCanvas`. If that is not possible
+(a CSP that blocks worker scripts, no `OffscreenCanvas`, a canvas whose 2D
+context is already taken), it draws on the main thread instead and says why
+with `console.warn`. Options, events and API stay the same. `worker: false`
+asks for the main thread.
 
-Needs `Worker`, `OffscreenCanvas`, `ResizeObserver` and Canvas2D — all current
-evergreen browsers. Published as ESM only.
+It needs `Worker`, `OffscreenCanvas`, `ResizeObserver` and Canvas2D, which
+every current browser has. Published as ESM only.
 
 ## Development
 
@@ -135,24 +133,20 @@ A pnpm workspace (`pnpm@10.13.1`, Node `>=22.12.0`).
 
 ```bash
 pnpm install
-pnpm dev        # the playground: every example, live controls
+pnpm dev        # the playground
 pnpm docs       # the documentation site
-pnpm test       # 442 tests across engine/core/vue/react, incl. real-browser mode
+pnpm test       # every package; browser tests run in a real Chromium
 pnpm typecheck
 pnpm lint
 pnpm build
 ```
 
-`packages/playground` is a Vite app with every example: four orientations, RTL,
-variable node sizes, nine card treatments, subtree counts, a go-to-node combo
-box, and a 20,000-node stress test.
+The playground (`packages/playground`) has every example from the docs, with
+live controls, and a 20,000-node stress test.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how the packages fit together and
-how a release is cut.
-
-## Roadmap
-
-See the [roadmap](https://klad.ozdemir.be/roadmap).
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how the packages fit together and
+how a release is cut. What comes next is on the
+[roadmap](https://klad.ozdemir.be/roadmap).
 
 ## License
 

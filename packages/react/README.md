@@ -4,17 +4,15 @@
 [![gzip size](https://img.shields.io/bundlejs/size/@klad/react?label=gzip)](https://bundlejs.com/?q=%40klad%2Freact)
 [![licence](https://img.shields.io/npm/l/@klad/react?label=licence)](https://github.com/n1crack/klad/blob/main/LICENSE)
 
-The React adapter for [Klad](https://github.com/n1crack/klad) — a tree
-engine that stays smooth where a chart made of elements cannot, by laying out and
-drawing the tree on a `<canvas>` inside a Web Worker, mounting real React
-components only for the nodes currently on screen and zoomed in far enough to
-read.
+[Klad](https://github.com/n1crack/klad) for React. Klad draws trees (org
+charts, file trees, any hierarchy) on a `<canvas>` in a Web Worker, and mounts
+your React components only for the nodes on screen and large enough to read.
 
 ```bash
 npm install @klad/react
 ```
 
-Peer dependency: `react >=18`.
+Peer dependencies: `react >=19`, `react-dom >=19`.
 
 ```tsx
 import { Klad, type Options } from '@klad/react'
@@ -45,15 +43,14 @@ export function Chart() {
 }
 ```
 
-The render prop is called for the ~50 nodes in the viewport, into pooled
-elements reused across frames — never once per node in the tree. Omit it
-entirely and no overlay DOM is created at all.
+The render prop runs only for the nodes in view, into elements that are
+reused as you pan. Leave it out and the canvas draws every node itself, with
+no DOM per node.
 
-Reach the imperative API through a `ref` on `<Klad>`
-(`chartRef.current?.api`).
+The imperative API is on a `ref` to `<Klad>` (`chartRef.current?.api`), or
+`useKlad()` inside it.
 
-Guide, API reference and roadmap:
-[the documentation](https://github.com/n1crack/klad).
+Guide, API reference and playground: [klad.ozdemir.be](https://klad.ozdemir.be).
 
 ## Licence
 
