@@ -357,7 +357,7 @@ colour is the theme's `teamFill`. Also: the arrow where a line runs off the
 screen sits on the line round rounded elbows and curves, and the playground has
 a forest example — several roots side by side.
 
-## 1.20 — group boxes
+## 1.20 — released: group boxes
 
 `group` draws a titled box round a branch — a department, say: return a title
 per node, and a node starts a box when its title is not the one of the box its
