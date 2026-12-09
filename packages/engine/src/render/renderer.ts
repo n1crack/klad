@@ -42,10 +42,10 @@ export interface RenderContext2D {
   lineJoin: string
   font: string
   globalAlpha: number
-  /** Only `'destination-out'` and the default are used: to clear the line
-   * from under an off-screen arrow. Optional so a recording context can omit
-   * it and simply draw the arrow over the line. */
-  globalCompositeOperation?: string
+  /** Keeps a line off the stretch between the view's edge and its
+   * off-screen arrow — see `clipOffArrowTails`. Optional so a recording
+   * context can omit it and simply draw the arrow over the line. */
+  clip?(fillRule?: 'nonzero' | 'evenodd'): void
   textBaseline: string
   /** `'left' | 'center' | 'right'` — widened for the same reason `fillStyle`
    * is. Sector labels are centred on a point rather than inset from

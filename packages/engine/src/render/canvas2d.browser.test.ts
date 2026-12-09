@@ -221,6 +221,41 @@ describe('createCanvas2DRenderer', () => {
     expect(ty).toBeGreaterThan(ny)
   })
 
+  it('leaves what is under a line alone between the edge of the view and its arrow', () => {
+    // A connector from a parent far above the view to a child in it, over a
+    // group box tinted solid red: between the edge and the arrow the line is
+    // not drawn, and the box shows — not a hole in the canvas.
+    const canvas = makeCanvas()
+    const renderer = createCanvas2DRenderer(
+      canvas,
+      {
+        ...DEFAULT_THEME,
+        groupFill: 'rgb(255, 0, 0)',
+        groupStroke: 'transparent',
+        groupTitle: 'transparent',
+      },
+      measurerFor,
+    )
+    renderer.resize(400, 300, 1)
+    renderer.draw(
+      frame({
+        boxes: Float64Array.from([100, -500, 100, 50, 100, 100, 100, 50]),
+        camera: { x: 0, y: 0, k: 1 },
+        groups: {
+          boxes: Float64Array.from([50, -200, 200, 400]),
+          titles: [''],
+          styles: [null],
+          alpha: Float32Array.from([1]),
+          count: 1,
+          slotOf: Int32Array.from([-1, -1]),
+        },
+      }),
+    )
+    expect(Array.from(pixelAt(canvas, 150, 2))).toEqual([255, 0, 0, 255])
+    // The line itself is still drawn below its arrow.
+    expect(Array.from(pixelAt(canvas, 150, 60))).not.toEqual([255, 0, 0, 255])
+  })
+
   it('sits the off-screen arrow on a rounded bend where the edge cuts it, pointing at the end', () => {
     const canvas = makeCanvas()
     const arrows = recordArrows(canvas)

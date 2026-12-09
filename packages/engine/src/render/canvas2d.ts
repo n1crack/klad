@@ -217,11 +217,54 @@ function offscreenEndArrows(
 }
 
 /**
- * Paints the arrows `offscreenEndArrows` collected — `out`, eight numbers
- * each — after clearing the line from the edge of the view to each one's
- * back, so the line runs into its arrow and ends there rather than running
- * on past it.
+ * Keeps whatever is drawn next off the stretch of each arrow's line from the
+ * edge of the view to the arrow's back — `out` from `offscreenEndArrows` — so
+ * the line runs into its arrow and ends there rather than on past it. A clip,
+ * not an erase: what is already under that stretch (a group's or a team's
+ * box, a card) stays as it is. An erase cut a hole through those, and the
+ * page showed through it as a pale line in front of the arrow.
+ *
+ * One clip per arrow, each the view minus that stretch: clips intersect, so
+ * together they leave out every stretch, overlapping ones included — one path
+ * of them all under `evenodd` would put back where two overlap. Returns
+ * whether it clipped, so the caller knows to `restore()`.
  */
+function clipOffArrowTails(
+  ctx: RenderContext2D,
+  out: readonly number[],
+  size: number,
+  lineWidth: number,
+  viewW: number,
+  viewH: number,
+): boolean {
+  if (out.length === 0 || ctx.clip === undefined) return false
+  ctx.save()
+  const length = size * 2
+  // From past the view's edge to the arrow's back, a little wider than the line.
+  const back = LINK_EDGE_INSET + lineWidth * 2
+  const half = lineWidth / 2 + 1
+  for (let q = 0; q < out.length; q += 8) {
+    const x = out[q + 4]!
+    const y = out[q + 5]!
+    const inX = out[q + 6]!
+    const inY = out[q + 7]!
+    const ax = x - inX * back
+    const ay = y - inY * back
+    const bx = x + inX * length
+    const by = y + inY * length
+    ctx.beginPath()
+    ctx.rect(-viewW, -viewH, viewW * 3, viewH * 3)
+    ctx.moveTo(ax - inY * half, ay + inX * half)
+    ctx.lineTo(bx - inY * half, by + inX * half)
+    ctx.lineTo(bx + inY * half, by - inX * half)
+    ctx.lineTo(ax + inY * half, ay - inX * half)
+    ctx.closePath()
+    ctx.clip('evenodd')
+  }
+  return true
+}
+
+/** Paints the arrows `offscreenEndArrows` collected — `out`, eight numbers each. */
 function paintOffscreenArrows(
   ctx: RenderContext2D,
   out: readonly number[],
@@ -248,26 +291,6 @@ function paintOffscreenArrows(
     }
   }
   ctx.lineJoin = 'round'
-  if (ctx.globalCompositeOperation !== undefined) {
-    ctx.save()
-    ctx.globalAlpha = 1
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.beginPath()
-    for (let q = 0; q < out.length; q += 8) {
-      const x = out[q + 4]!
-      const y = out[q + 5]!
-      const inX = out[q + 6]!
-      const inY = out[q + 7]!
-      // From past the view's edge to the arrow's back.
-      const back = LINK_EDGE_INSET + lineWidth * 2
-      ctx.moveTo(x - inX * back, y - inY * back)
-      ctx.lineTo(x + inX * length, y + inY * length)
-    }
-    ctx.lineCap = 'butt'
-    ctx.lineWidth = lineWidth + 2
-    ctx.stroke()
-    ctx.restore()
-  }
   shapes()
   ctx.globalAlpha = alpha
   ctx.fillStyle = colour
@@ -983,6 +1006,34 @@ export function createCanvas2DRenderer(
     const fillFor = (i: number): string => (nodeFills !== null ? (nodeFills[i] ?? unlitFill) : unlitFill)
 
     if (edgeCount > 0) {
+      // A connector that runs off the screen with its parent or child out of
+      // sight gets the same arrow a link does, at the edge, pointing at
+      // where that node is — see `offscreenEndArrows`. Not at the block
+      // tier: zoomed out that far, the chart is all on screen anyway. Found
+      // before the lines are drawn, so they can be kept off the stretch in
+      // front of each — see `clipOffArrowTails` — and painted after them.
+      const edgeArrows: number[] = []
+      const edgeArrowSize = LINK_EDGE_ARROW + theme.edgeWidth * 0.5
+      let edgeArrowsClipped = false
+      if (theme.offscreenArrows && frame.tier !== 'block' && edgeStyleDrawsConnectors(frame.edgeStyle)) {
+        const viewW = surface.width / devicePixelRatio
+        const viewH = surface.height / devicePixelRatio
+        const seen = new Set<string>()
+        const pts: number[] = []
+        const recorder = pathRecorder(pts)
+        for (let n = 0; n < edgeCount; n++) {
+          const i = edges[n]!
+          const p = parent[i]!
+          if (p === -1) continue
+          // The line exactly as `traceEdge` draws it — bends and curves
+          // included — so the arrow sits on it.
+          pts.length = 0
+          traceEdge(i, p, recorder)
+          offscreenEndArrows(edgeArrows, pts, viewW, viewH, edgeArrowSize, seen, `e${i}`, turnArrow)
+        }
+        edgeArrowsClipped = clipOffArrowTails(ctx, edgeArrows, edgeArrowSize, theme.edgeWidth, viewW, viewH)
+      }
+
       // Pass 1: everything not on a highlighted path. When nothing is
       // highlighted at all — the whole steady state — the `edgeLit` test is a
       // null check and this is the single pass it always was.
@@ -1192,32 +1243,17 @@ export function createCanvas2DRenderer(
         }
       }
 
-      // A connector that runs off the screen with its parent or child out of
-      // sight gets the same arrow a link does, at the edge, pointing at
-      // where that node is — see `offscreenEndArrows`. Not at the block
-      // tier: zoomed out that far, the chart is all on screen anyway.
-      if (theme.offscreenArrows && frame.tier !== 'block' && edgeStyleDrawsConnectors(frame.edgeStyle)) {
-        const viewW = surface.width / devicePixelRatio
-        const viewH = surface.height / devicePixelRatio
-        const size = LINK_EDGE_ARROW + theme.edgeWidth * 0.5
-        const seen = new Set<string>()
-        const pts: number[] = []
-        const recorder = pathRecorder(pts)
-        const out: number[] = []
-        for (let n = 0; n < edgeCount; n++) {
-          const i = edges[n]!
-          const p = parent[i]!
-          if (p === -1) continue
-          // The line exactly as `traceEdge` draws it — bends and curves
-          // included — so the arrow sits on it.
-          pts.length = 0
-          traceEdge(i, p, recorder)
-          offscreenEndArrows(out, pts, viewW, viewH, size, seen, `e${i}`, turnArrow)
-        }
-        if (out.length > 0) {
-          paintOffscreenArrows(ctx, out, size, theme.edgeWidth, theme.edgeStroke, LINK_EDGE_ALPHA)
-          ctx.globalAlpha = 1
-        }
+      if (edgeArrowsClipped) ctx.restore()
+      if (edgeArrows.length > 0) {
+        paintOffscreenArrows(
+          ctx,
+          edgeArrows,
+          edgeArrowSize,
+          theme.edgeWidth,
+          theme.edgeStroke,
+          LINK_EDGE_ALPHA,
+        )
+        ctx.globalAlpha = 1
       }
     }
 
@@ -1471,6 +1507,30 @@ export function createCanvas2DRenderer(
         else group.push(p)
       }
       ctx.save()
+      // Where a link runs off the screen with an end out of sight, an arrow
+      // at that edge pointing at the end — see `offscreenEndArrows`. Found
+      // before the links are drawn, so they can be kept off the stretch in
+      // front of each — see `clipOffArrowTails` — and painted after them.
+      const viewW = surface.width / devicePixelRatio
+      const viewH = surface.height / devicePixelRatio
+      const size = LINK_EDGE_ARROW + theme.linkWidth * 0.5
+      const linkArrows = new Map<string, number[]>()
+      const allLinkArrows: number[] = []
+      for (const [key, group] of theme.offscreenArrows ? groups : []) {
+        const out: number[] = []
+        const seen = new Set<string>()
+        for (const p of group) {
+          // The line exactly as drawn, curves sampled, so the arrow sits on it.
+          const pts: number[] = []
+          traceLink(paths[p]!, pathRecorder(pts))
+          offscreenEndArrows(out, pts, viewW, viewH, size, seen, `l${p}`, turnArrow)
+        }
+        if (out.length > 0) {
+          linkArrows.set(key, out)
+          for (const v of out) allLinkArrows.push(v)
+        }
+      }
+      const linksClipped = clipOffArrowTails(ctx, allLinkArrows, size, theme.linkWidth, viewW, viewH)
       ctx.setLineDash(theme.linkDash)
       ctx.lineWidth = theme.linkWidth
       for (const [key, group] of groups) {
@@ -1483,31 +1543,16 @@ export function createCanvas2DRenderer(
         calls.edgeStrokes += 1
       }
       ctx.setLineDash(EMPTY_DASH)
-
-      // Where a link runs off the screen with an end out of sight, an arrow
-      // at that edge pointing at the end — see `offscreenEndArrows`.
-      const viewW = surface.width / devicePixelRatio
-      const viewH = surface.height / devicePixelRatio
-      const size = LINK_EDGE_ARROW + theme.linkWidth * 0.5
-      for (const [key, group] of theme.offscreenArrows ? groups : []) {
-        const out: number[] = []
-        const seen = new Set<string>()
-        for (const p of group) {
-          // The line exactly as drawn, curves sampled, so the arrow sits on it.
-          const pts: number[] = []
-          traceLink(paths[p]!, pathRecorder(pts))
-          offscreenEndArrows(out, pts, viewW, viewH, size, seen, `l${p}`, turnArrow)
-        }
-        if (out.length > 0) {
-          paintOffscreenArrows(
-            ctx,
-            out,
-            size,
-            theme.linkWidth,
-            key.slice(1),
-            alphaOf(key[0] === '1') * LINK_EDGE_ALPHA,
-          )
-        }
+      if (linksClipped) ctx.restore()
+      for (const [key, out] of linkArrows) {
+        paintOffscreenArrows(
+          ctx,
+          out,
+          size,
+          theme.linkWidth,
+          key.slice(1),
+          alphaOf(key[0] === '1') * LINK_EDGE_ALPHA,
+        )
       }
 
       // Arrowheads and labels, solid, in screen pixels so they keep their
