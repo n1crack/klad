@@ -4,7 +4,7 @@ import { toWireTree } from './worker/protocol.js'
 import { normalize } from './tree.js'
 import type { Frame, Renderer } from './render/renderer.js'
 import { childEndBox } from './render/edge-geometry.js'
-import { GROUP_PAD, GROUP_TITLE } from './layout/groups.js'
+import { GROUP_PAD, GROUP_TITLE, type GroupHead } from './layout/groups.js'
 import type { NodeData } from './types.js'
 
 /** Group boxes through the whole engine: titles in, oriented boxes out. */
@@ -64,12 +64,12 @@ const DATA: NodeData[] = [
   { id: 's', parentId: 'ceo' },
 ]
 
-function engineWith(data: NodeData[], titles: Record<string, string> | null) {
+function engineWith(data: NodeData[], titles: Record<string, GroupHead> | null) {
   const { renderer, last } = capturingRenderer()
   const engine = createChartEngine(renderer)
   const tree = normalize(data)
   const groupTitles = titles === null ? null : tree.indexToId.map((id) => titles[id] ?? null)
-  const load = (next: (string | null)[] | null): void =>
+  const load = (next: (GroupHead | null)[] | null): void =>
     engine.setData(
       toWireTree(tree),
       sizesFor(tree.count),
@@ -193,7 +193,7 @@ describe('group boxes in the engine', () => {
 const TRANSITION_MS = 390
 
 describe('group boxes through expand and collapse', () => {
-  function animated(data: NodeData[], titles: Record<string, string>) {
+  function animated(data: NodeData[], titles: Record<string, GroupHead>) {
     const made = engineWith(data, titles)
     made.engine.setAnimate(true)
     const id = (name: string): number => made.tree.idToIndex.get(name)!
@@ -298,6 +298,28 @@ describe('group boxes through expand and collapse', () => {
     engine.render(1000 + TRANSITION_MS + 1)
     expect(alphaOf('a')).toBe(1)
     expect(area(groupOf('a'))).toBeGreaterThan(area(card('a')))
+  })
+
+  it('keeps a group’s own colours while it closes and while it leaves', () => {
+    const data: NodeData[] = [
+      { id: 'ceo' },
+      { id: 'd', parentId: 'ceo' },
+      { id: 'b', parentId: 'd' },
+      { id: 'a', parentId: 'd' },
+      { id: 'a1', parentId: 'a' },
+    ]
+    const design = { title: 'Design', stroke: '#3b82f6' }
+    const team = { title: 'Team', fill: 'rgba(22, 163, 74, 0.1)' }
+    const { engine, id, last } = animated(data, { d: design, a: team })
+    engine.render(1000)
+    engine.setOpen(id('d'), false)
+    engine.render(1000 + TRANSITION_MS / 2)
+    const g = last().groups!
+    const styleOf = (title: string) => g.styles[g.titles.indexOf(title)]
+    // Team is on its way out, drawn after the groups that stay.
+    expect(g.titles).toEqual(['Design', 'Team'])
+    expect(styleOf('Design')).toEqual(design)
+    expect(styleOf('Team')).toEqual(team)
   })
 
   it('turns round from where the box is when toggled again mid-way', () => {
