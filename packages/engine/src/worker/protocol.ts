@@ -121,12 +121,6 @@ export interface EngineOptions {
    * Defaults to 6. Ignored without `stackColumns`. */
   stackRows?: number | undefined
   /**
-   * `tidy` only: a box behind each team — a manager and the people under
-   * them. Spreads the cards across a row by twice `TEAM_PAD` so the boxes
-   * keep `spacingX` between them. See `render/teams.ts`.
-   */
-  teamBoxes?: boolean | undefined
-  /**
    * Whether nodes are filled by which top-level branch they belong to, from
    * `Theme.palette`. Omitted, the layout decides: on for `sunburst`, whose
    * sectors have neither position nor connectors to carry structure and so

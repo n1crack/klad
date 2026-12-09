@@ -14,7 +14,6 @@ import {
   resolveLayout,
   stackColumnsFor,
   stackGeometry,
-  TEAM_PAD,
   collectGroups,
   groupTitlesFor,
   titleSideFor,
@@ -395,17 +394,6 @@ export interface Options {
   // `| undefined` explicitly, under `exactOptionalPropertyTypes`, so
   // `setLayoutOptions({ stack: undefined })` can turn it back off.
   stack?: boolean | number | StackOptions | undefined
-  /**
-   * `tidy` only: a box behind each team — a manager and the people under
-   * them — filled with the theme's `teamFill`. A team is a manager whose
-   * people on screen have nobody open under them, or with `stack`, a column's
-   * manager and everyone in the column. A manager of managers gets no box of
-   * their own; the teams under them do.
-   *
-   * The cards across a row move a little further apart while it is on, so
-   * that neighbouring boxes keep `spacing.x` between them.
-   */
-  teamBoxes?: boolean | undefined
   /**
    * `sunburst` only: the id of the node at the centre of the wheel, or `null`
    * (the default) for the root.
@@ -1517,7 +1505,6 @@ export type LayoutSettings = Pick<
   | 'layoutStep'
   | 'rowGap'
   | 'stack'
-  | 'teamBoxes'
   | 'maxRings'
   | 'colourBranches'
   | 'spacing'
@@ -2231,7 +2218,6 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       layoutStep: currentOptions.layoutStep,
       rowGap: currentOptions.rowGap,
       ...resolveStack(currentOptions.stack),
-      teamBoxes: currentOptions.teamBoxes,
       maxRings: currentOptions.maxRings,
       colourBranches: currentOptions.colourBranches,
       // Resolved here rather than in the engine because the engine addresses
@@ -3864,9 +3850,6 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       tidyLayout && orientation === 'tb' && stackColumns > 0
         ? stackColumnsFor(visible.tree, visible.toSource, tree, unloadedMask(), stackColumns)
         : null
-    // The engine's own room for team boxes — see `relayout` there.
-    const teamBoxes = tidyLayout && currentOptions.teamBoxes === true
-    const teamRoom = teamBoxes ? TEAM_PAD * 2 : 0
     // Group boxes, by the engine's own rule — see `relayout` there.
     let groupStart: Uint8Array | null = null
     if (tidyLayout && groupTitles !== null) {
@@ -3877,7 +3860,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       }
     }
     const result = resolveLayout(layoutName)(visible.tree, sizes, {
-      spacingX: (horizontal ? spacingY : spacingX) + teamRoom,
+      spacingX: horizontal ? spacingY : spacingX,
       spacingY: horizontal ? spacingX : spacingY,
       step: currentOptions.layoutStep,
       rowGap: currentOptions.rowGap,
@@ -3887,7 +3870,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       stack: stackCols === null ? null : { columns: stackCols, rows: stackRows },
       groups: groupStart === null ? null : { start: groupStart, titleSide: titleSideFor(orientation, rtl) },
     })
-    const stackGeo = stackGeometry(spacingX + teamRoom, spacingY)
+    const stackGeo = stackGeometry(spacingX, spacingY)
     const exportBounds = isPolarLayout(layoutName)
       ? result.bounds
       : applyOrientation(result.boxes, result.bounds, tidyLayout ? orientation : 'tb', rtl)
@@ -3927,7 +3910,6 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
               gap: stackGeo.gap,
               indent: stackGeo.indent,
             },
-      teamBoxes,
       groups,
       sectors: result.sectors ?? null,
       // Recomputed here rather than mirrored from the engine, for the same
@@ -6323,7 +6305,6 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       if (currentOptions.layoutStep !== undefined) resolved.layoutStep = currentOptions.layoutStep
       if (currentOptions.rowGap !== undefined) resolved.rowGap = currentOptions.rowGap
       if (currentOptions.stack !== undefined) resolved.stack = currentOptions.stack
-      if (currentOptions.teamBoxes !== undefined) resolved.teamBoxes = currentOptions.teamBoxes
       if (currentOptions.maxRings !== undefined) resolved.maxRings = currentOptions.maxRings
       if (currentOptions.colourBranches !== undefined) {
         resolved.colourBranches = currentOptions.colourBranches
@@ -6342,7 +6323,6 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         layoutStep: currentOptions.layoutStep,
         rowGap: currentOptions.rowGap,
         ...resolveStack(currentOptions.stack),
-        teamBoxes: currentOptions.teamBoxes,
         maxRings: currentOptions.maxRings,
         colourBranches: currentOptions.colourBranches,
       })

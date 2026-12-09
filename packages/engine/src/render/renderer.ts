@@ -175,8 +175,6 @@ export interface Frame {
    * leaves every connector the `edgeStyle` above.
    */
   stack?: FrameStack | null
-  /** Whether to draw a box behind each team — see `teamShapes`. */
-  teamBoxes?: boolean
   /**
    * The group boxes to draw under everything else, with their titles — see
    * `render/groups.ts`. `null` or omitted when nothing is grouped.

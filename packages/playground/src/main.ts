@@ -576,10 +576,6 @@ function syncLayoutKnobs(example: Example, layout: LayoutName): void {
           stack: v === 0 ? undefined : v,
         }),
       ),
-      // `teamBoxes`: a box behind each team — with or without the columns.
-      layoutToggle('Team boxes', layoutState.teamBoxes ?? preset.teamBoxes ?? false, (on) => ({
-        teamBoxes: on,
-      })),
     )
   }
 

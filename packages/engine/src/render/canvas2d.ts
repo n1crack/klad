@@ -37,7 +37,6 @@ import {
 } from './edge-geometry.js'
 import { computeNodeFills, inkOn, lift } from './palette.js'
 import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
-import { TEAM_FLAT_NONE, TEAM_PAD, teamShapes, traceTeamShapes } from './teams.js'
 import { GROUP_PAD, GROUP_TITLE } from '../layout/groups.js'
 import {
   GROUP_CHIP_INSET,
@@ -46,6 +45,7 @@ import {
   placeGroupTitles,
   TITLE_IN_STRIP,
   TITLE_STUCK,
+  traceGroupBox,
   type FrameGroups,
 } from './groups.js'
 
@@ -627,7 +627,6 @@ export function createCanvas2DRenderer(
             groupTitleAt,
           ))
         : null
-      const shape = [0, 0, 0, 0, TEAM_FLAT_NONE]
       const radius = (theme.cornerRadius + GROUP_PAD) * k
       ctx.lineWidth = 1
       for (let s = 0; s < groups.count; s++) {
@@ -641,17 +640,14 @@ export function createCanvas2DRenderer(
         const fill = style?.fill ?? theme.groupFill
         const stroke = style?.stroke ?? theme.groupStroke
         if (fill !== 'transparent' || stroke !== 'transparent') {
-          shape[0] = x
-          shape[1] = y
-          shape[2] = w
-          shape[3] = h
           ctx.beginPath()
-          traceTeamShapes(
+          traceGroupBox(
             ctx,
-            shape,
+            x * k + camera.x,
+            y * k + camera.y,
+            (x + w) * k + camera.x,
+            (y + h) * k + camera.y,
             radius,
-            (v) => v * k + camera.x,
-            (v) => v * k + camera.y,
           )
           if (fill !== 'transparent') {
             ctx.fillStyle = fill
@@ -667,25 +663,6 @@ export function createCanvas2DRenderer(
           drawGroupTitle(groups, s, titleAt, titleScale, frame.rtl, false)
       }
       ctx.globalAlpha = 1
-    }
-
-    // A box behind each team, under its connectors and cards — see
-    // `teamShapes`. One path and one fill: where a team's two rectangles
-    // overlap, they are filled once.
-    if (frame.teamBoxes === true && frame.sectors == null && theme.teamFill !== 'transparent') {
-      const shapes = teamShapes(boxes, parent, frame.stack ?? null, frame.horizontal, frame.rtl)
-      if (shapes.length > 0) {
-        ctx.beginPath()
-        traceTeamShapes(
-          ctx,
-          shapes,
-          (theme.cornerRadius + TEAM_PAD) * k,
-          (x) => x * k + camera.x,
-          (y) => y * k + camera.y,
-        )
-        ctx.fillStyle = theme.teamFill
-        ctx.fill()
-      }
     }
 
     // Connectors are drawn as one path per colour, so their ends and bends are

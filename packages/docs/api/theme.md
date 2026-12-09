@@ -111,14 +111,6 @@ your own set through a contrast check first; the shipped order was chosen for
 the separation of its _adjacent_ pairs, which is what a sunburst puts side by
 side.
 
-## Team boxes
-
-The box behind each team when [`teamBoxes`](/guide/layouts#team-boxes) is on.
-
-| Token      | Default                                                           |                                                                                            |
-| ---------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `teamFill` | `'rgba(113, 113, 122, 0.1)'` (dark: `'rgba(148, 163, 184, 0.1)'`) | Its fill. Translucent, so it tints whatever is behind the chart. `'transparent'` hides it. |
-
 ## Group boxes
 
 The titled box round a branch when [`group`](/guide/layouts#group-boxes) is set.

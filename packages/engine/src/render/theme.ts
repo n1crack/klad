@@ -153,14 +153,8 @@ export interface Theme {
    */
   gridDot: string
   /**
-   * The box behind each team when `teamBoxes` is on — see `Options.teamBoxes`.
-   * Translucent by default, so it tints whatever the page puts behind the
-   * chart rather than covering it.
-   */
-  teamFill: string
-  /**
    * A group box — see `Options.group`: its fill, its outline, its title's
-   * colour and font. Translucent like `teamFill`, so nested boxes deepen.
+   * colour and font. Translucent, so nested boxes deepen.
    * `'transparent'` fill and stroke draw no box; the title stays.
    */
   groupFill: string
@@ -358,7 +352,6 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   highlightLift: 0.1,
   hiddenMark: true,
   gridDot: 'transparent',
-  teamFill: 'rgba(113, 113, 122, 0.1)',
   groupFill: 'rgba(113, 113, 122, 0.1)',
   groupStroke: 'rgba(113, 113, 122, 0.3)',
   groupTitle: '#3f3f46',
@@ -448,7 +441,6 @@ export const DARK_THEME: Readonly<Theme> = Object.freeze({
   // Lifted like the rest: the default blue disappears into a dark connector.
   edgeFlowStroke: '#60a5fa',
   linkStroke: '#a78bfa',
-  teamFill: 'rgba(148, 163, 184, 0.1)',
   groupFill: 'rgba(148, 163, 184, 0.1)',
   groupStroke: 'rgba(148, 163, 184, 0.28)',
   groupTitle: '#cbd5e1',

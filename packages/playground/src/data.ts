@@ -1633,20 +1633,6 @@ export const EXAMPLES: Example[] = [
     content: 'card',
   },
   {
-    id: 'team-boxes',
-    name: 'Team boxes',
-    description:
-      'A box behind each team — a manager and the people under them. `teamBoxes: true`; a manager of managers gets none, the teams under them do. Open someone in a team and the box moves down to their own people. Tick Team boxes under View on any tidy example, with team columns or without.',
-    data: TEAM_DATA,
-    // The middle head's branch open, as in Team columns, but in rows: three
-    // teams of 9, 13 and 6.
-    options: {
-      teamBoxes: true,
-      collapsedByDefault: (_item, at) => (at.depth === 1 && at.index !== 1) || at.depth === 3,
-    },
-    content: 'card',
-  },
-  {
     id: 'department-boxes',
     name: 'Department boxes',
     description:
@@ -1666,8 +1652,7 @@ export const EXAMPLES: Example[] = [
         // Eight-digit hex: the department's colour, see-through.
         return { title, fill: `${colour}14`, stroke: `${colour}59`, titleColor: colour }
       },
-      // Product open, as in Team boxes; Design and Sales closed, each a box
-      // round its head.
+      // Product open; Design and Sales closed, each a box round its head.
       collapsedByDefault: (_item, at) => (at.depth === 1 && at.index !== 1) || at.depth === 3,
     },
     source: {

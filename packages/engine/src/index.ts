@@ -32,7 +32,6 @@ export {
   stackGeometry,
   stacksByDefault,
 } from './layout/stack.js'
-export { TEAM_PAD } from './render/teams.js'
 export {
   GROUP_PAD,
   GROUP_TITLE,

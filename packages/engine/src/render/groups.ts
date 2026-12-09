@@ -16,6 +16,33 @@ import type { Camera } from '../viewport.js'
 import { LINK_LABEL_MIN_PX } from './edge-geometry.js'
 import { lineHeightOf } from './sector.js'
 
+/** Where `traceGroupBox` draws: a canvas context, or an SVG path being built. */
+export interface BoxPen {
+  moveTo(x: number, y: number): void
+  lineTo(x: number, y: number): void
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void
+  closePath(): void
+}
+
+/**
+ * Traces a group's box, `x0, y0` to `x1, y1` wherever it is drawn, its corners
+ * rounded by `r` — no more than half its width or height. Shared by the canvas
+ * and the SVG export, so the two draw the same box.
+ */
+export function traceGroupBox(pen: BoxPen, x0: number, y0: number, x1: number, y1: number, r: number): void {
+  const c = Math.max(0, Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2))
+  pen.moveTo(x0 + c, y0)
+  pen.lineTo(x1 - c, y0)
+  if (c > 0) pen.quadraticCurveTo(x1, y0, x1, y0 + c)
+  pen.lineTo(x1, y1 - c)
+  if (c > 0) pen.quadraticCurveTo(x1, y1, x1 - c, y1)
+  pen.lineTo(x0 + c, y1)
+  if (c > 0) pen.quadraticCurveTo(x0, y1, x0, y1 - c)
+  pen.lineTo(x0, y0 + c)
+  if (c > 0) pen.quadraticCurveTo(x0, y0, x0 + c, y0)
+  pen.closePath()
+}
+
 export interface FrameGroups {
   /** `[x, y, w, h]` per group, world units, as drawn this frame. Outer before inner. */
   boxes: Float64Array

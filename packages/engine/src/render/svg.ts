@@ -1,4 +1,4 @@
-import type { FrameGroups } from './groups.js'
+import { traceGroupBox, type FrameGroups } from './groups.js'
 import type { Bounds } from '../types.js'
 import type { EdgeStyle, RenderContext2D } from './renderer.js'
 import type { Theme } from './theme.js'
@@ -31,7 +31,6 @@ import type { FrameStack } from './edge-geometry.js'
 import { computeNodeFills, inkOn } from './palette.js'
 import { HIDDEN_DOT_PX } from './canvas2d.js'
 import { isSectorVisible, labelPlacement, lineHeightOf, sectorPath } from './sector.js'
-import { TEAM_FLAT_NONE, TEAM_PAD, teamShapes, traceTeamShapes } from './teams.js'
 import { GROUP_PAD, GROUP_TITLE } from '../layout/groups.js'
 import { createTextMeasurer } from '../text/measure.js'
 
@@ -81,8 +80,6 @@ export interface ExportData {
   edgeStyle: EdgeStyle
   /** Mirrors `Frame.stack`: which nodes sit in stacked columns. */
   stack?: FrameStack | null
-  /** Mirrors `Frame.teamBoxes`. */
-  teamBoxes?: boolean
   /** Mirrors `Frame.groups`, at rest. */
   groups?: FrameGroups | null
   /** Mirrors `Frame.sectors` — polar geometry for a sunburst, `null`
@@ -645,7 +642,6 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
   let groupPart = ''
   if (groups !== null) {
     const titleFit = createTextMeasurer({ measureWidth: (t) => estimateWidth(t, theme.groupTitleFont) })
-    const shape = [0, 0, 0, 0, TEAM_FLAT_NONE]
     for (let s = 0; s < groups.count; s++) {
       const o = s * 4
       const x = groups.boxes[o]!
@@ -658,21 +654,18 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
       const stroke = style?.stroke ?? theme.groupStroke
       if (fill !== 'transparent' || stroke !== 'transparent') {
         let d = ''
-        shape[0] = x
-        shape[1] = y
-        shape[2] = w
-        shape[3] = groups.boxes[o + 3]!
-        traceTeamShapes(
+        traceGroupBox(
           {
             moveTo: (px, py) => void (d += `M${fmt(px)} ${fmt(py)}`),
             lineTo: (px, py) => void (d += `L${fmt(px)} ${fmt(py)}`),
             quadraticCurveTo: (cx, cy, px, py) => void (d += `Q${fmt(cx)} ${fmt(cy)} ${fmt(px)} ${fmt(py)}`),
             closePath: () => void (d += 'Z'),
           },
-          shape,
+          x + offsetX,
+          y + offsetY,
+          x + w + offsetX,
+          y + groups.boxes[o + 3]! + offsetY,
           theme.cornerRadius + GROUP_PAD,
-          (v) => v + offsetX,
-          (v) => v + offsetY,
         )
         groupPart += `<path fill="${escapeXml(fill)}" stroke="${escapeXml(stroke)}"${opacity} d="${d}"/>`
       }
@@ -687,25 +680,6 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
           ` x="${fmt(tx)}" y="${fmt(ty)}">${escapeXml(title)}</text>`
       }
     }
-  }
-
-  // A box behind each team, as the canvas draws it — see `teamShapes`.
-  let teamPart = ''
-  if (data.teamBoxes === true && sectors === null && theme.teamFill !== 'transparent') {
-    let d = ''
-    traceTeamShapes(
-      {
-        moveTo: (x, y) => void (d += `M${fmt(x)} ${fmt(y)}`),
-        lineTo: (x, y) => void (d += `L${fmt(x)} ${fmt(y)}`),
-        quadraticCurveTo: (cx, cy, x, y) => void (d += `Q${fmt(cx)} ${fmt(cy)} ${fmt(x)} ${fmt(y)}`),
-        closePath: () => void (d += 'Z'),
-      },
-      teamShapes(data.boxes, data.parent, data.stack ?? null, data.horizontal, data.rtl),
-      theme.cornerRadius + TEAM_PAD,
-      (x) => x + offsetX,
-      (y) => y + offsetY,
-    )
-    if (d.length > 0) teamPart = `<path fill="${escapeXml(theme.teamFill)}" d="${d}"/>`
   }
 
   /**
@@ -1027,7 +1001,6 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
     ` width="${fmt(width)}" height="${fmt(height)}">` +
     `<style>${style}</style>` +
     groupPart +
-    teamPart +
     edgeParts.join('') +
     nodeParts.join('') +
     linkPart +

@@ -372,6 +372,9 @@ titleColor }`. A group's title stays on screen while its box does, stuck to the
 top of the view over the cards — HTML ones included — and stacked under the
 title of the box it is in.
 
+`teamBoxes` and its `teamFill` are gone: `group` draws a box round a team too,
+with a title, and the two together only fought over the same room.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways
