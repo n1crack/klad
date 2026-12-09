@@ -18,7 +18,7 @@ import {
   type FrameStack,
 } from './render/edge-geometry.js'
 import { collectGroups, type FrameGroups } from './render/groups.js'
-import { titleSideFor } from './layout/groups.js'
+import { titleSideFor, type GroupHead, type GroupStyle } from './layout/groups.js'
 import { isSectorVisible } from './render/sector.js'
 import type { ExportData } from './render/svg.js'
 import type { EngineOptions, WireTree } from './worker/protocol.js'
@@ -88,7 +88,7 @@ export interface ChartEngine {
      * Here rather than in `setOptions` for the same reason `weights` is: it is
      * indexed against this tree.
      */
-    groupTitles?: (string | null)[] | null,
+    groupTitles?: (GroupHead | null)[] | null,
   ): void
   setOptions(partial: Partial<EngineOptions>): void
   /**
@@ -931,7 +931,7 @@ interface Transition extends TimedAnimation {
    * has — their head collapsed away, mostly. Each shrinks into its head (its
    * ghost, if the head left too) and fades with it.
    */
-  groupsLeaving: { source: number; from: Box; title: string; ghost: Ghost | null }[]
+  groupsLeaving: { source: number; from: Box; title: string; style: GroupStyle | null; ghost: Ghost | null }[]
 }
 
 function progressOf(t: TimedAnimation, now: number): number {
@@ -1153,7 +1153,7 @@ function buildTransition(
    * `Transition.edgeQuad`'s docblock. */
   edgeChild: Int32Array,
   /** SOURCE head -> the group box the last frame drew, and its title. */
-  prevGroupDrawn: ReadonlyMap<number, { box: Box; title: string }>,
+  prevGroupDrawn: ReadonlyMap<number, { box: Box; title: string; style: GroupStyle | null }>,
   /** The new layout's groups at rest, and the pruned head of each slot. */
   groups: FrameGroups | null,
   groupHeads: Int32Array | null,
@@ -1461,6 +1461,7 @@ function buildTransition(
         source: key,
         from: drawn.box,
         title: drawn.title,
+        style: drawn.style,
         ghost: ghostBySource.get(key) ?? null,
       })
     }
@@ -1577,7 +1578,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
    * means every node is worth the same. */
   let sourceWeights: Float64Array | null = null
   /** `setData`'s `groupTitles`, in SOURCE index space; `null` when nothing is grouped. */
-  let sourceGroupTitles: (string | null)[] | null = null
+  let sourceGroupTitles: (GroupHead | null)[] | null = null
   let sourceLabels: string[] = []
   /**
    * SOURCE-indexed: 1 where the host has said a node has children it has not
@@ -1967,12 +1968,13 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       }
     }
     // ...and the group boxes that frame drew, by their head's SOURCE index.
-    const prevGroupDrawn = new Map<number, { box: Box; title: string }>()
+    const prevGroupDrawn = new Map<number, { box: Box; title: string; style: GroupStyle | null }>()
     if (drawnGroups !== null) {
       for (let s = 0; s < drawnGroups.count; s++) {
         prevGroupDrawn.set(drawnGroupSources[s]!, {
           box: boxAt(drawnGroups.boxes, s),
           title: drawnGroups.titles[s]!,
+          style: drawnGroups.styles[s] ?? null,
         })
       }
     }
@@ -2117,7 +2119,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         result.groups,
         pruned.tree.order,
         groupStart,
-        (i) => sourceGroupTitles![visibleToSource[i]!] ?? '',
+        (i) => sourceGroupTitles![visibleToSource[i]!],
       )
     }
     restGroupHeads = null
@@ -2661,6 +2663,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         const gBoxes = new Float64Array(total * 4)
         const gAlpha = new Float32Array(total)
         const gTitles: string[] = []
+        const gStyles: (GroupStyle | null)[] = []
         const gSources: number[] = []
         for (let s = 0; s < current; s++) {
           const h = restGroupHeads![s]!
@@ -2684,6 +2687,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
           writeBox(gBoxes, s, drawn)
           gAlpha[s] = alpha
           gTitles.push(restGroups!.titles[s]!)
+          gStyles.push(restGroups!.styles[s] ?? null)
           gSources.push(src)
         }
         // Leaving groups go after the current ones, so `slotOf` stays the
@@ -2716,12 +2720,14 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
           writeBox(gBoxes, count, lerpBox(group.from, into, easing.emphasisPos))
           gAlpha[count] = easing.ghostAlpha
           gTitles.push(group.title)
+          gStyles.push(group.style)
           gSources.push(group.source)
           count++
         }
         drawnGroups = {
           boxes: gBoxes,
           titles: gTitles,
+          styles: gStyles,
           alpha: gAlpha,
           count,
           slotOf: restGroups === null ? new Int32Array(n).fill(-1) : restGroups.slotOf,

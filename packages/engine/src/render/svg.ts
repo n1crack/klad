@@ -646,7 +646,6 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
   if (groups !== null) {
     const titleFit = createTextMeasurer({ measureWidth: (t) => estimateWidth(t, theme.groupTitleFont) })
     const shape = [0, 0, 0, 0, TEAM_FLAT_NONE]
-    const drawBox = theme.groupFill !== 'transparent' || theme.groupStroke !== 'transparent'
     for (let s = 0; s < groups.count; s++) {
       const o = s * 4
       const x = groups.boxes[o]!
@@ -654,7 +653,10 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
       const w = groups.boxes[o + 2]!
       const alpha = groups.alpha[s] ?? 1
       const opacity = alpha < 1 ? ` opacity="${fmt(alpha)}"` : ''
-      if (drawBox) {
+      const style = groups.styles[s] ?? null
+      const fill = style?.fill ?? theme.groupFill
+      const stroke = style?.stroke ?? theme.groupStroke
+      if (fill !== 'transparent' || stroke !== 'transparent') {
         let d = ''
         shape[0] = x
         shape[1] = y
@@ -672,14 +674,16 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
           (v) => v + offsetX,
           (v) => v + offsetY,
         )
-        groupPart += `<path fill="${escapeXml(theme.groupFill)}" stroke="${escapeXml(theme.groupStroke)}"${opacity} d="${d}"/>`
+        groupPart += `<path fill="${escapeXml(fill)}" stroke="${escapeXml(stroke)}"${opacity} d="${d}"/>`
       }
       const title = titleFit.truncate(groups.titles[s] ?? '', Math.max(0, w - GROUP_PAD * 2))
-      if (title !== '' && theme.groupTitle !== 'transparent') {
+      const titleColour = style?.titleColor
+      if (title !== '' && (titleColour ?? theme.groupTitle) !== 'transparent') {
         const tx = (data.rtl ? x + w - GROUP_PAD : x + GROUP_PAD) + offsetX
         const ty = y + GROUP_PAD + GROUP_TITLE / 2 + offsetY
         groupPart +=
-          `<text class="g"${data.rtl ? ' text-anchor="end"' : ''}${opacity}` +
+          `<text class="g"${titleColour === undefined ? '' : ` fill="${escapeXml(titleColour)}"`}` +
+          `${data.rtl ? ' text-anchor="end"' : ''}${opacity}` +
           ` x="${fmt(tx)}" y="${fmt(ty)}">${escapeXml(title)}</text>`
       }
     }

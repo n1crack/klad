@@ -8,6 +8,7 @@ import type { Renderer, RenderSurface } from '../render/renderer.js'
 import type { Theme } from '../render/theme.js'
 import type { Camera } from '../viewport.js'
 import type { Bounds } from '../types.js'
+import type { GroupHead } from '../layout/groups.js'
 import type { EngineOptions, MainToWorkerMessage, WireTree, WorkerToMain } from './protocol.js'
 
 export interface ChartHost {
@@ -25,7 +26,7 @@ export interface ChartHost {
      * siblings — see `ChartEngine.setData`. */
     weights?: Float64Array | null,
     /** Per-node group titles — see `ChartEngine.setData`. */
-    groupTitles?: (string | null)[] | null,
+    groupTitles?: (GroupHead | null)[] | null,
   ): void
   setOptions(partial: Partial<EngineOptions>): void
   /** See `ChartEngine.setOpen`'s docblock — `ring` defaults to `true` here too. */

@@ -52,28 +52,56 @@ export function titleSideFor(orientation: Orientation, rtl: boolean): GroupSide 
   return 'top'
 }
 
+/** A group's own colours — see `Options.group`. A field left out is the theme's. */
+export interface GroupStyle {
+  fill?: string
+  stroke?: string
+  titleColor?: string
+}
+
+/** What starts a group: its title, alone or with the group's own colours. */
+export type GroupHead = string | ({ title: string } & GroupStyle)
+
+/** The title a group head carries. */
+export const headTitle = (head: GroupHead): string => (typeof head === 'string' ? head : head.title)
+
+/** The colours a group head carries, or `null` for the theme's. */
+export const headStyle = (head: GroupHead | null | undefined): GroupStyle | null =>
+  head == null || typeof head === 'string' ? null : head
+
 /**
- * The title of the group each node starts, or `null`: a node starts a group
- * when its value is a non-empty string different from the title of the group
- * its parent is in. So a value written on every row starts one group, at the
- * top of the run, and a row with no value stays in the group around it.
+ * The head of the group each node starts, or `null`: a node starts a group
+ * when its value's title is non-empty and differs from the title of the group
+ * its parent is in. A value is a title, or `{ title, fill?, stroke?,
+ * titleColor? }` for a group with its own colours. So a value written on every
+ * row starts one group, at the top of the run, and a row with no value stays
+ * in the group around it. Titles alone decide: the same title in other
+ * colours is still the group around it.
  */
-export function groupTitlesFor(tree: Tree, valueOf: (i: number) => unknown): (string | null)[] {
-  const titles: (string | null)[] = Array.from({ length: tree.count }, () => null)
+export function groupTitlesFor(tree: Tree, valueOf: (i: number) => unknown): (GroupHead | null)[] {
+  const heads: (GroupHead | null)[] = Array.from({ length: tree.count }, () => null)
   const around: (string | null)[] = Array.from({ length: tree.count }, () => null)
   for (let k = 0; k < tree.order.length; k++) {
     const i = tree.order[k]!
     const p = tree.parent[i]!
     const outer = p === -1 ? null : around[p]!
     const value = valueOf(i)
-    if (typeof value === 'string' && value !== '' && value !== outer) {
-      titles[i] = value
-      around[i] = value
+    const title =
+      typeof value === 'string'
+        ? value
+        : typeof value === 'object' &&
+            value !== null &&
+            typeof (value as { title?: unknown }).title === 'string'
+          ? (value as { title: string }).title
+          : ''
+    if (title !== '' && title !== outer) {
+      heads[i] = value as GroupHead
+      around[i] = title
     } else {
       around[i] = outer
     }
   }
-  return titles
+  return heads
 }
 
 /**

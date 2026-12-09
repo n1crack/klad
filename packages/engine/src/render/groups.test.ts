@@ -6,7 +6,7 @@ import { createCanvas2DRenderer } from './canvas2d.js'
 import { createTextMeasurer } from '../text/measure.js'
 import { DEFAULT_THEME, type Theme } from './theme.js'
 import { toSVG, type ExportData } from './svg.js'
-import { GROUP_PAD, GROUP_TITLE } from '../layout/groups.js'
+import { GROUP_PAD, GROUP_TITLE, type GroupHead } from '../layout/groups.js'
 import type { Orientation } from '../layout/orientation.js'
 import type { Frame, RenderContext2D, RenderSurface } from './renderer.js'
 import type { NodeData } from '../types.js'
@@ -151,7 +151,7 @@ const DATA: NodeData[] = [
 
 /** A real frame out of the engine, at zoom `k` with the camera at the origin. */
 function frameFor(
-  titles: Record<string, string>,
+  titles: Record<string, GroupHead>,
   opts: {
     k?: number
     orientation?: Orientation
@@ -354,6 +354,22 @@ describe('group boxes on the canvas', () => {
     },
   )
 
+  it('paints a group in its own colours, and the rest in the theme’s', () => {
+    const { frame } = frameFor({
+      d: { title: 'Design', fill: 'rgba(59, 130, 246, 0.12)', titleColor: '#1d4ed8' },
+      a: { title: 'Team', stroke: '#16a34a' },
+    })
+    const ops = draw(frame)
+    const styleOf = (kind: Op['kind'], style: unknown) =>
+      ops.filter((o) => o.kind === kind && o.style === style)
+    expect(styleOf('fill', 'rgba(59, 130, 246, 0.12)')).toHaveLength(1)
+    expect(styleOf('fill', DEFAULT_THEME.groupFill)).toHaveLength(1)
+    expect(styleOf('stroke', '#16a34a')).toHaveLength(1)
+    expect(styleOf('stroke', DEFAULT_THEME.groupStroke)).toHaveLength(1)
+    expect(styleOf('text', '#1d4ed8').map((o) => o.text)).toEqual(['Design'])
+    expect(styleOf('text', DEFAULT_THEME.groupTitle).map((o) => o.text)).toEqual(['Team'])
+  })
+
   it('draws nothing for a transparent group fill and stroke', () => {
     const { frame } = frameFor({ d: 'Design' })
     const clear = { groupFill: 'transparent', groupStroke: 'transparent' }
@@ -416,6 +432,20 @@ describe('group boxes in the SVG export', () => {
     expect(toSVG(data, { padding: 0 })).toContain(
       `<text class="g" text-anchor="end" x="${r.x + r.w - GROUP_PAD}" y="${r.y + GROUP_PAD + GROUP_TITLE / 2}">Design</text>`,
     )
+  })
+
+  it('exports a group’s own colours, escaped', () => {
+    const svg = toSVG(
+      frameFor({
+        d: { title: 'Design', fill: 'rgba(59, 130, 246, 0.12)', stroke: '#3b82f6', titleColor: '"><x' },
+        a: 'Team',
+      }).exported(),
+      { padding: 0 },
+    )
+    expect(svg).toContain('<path fill="rgba(59, 130, 246, 0.12)" stroke="#3b82f6" d=')
+    expect(svg).toMatch(/<text class="g" fill="&quot;&gt;&lt;x"[^>]*>Design<\/text>/)
+    expect(svg).toMatch(/<text class="g" x="[^>]*>Team<\/text>/)
+    expect(svg).not.toContain('"><x')
   })
 
   it('exports nothing of groups when there are none', () => {

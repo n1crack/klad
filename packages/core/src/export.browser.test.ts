@@ -173,6 +173,23 @@ describe('the group option', () => {
     chart.destroy()
   })
 
+  it('paints a group in the colours it is given', async () => {
+    const chart = make({
+      data: ORG,
+      group: (item: { department?: string }) =>
+        item.department === 'Design'
+          ? { title: 'Design', fill: 'rgba(59, 130, 246, 0.12)', titleColor: '#1d4ed8' }
+          : item.department,
+    })
+    await nextFrame()
+    const svg = chart.api.toSVG()
+    expect(boxCount(svg)).toBe(2)
+    expect(svg).toContain('<path fill="rgba(59, 130, 246, 0.12)"')
+    expect(svg).toMatch(/<text class="g" fill="#1d4ed8"[^>]*>Design<\/text>/)
+    expect(svg).toMatch(/<text class="g" x="[^>]*>R&amp;D<\/text>/)
+    chart.destroy()
+  })
+
   it('exports no groups without the option', async () => {
     const chart = make({ data: ORG })
     await nextFrame()

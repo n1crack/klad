@@ -518,11 +518,8 @@ export function createCanvas2DRenderer(
     // is behind its cards and the connectors that run between them.
     const groups = frame.sectors == null ? (frame.groups ?? null) : null
     if (groups !== null && groups.count > 0) {
-      const drawBox = theme.groupFill !== 'transparent' || theme.groupStroke !== 'transparent'
       const titleScale = Math.min(1, k)
-      const drawTitle =
-        theme.groupTitle !== 'transparent' &&
-        lineHeightOf(theme.groupTitleFont) * titleScale >= LINK_LABEL_MIN_PX
+      const drawTitle = lineHeightOf(theme.groupTitleFont) * titleScale >= LINK_LABEL_MIN_PX
       if (drawTitle && (groupMeasurer === null || groupMeasurerFont !== theme.groupTitleFont)) {
         groupMeasurer = measurerFor(theme.groupTitleFont)
         groupMeasurerFont = theme.groupTitleFont
@@ -537,7 +534,11 @@ export function createCanvas2DRenderer(
         const w = groups.boxes[o + 2]!
         const h = groups.boxes[o + 3]!
         ctx.globalAlpha = groups.alpha[s] ?? 1
-        if (drawBox) {
+        const style = groups.styles[s] ?? null
+        const fill = style?.fill ?? theme.groupFill
+        const stroke = style?.stroke ?? theme.groupStroke
+        const titleColour = style?.titleColor ?? theme.groupTitle
+        if (fill !== 'transparent' || stroke !== 'transparent') {
           shape[0] = x
           shape[1] = y
           shape[2] = w
@@ -550,16 +551,16 @@ export function createCanvas2DRenderer(
             (v) => v * k + camera.x,
             (v) => v * k + camera.y,
           )
-          if (theme.groupFill !== 'transparent') {
-            ctx.fillStyle = theme.groupFill
+          if (fill !== 'transparent') {
+            ctx.fillStyle = fill
             ctx.fill()
           }
-          if (theme.groupStroke !== 'transparent') {
-            ctx.strokeStyle = theme.groupStroke
+          if (stroke !== 'transparent') {
+            ctx.strokeStyle = stroke
             ctx.stroke()
           }
         }
-        if (drawTitle) {
+        if (drawTitle && titleColour !== 'transparent') {
           // Sized like a link label: shrinks with the chart, gone once too
           // small to read. Cut to the box, never widening it.
           const text = groupMeasurer!.truncate(
@@ -573,7 +574,7 @@ export function createCanvas2DRenderer(
             ctx.font = theme.groupTitleFont
             ctx.textAlign = frame.rtl ? 'right' : 'left'
             ctx.textBaseline = 'middle'
-            ctx.fillStyle = theme.groupTitle
+            ctx.fillStyle = titleColour
             ctx.setTransform(
               devicePixelRatio * titleScale,
               0,

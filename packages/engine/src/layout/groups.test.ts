@@ -235,4 +235,26 @@ describe('groupTitlesFor', () => {
       n: null,
     })
   })
+
+  it('takes a title with its own colours, and starts groups by the title alone', () => {
+    const data: NodeData[] = [
+      { id: 'ceo' },
+      { id: 's', parentId: 'ceo' },
+      { id: 't', parentId: 's' },
+      { id: 'u', parentId: 'ceo' },
+      { id: 'v', parentId: 'ceo' },
+    ]
+    const sales = { title: 'Sales', fill: 'rgba(59, 130, 246, 0.12)' }
+    const values: Record<string, unknown> = {
+      s: sales,
+      // Same title as the group it is in, other colours: still that group.
+      t: { title: 'Sales', fill: 'red' },
+      u: { title: '' },
+      v: { fill: 'red' },
+    }
+    const tree = normalize(data)
+    const heads = groupTitlesFor(tree, (i) => values[tree.indexToId[i]!])
+    const byId = Object.fromEntries(tree.indexToId.map((id, i) => [id, heads[i]]))
+    expect(byId).toEqual({ ceo: null, s: sales, t: null, u: null, v: null })
+  })
 })

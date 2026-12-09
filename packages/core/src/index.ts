@@ -47,6 +47,7 @@ import {
   type DropMode,
   type ExportData,
   type Frame,
+  type GroupHead,
   type LayoutName,
   type LodThresholds,
   type NodeData,
@@ -318,10 +319,13 @@ export interface Options {
    *
    * A group is laid out as one block, so boxes never overlap and nest cleanly;
    * the connector into a group ends at its box. Colours from the theme's
-   * `groupFill`, `groupStroke`, `groupTitle`, `groupTitleFont`. Read again on
-   * `refresh()`, like `label`.
+   * `groupFill`, `groupStroke`, `groupTitle`, `groupTitleFont` — or a group's
+   * own: return `{ title, fill?, stroke?, titleColor? }` instead of the title,
+   * any CSS colour, `rgba` for a see-through one. Only the title decides where
+   * a group starts; the colours are the ones its first node returned. Read
+   * again on `refresh()`, like `label`.
    */
-  group?: (item: NodeData, at: NodePlace) => string | null | undefined
+  group?: (item: NodeData, at: NodePlace) => GroupHead | null | undefined
   orientation?: Orientation
   /**
    * Which shape the tree is drawn in. Defaults to `'tidy'`, the tiered org
@@ -2010,7 +2014,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   // capped on the first frame too, and its aggregate node is added here.
   let tree: Tree = normalize(treeSource())
   /** `group`'s titles for `tree`, by source index; `null` without the option. Set by `applyData`. */
-  let groupTitles: (string | null)[] | null = null
+  let groupTitles: (GroupHead | null)[] | null = null
   // Computed once per tree, never per frame and never per node on demand —
   // see `computeSubtreeStats` in core. Every consumer below (`renderNode`'s
   // context, `api.stats`) is then a plain array lookup.
@@ -3892,7 +3896,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         result.groups,
         visible.tree.order,
         groupStart,
-        (i) => groupTitles![visible.toSource[i]!] ?? '',
+        (i) => groupTitles![visible.toSource[i]!],
       )
     }
 
@@ -6650,6 +6654,8 @@ export type {
   Bounds,
   Camera,
   EdgeStyle,
+  GroupHead,
+  GroupStyle,
   LayoutName,
   LodThresholds,
   NodeData,

@@ -1,6 +1,7 @@
 import type { Tree } from '../tree.js'
 import type { Camera } from '../viewport.js'
 import type { Orientation } from '../layout/orientation.js'
+import type { GroupHead } from '../layout/groups.js'
 import type { LayoutName } from '../layout/index.js'
 import type { DropMode } from '../drag/drop-target.js'
 import type { LodThresholds } from '../render/lod.js'
@@ -188,7 +189,7 @@ export type MainToWorkerMessage =
       keep: Uint8Array | null
       hide: Uint8Array | null
       weights: Float64Array | null
-      groupTitles: (string | null)[] | null
+      groupTitles: (GroupHead | null)[] | null
     }
   | { t: 'options'; options: Partial<EngineOptions> }
   | { t: 'camera'; camera: Camera }

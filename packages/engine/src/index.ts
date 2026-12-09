@@ -37,9 +37,12 @@ export {
   GROUP_PAD,
   GROUP_TITLE,
   groupTitlesFor,
+  headTitle,
   titleSideFor,
+  type GroupHead,
   type GroupLayout,
   type GroupSide,
+  type GroupStyle,
 } from './layout/groups.js'
 export { collectGroups, type FrameGroups } from './render/groups.js'
 

@@ -4,11 +4,15 @@
  * The layout decides where they are (`layout/groups.ts`); the engine orients
  * them and moves them with the cards; this is what reaches canvas and SVG.
  */
+import { headStyle, headTitle, type GroupHead, type GroupStyle } from '../layout/groups.js'
+
 export interface FrameGroups {
   /** `[x, y, w, h]` per group, world units, as drawn this frame. Outer before inner. */
   boxes: Float64Array
   /** Per group, its title. */
   titles: string[]
+  /** Per group, its own colours, or `null` for the theme's. */
+  styles: (GroupStyle | null)[]
   /** Per group, its opacity: below `1` only while it arrives or leaves. */
   alpha: Float32Array
   count: number
@@ -27,21 +31,24 @@ export function collectGroups(
   rects: Float64Array,
   order: ArrayLike<number>,
   start: Uint8Array,
-  titleOf: (i: number) => string,
+  headOf: (i: number) => GroupHead | null | undefined,
 ): FrameGroups {
   const n = start.length
   let count = 0
   for (let i = 0; i < n; i++) if (start[i] === 1) count++
   const boxes = new Float64Array(count * 4)
   const titles: string[] = []
+  const styles: (GroupStyle | null)[] = []
   const slotOf = new Int32Array(n).fill(-1)
   let s = 0
   for (let k = 0; k < order.length; k++) {
     const i = order[k]!
     if (start[i] !== 1) continue
     boxes.set(rects.subarray(i * 4, i * 4 + 4), s * 4)
-    titles.push(titleOf(i))
+    const head = headOf(i)
+    titles.push(head == null ? '' : headTitle(head))
+    styles.push(headStyle(head))
     slotOf[i] = s++
   }
-  return { boxes, titles, alpha: new Float32Array(count).fill(1), count, slotOf }
+  return { boxes, titles, styles, alpha: new Float32Array(count).fill(1), count, slotOf }
 }
