@@ -33,6 +33,8 @@ export type {
   ChartView,
   EdgeStyle,
   ExportOpts,
+  GroupHead,
+  GroupStyle,
   KladApi,
   KladEvents,
   LayoutName,

@@ -130,6 +130,10 @@ The titled box round a branch when [`group`](/guide/layouts#group-boxes) is set.
 | `groupTitle`     | `'#3f3f46'` (dark: `'#cbd5e1'`)                                    | The title's colour. `'transparent'` hides it.                                                 |
 | `groupTitleFont` | `'600 12px system-ui, -apple-system, Segoe UI, sans-serif'`        | The title's font. It shrinks with the chart when zoomed out, and goes once too small to read. |
 
+A `group` that returns `{ title, fill, stroke, titleColor }` overrides the first
+three for that box. A title stuck to the top of the view sits on a chip of
+`surface`, tinted with the box's fill and outlined with its stroke.
+
 ## Grid
 
 A dot grid painted under everything, off by default.

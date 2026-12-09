@@ -365,6 +365,13 @@ manager is in. Boxes nest, never overlap, open and close with the cards, and
 are in the SVG and PNG exports. Connectors end at the box, so no line crosses a
 title.
 
+## 1.21 — group colours, titles that stay
+
+A group can have colours of its own: `group` returns `{ title, fill, stroke,
+titleColor }`. A group's title stays on screen while its box does, stuck to the
+top of the view over the cards — HTML ones included — and stacked under the
+title of the box it is in.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways

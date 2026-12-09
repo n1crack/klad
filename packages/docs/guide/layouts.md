@@ -124,9 +124,30 @@ createKlad(host, { data, group: (item) => item.department })
 - **Connectors** into a group end at its box, so no line crosses a title.
 - **Closed**, a group is its head's card in a box with the title; it opens and
   closes with the cards.
+- **The title stays on screen** while any of its box does: scroll its strip
+  above the view and it sticks to the top, inside the box, on a small chip over
+  the cards — HTML cards from `renderNode` included — until the box's bottom
+  takes it away. A title inside a stuck one stacks under it, and one whose box
+  runs off the side slides along to stay in view.
 
 Colours and font come from the theme's
-[group tokens](/api/theme#group-boxes). The boxes are in the SVG and PNG
+[group tokens](/api/theme#group-boxes). For a box in colours of its own,
+return `{ title, fill, stroke, titleColor }` instead of the title — any CSS
+colour, `rgba` or eight-digit hex for a see-through one; a field left out is
+the theme's:
+
+```ts
+createKlad(host, {
+  data,
+  group: (item) => ({
+    title: item.department,
+    fill: 'rgba(37, 99, 235, 0.08)',
+    stroke: 'rgba(37, 99, 235, 0.35)',
+  }),
+})
+```
+
+Only the title decides where a box starts. The boxes are in the SVG and PNG
 exports too. `group` is read again on `refresh()`, like `label`. `tidy` only;
 every orientation.
 
