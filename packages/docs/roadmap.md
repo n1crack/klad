@@ -365,7 +365,7 @@ manager is in. Boxes nest, never overlap, open and close with the cards, and
 are in the SVG and PNG exports. Connectors end at the box, so no line crosses a
 title.
 
-## 1.21 — group colours, titles that stay
+## 1.21 — released: group colours, titles that stay
 
 A group can have colours of its own: `group` returns `{ title, fill, stroke,
 titleColor }`. A group's title stays on screen while its box does, stuck to the

@@ -1,5 +1,24 @@
 # @klad/core
 
+## 1.21.0
+
+### Minor Changes
+
+- 60f38b7: A group can have colours of its own: `group` may return `{ title, fill?, stroke?, titleColor? }` instead of the title, any CSS colour; a field left out is the theme's, and only the title decides where a group starts. The canvas, the SVG and PNG exports and the open/close transitions all paint with them.
+
+  A group's title stays on screen while its box does. In its strip it slides along to the part of the box in view; once the strip goes above the view it sticks to the top, inside the box, on a small chip over the cards, until the box's bottom takes it away, and a stuck title inside another stacks under it. With HTML cards (`renderNode`) the page draws the stuck chip, over the cards; the canvas draws it otherwise. Placement is one pass over the groups per frame, and only stuck titles — a few numbers each, on the frames that have any — cross from the worker.
+
+- e7c615d: Lines and arrows that read on every background. `edgeStroke` is `#80808a` (dark: `#6b7a90`) and the light `linkStroke` `#8b5cf6`: 3:1 against the page and inside a group's box, nested ones too, in both themes. Group outlines are stronger (`groupStroke` alpha 0.55, dark 0.45). The arrow where a line runs off the screen is bigger — 8px from tip to back on a 1px line — and where several lines leave side by side the same way, as curves and spokes out of one parent do, they share one arrow and every one of them ends beside it.
+- f363415: `teamBoxes` and the theme's `teamFill` are removed, along with `TEAM_PAD` from the engine. `group` draws a box round a team too, with a title and colours of its own — return a title for each manager, e.g. ``(item, at) => at.depth === 2 ? `${item.name}’s team` : null`` — and the two together fought over the same room. A chart that passed `teamBoxes` draws no team boxes; in TypeScript the option no longer exists.
+
+### Patch Changes
+
+- Updated dependencies [60f38b7]
+- Updated dependencies [60f38b7]
+- Updated dependencies [e7c615d]
+- Updated dependencies [f363415]
+  - @klad/engine@1.21.0
+
 ## 1.20.1
 
 ### Patch Changes
