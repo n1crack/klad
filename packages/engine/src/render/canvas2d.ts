@@ -131,17 +131,21 @@ function pathRecorder(pts: number[]): PathPen {
  * the line as drawn in screen pixels, ends included — bends and curves
  * sampled (see `pathRecorder`), so the arrow sits on the line even where the
  * edge of the view cuts a rounded corner. Each arrow goes on `out` for
- * `paintOffscreenArrows`; `seen` drops a second arrow on the same spot
- * pointing the same way, which siblings sharing a crossbar would otherwise
- * stack. Returns whether it added any.
+ * `paintOffscreenArrows` — unless one already there points the same way
+ * from less than half an arrow beyond its own length: siblings sharing a
+ * crossbar, or curves and spokes fanning out of one parent, would otherwise
+ * stack arrows into a smudge. Where the line leaves, and its way in — four
+ * numbers — goes on `tails` either way, so `clipOffArrowTails` ends a line
+ * whose arrow was left out beside the one drawn too. Returns whether it
+ * added any.
  */
 function offscreenEndArrows(
   out: number[],
+  tails: number[],
   pts: readonly number[],
   viewW: number,
   viewH: number,
   size: number,
-  seen: Set<string>,
   id: string,
   turn: (id: string, target: number) => number,
 ): boolean {
@@ -205,9 +209,13 @@ function offscreenEndArrows(
     const length = size * 2
     const tx = x + inX * length + ux * length
     const ty = y + inY * length + uy * length
-    const key = `${Math.round(tx / 6)}|${Math.round(ty / 6)}|${Math.round(Math.atan2(uy, ux) / (Math.PI / 12))}`
-    if (seen.has(key)) continue
-    seen.add(key)
+    tails.push(x, y, inX, inY)
+    let crowded = false
+    for (let q = 0; q < out.length && !crowded; q += 8) {
+      crowded =
+        Math.hypot(out[q]! - tx, out[q + 1]! - ty) < length * 1.5 && out[q + 2]! * ux + out[q + 3]! * uy > 0.9
+    }
+    if (crowded) continue
     // A navigation arrow: a filled head with a notch in its back, its
     // corners softened by the round-joined stroke the caller adds.
     out.push(tx, ty, ux, uy, x, y, inX, inY)
@@ -218,7 +226,7 @@ function offscreenEndArrows(
 
 /**
  * Keeps whatever is drawn next off the stretch of each arrow's line from the
- * edge of the view to the arrow's back — `out` from `offscreenEndArrows` — so
+ * edge of the view to the arrow's back — `tails` from `offscreenEndArrows` — so
  * the line runs into its arrow and ends there rather than on past it. A clip,
  * not an erase: what is already under that stretch (a group's or a team's
  * box, a card) stays as it is. An erase cut a hole through those, and the
@@ -231,23 +239,23 @@ function offscreenEndArrows(
  */
 function clipOffArrowTails(
   ctx: RenderContext2D,
-  out: readonly number[],
+  tails: readonly number[],
   size: number,
   lineWidth: number,
   viewW: number,
   viewH: number,
 ): boolean {
-  if (out.length === 0 || ctx.clip === undefined) return false
+  if (tails.length === 0 || ctx.clip === undefined) return false
   ctx.save()
   const length = size * 2
   // From past the view's edge to the arrow's back, a little wider than the line.
   const back = LINK_EDGE_INSET + lineWidth * 2
   const half = lineWidth / 2 + 1
-  for (let q = 0; q < out.length; q += 8) {
-    const x = out[q + 4]!
-    const y = out[q + 5]!
-    const inX = out[q + 6]!
-    const inY = out[q + 7]!
+  for (let q = 0; q < tails.length; q += 4) {
+    const x = tails[q]!
+    const y = tails[q + 1]!
+    const inX = tails[q + 2]!
+    const inY = tails[q + 3]!
     const ax = x - inX * back
     const ay = y - inY * back
     const bx = x + inX * length
@@ -990,12 +998,12 @@ export function createCanvas2DRenderer(
       // before the lines are drawn, so they can be kept off the stretch in
       // front of each — see `clipOffArrowTails` — and painted after them.
       const edgeArrows: number[] = []
+      const edgeTails: number[] = []
       const edgeArrowSize = LINK_EDGE_ARROW + theme.edgeWidth * 0.5
       let edgeArrowsClipped = false
       if (theme.offscreenArrows && frame.tier !== 'block' && edgeStyleDrawsConnectors(frame.edgeStyle)) {
         const viewW = surface.width / devicePixelRatio
         const viewH = surface.height / devicePixelRatio
-        const seen = new Set<string>()
         const pts: number[] = []
         const recorder = pathRecorder(pts)
         for (let n = 0; n < edgeCount; n++) {
@@ -1006,9 +1014,9 @@ export function createCanvas2DRenderer(
           // included — so the arrow sits on it.
           pts.length = 0
           traceEdge(i, p, recorder)
-          offscreenEndArrows(edgeArrows, pts, viewW, viewH, edgeArrowSize, seen, `e${i}`, turnArrow)
+          offscreenEndArrows(edgeArrows, edgeTails, pts, viewW, viewH, edgeArrowSize, `e${i}`, turnArrow)
         }
-        edgeArrowsClipped = clipOffArrowTails(ctx, edgeArrows, edgeArrowSize, theme.edgeWidth, viewW, viewH)
+        edgeArrowsClipped = clipOffArrowTails(ctx, edgeTails, edgeArrowSize, theme.edgeWidth, viewW, viewH)
       }
 
       // Pass 1: everything not on a highlighted path. When nothing is
@@ -1492,22 +1500,18 @@ export function createCanvas2DRenderer(
       const viewH = surface.height / devicePixelRatio
       const size = LINK_EDGE_ARROW + theme.linkWidth * 0.5
       const linkArrows = new Map<string, number[]>()
-      const allLinkArrows: number[] = []
+      const linkTails: number[] = []
       for (const [key, group] of theme.offscreenArrows ? groups : []) {
         const out: number[] = []
-        const seen = new Set<string>()
         for (const p of group) {
           // The line exactly as drawn, curves sampled, so the arrow sits on it.
           const pts: number[] = []
           traceLink(paths[p]!, pathRecorder(pts))
-          offscreenEndArrows(out, pts, viewW, viewH, size, seen, `l${p}`, turnArrow)
+          offscreenEndArrows(out, linkTails, pts, viewW, viewH, size, `l${p}`, turnArrow)
         }
-        if (out.length > 0) {
-          linkArrows.set(key, out)
-          for (const v of out) allLinkArrows.push(v)
-        }
+        if (out.length > 0) linkArrows.set(key, out)
       }
-      const linksClipped = clipOffArrowTails(ctx, allLinkArrows, size, theme.linkWidth, viewW, viewH)
+      const linksClipped = clipOffArrowTails(ctx, linkTails, size, theme.linkWidth, viewW, viewH)
       ctx.setLineDash(theme.linkDash)
       ctx.lineWidth = theme.linkWidth
       for (const [key, group] of groups) {

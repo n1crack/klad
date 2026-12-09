@@ -375,6 +375,10 @@ title of the box it is in.
 `teamBoxes` and its `teamFill` are gone: `group` draws a box round a team too,
 with a title, and the two together only fought over the same room.
 
+Connectors, links and group outlines are stronger in both themes — lines 3:1
+against the page and inside a group — and the off-screen arrows bigger, one per
+spot where several lines leave together.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways

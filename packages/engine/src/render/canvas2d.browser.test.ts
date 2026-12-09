@@ -221,6 +221,47 @@ describe('createCanvas2DRenderer', () => {
     expect(ty).toBeGreaterThan(ny)
   })
 
+  it('draws the off-screen arrow big enough to see: 8px from tip to back on a 1px line', () => {
+    const canvas = makeCanvas()
+    const arrows = recordArrows(canvas)
+    const renderer = createCanvas2DRenderer(canvas, DEFAULT_THEME, measurerFor)
+    renderer.resize(400, 300, 1)
+    renderer.draw(
+      frame({
+        boxes: Float64Array.from([100, -500, 100, 50, 100, 100, 100, 50]),
+        camera: { x: 0, y: 0, k: 1 },
+      }),
+    )
+    const { tip, back } = arrows.only()
+    expect(Math.hypot(tip[0] - back[0], tip[1] - back[1])).toBeGreaterThanOrEqual(8)
+  })
+
+  it('draws one arrow where several lines leave the view side by side the same way', () => {
+    // Two spokes from a parent far above, 10px apart where they leave the top
+    // of the view, both pointing up and left: one arrow says it, two overlap.
+    const canvas = makeCanvas()
+    const arrows = recordArrows(canvas)
+    const renderer = createCanvas2DRenderer(canvas, DEFAULT_THEME, measurerFor)
+    renderer.resize(400, 300, 1)
+    renderer.draw(
+      frame({
+        boxes: Float64Array.from([0, -5000, 100, 50, 100, 100, 100, 50, 110, 100, 100, 50]),
+        parent: Int32Array.from([-1, 0, 0]),
+        visible: Uint32Array.from([1, 2]),
+        visibleCount: 2,
+        edges: Uint32Array.from([1, 2]),
+        edgeCount: 2,
+        labels: ['Root', 'A', 'B'],
+        edgeStyle: 'spoke',
+        camera: { x: 0, y: 0, k: 1 },
+      }),
+    )
+    arrows.only()
+    // And the line whose arrow was left out ends beside the one drawn, not
+    // on past it to the edge: B's spoke crosses y 1 at x 157.8.
+    expect([pixelAt(canvas, 157, 1)[3], pixelAt(canvas, 158, 1)[3]]).toEqual([0, 0])
+  })
+
   it('leaves what is under a line alone between the edge of the view and its arrow', () => {
     // A connector from a parent far above the view to a child in it, over a
     // group box tinted solid red: between the edge and the arrow the line is

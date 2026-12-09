@@ -332,7 +332,10 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   nodeStroke: '#d4d4d8',
   nodeStrokeWidth: 1,
   cornerRadius: 6,
-  edgeStroke: '#d4d4d8',
+  // 3:1 on the page and inside a group's box, as WCAG asks of a graphic the
+  // chart cannot be read without — see theme.test.ts. The off-screen arrows
+  // are this colour too.
+  edgeStroke: '#80808a',
   edgeWidth: 1,
   edgeCornerRadius: 0,
   labelColour: '#18181b',
@@ -353,7 +356,7 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   hiddenMark: true,
   gridDot: 'transparent',
   groupFill: 'rgba(113, 113, 122, 0.1)',
-  groupStroke: 'rgba(113, 113, 122, 0.3)',
+  groupStroke: 'rgba(113, 113, 122, 0.55)',
   groupTitle: '#3f3f46',
   groupTitleFont: '600 12px system-ui, -apple-system, Segoe UI, sans-serif',
   gridSpacing: 24,
@@ -361,11 +364,10 @@ export const DEFAULT_THEME: Readonly<Theme> = Object.freeze({
   edgeFlowStroke: '#2563eb',
   edgeFlowWidth: 2,
   edgeFlowDash: [6, 6],
-  // A soft violet: coloured enough to read as its own kind of line against
-  // the grey connectors, light enough not to compete with the cards. Free of
-  // every other accent's meaning (blue selects, amber highlights, green and
-  // red judge a drop).
-  linkStroke: '#a78bfa',
+  // Violet: its own kind of line beside the grey connectors, and 3:1 on the
+  // page like them. Free of every other accent's meaning (blue selects, amber
+  // highlights, green and red judge a drop).
+  linkStroke: '#8b5cf6',
   linkWidth: 1.5,
   linkDash: [5, 4],
   linkLabelFont: '12px system-ui, -apple-system, Segoe UI, sans-serif',
@@ -420,7 +422,8 @@ export const DARK_THEME: Readonly<Theme> = Object.freeze({
   nodeFill: '#1b2029',
   nodeStroke: '#333c4b',
   selectionStroke: '#60a5fa',
-  edgeStroke: '#3a4453',
+  // 3:1 on the page and in a group, like the light one.
+  edgeStroke: '#6b7a90',
   labelColour: '#e7eaf0',
   highlightFill: '#4a3a12',
   // The same eight hues, stepped for a dark surface — see `DARK_PALETTE`.
@@ -442,7 +445,7 @@ export const DARK_THEME: Readonly<Theme> = Object.freeze({
   edgeFlowStroke: '#60a5fa',
   linkStroke: '#a78bfa',
   groupFill: 'rgba(148, 163, 184, 0.1)',
-  groupStroke: 'rgba(148, 163, 184, 0.28)',
+  groupStroke: 'rgba(148, 163, 184, 0.45)',
   groupTitle: '#cbd5e1',
 })
 

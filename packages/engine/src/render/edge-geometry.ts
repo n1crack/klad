@@ -893,9 +893,10 @@ export const LINK_LABEL_MIN_PX = 8
 
 /** The off-screen-end arrow — see the link pass in canvas2d.ts: how far
  * inside the view's edge its tip sits and its half-size before the line's
- * width, in screen pixels, and how strongly it is drawn. */
+ * width, in screen pixels, and how strongly it is drawn. 8px from tip to back
+ * on a 1px line: the size of a cursor's point, seen at a glance at the edge. */
 export const LINK_EDGE_INSET = 6
-export const LINK_EDGE_ARROW = 2
+export const LINK_EDGE_ARROW = 3.5
 export const LINK_EDGE_ALPHA = 1
 /** How quickly it turns to a new way, in seconds (about two thirds of the
  * turn). A core host keeps frames coming for `LINK_EDGE_TURN_FRAMES_S` after

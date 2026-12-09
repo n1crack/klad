@@ -1649,15 +1649,16 @@ export const EXAMPLES: Example[] = [
               : null
         if (title === null) return null
         const colour = DEPARTMENT_COLOR[item.department as Department]
-        // Eight-digit hex: the department's colour, see-through.
-        return { title, fill: `${colour}14`, stroke: `${colour}59`, titleColor: colour }
+        // Eight-digit hex: the department's colour, see-through. The title
+        // keeps the theme's colour: no one colour reads on light and dark.
+        return { title, fill: `${colour}1f`, stroke: `${colour}a6` }
       },
       // Product open; Design and Sales closed, each a box round its head.
       collapsedByDefault: (_item, at) => (at.depth === 1 && at.index !== 1) || at.depth === 3,
     },
     source: {
       group:
-        "(item, at) => {\n    if (item.department === 'Executive') return null\n    // Product's managers each get a box of their own, inside Product's.\n    const title = item.department !== 'Product' || at.depth < 2 ? item.department : at.depth === 2 ? `${item.name}’s team` : null\n    if (title === null) return null\n    const colour = DEPARTMENT_COLOR[item.department]\n    return { title, fill: `${colour}14`, stroke: `${colour}59`, titleColor: colour }\n  }",
+        "(item, at) => {\n    if (item.department === 'Executive') return null\n    // Product's managers each get a box of their own, inside Product's.\n    const title = item.department !== 'Product' || at.depth < 2 ? item.department : at.depth === 2 ? `${item.name}’s team` : null\n    if (title === null) return null\n    const colour = colours[item.department] // your own, e.g. { Design: '#7c3aed' }\n    return { title, fill: `${colour}1f`, stroke: `${colour}a6` }\n  }",
     },
     content: 'card',
   },
