@@ -1650,14 +1650,21 @@ export const EXAMPLES: Example[] = [
     id: 'department-boxes',
     name: 'Department boxes',
     description:
-      'A titled box round each department. `group` returns a title per person, and a person starts a box when their title is not the one of the box their manager is in — so everyone in Design stays in Design’s box. Here Product’s managers each start a box of their own, inside Product’s.',
+      'A titled box round each department, in its colour. `group` returns a title per person — or `{ title, fill, stroke, titleColor }` for a box with colours of its own — and a person starts a box when their title is not the one of the box their manager is in, so everyone in Design stays in Design’s box. Here Product’s managers each start a box of their own, inside Product’s. Scroll down a department: its title stays at the top of the view while any of its box is on screen.',
     data: TEAM_DATA,
     options: {
       group: (item, at) => {
         if (item.department === 'Executive') return null
-        if (item.department === 'Product' && at.depth >= 2)
-          return at.depth === 2 ? `${String(item.name)}’s team` : null
-        return String(item.department)
+        const title =
+          item.department !== 'Product' || at.depth < 2
+            ? String(item.department)
+            : at.depth === 2
+              ? `${String(item.name)}’s team`
+              : null
+        if (title === null) return null
+        const colour = DEPARTMENT_COLOR[item.department as Department]
+        // Eight-digit hex: the department's colour, see-through.
+        return { title, fill: `${colour}14`, stroke: `${colour}59`, titleColor: colour }
       },
       // Product open, as in Team boxes; Design and Sales closed, each a box
       // round its head.
@@ -1665,7 +1672,7 @@ export const EXAMPLES: Example[] = [
     },
     source: {
       group:
-        "(item, at) => {\n    if (item.department === 'Executive') return null\n    // Product's managers each get a box of their own, inside Product's.\n    if (item.department === 'Product' && at.depth >= 2) return at.depth === 2 ? `${item.name}’s team` : null\n    return item.department\n  }",
+        "(item, at) => {\n    if (item.department === 'Executive') return null\n    // Product's managers each get a box of their own, inside Product's.\n    const title = item.department !== 'Product' || at.depth < 2 ? item.department : at.depth === 2 ? `${item.name}’s team` : null\n    if (title === null) return null\n    const colour = DEPARTMENT_COLOR[item.department]\n    return { title, fill: `${colour}14`, stroke: `${colour}59`, titleColor: colour }\n  }",
     },
     content: 'card',
   },

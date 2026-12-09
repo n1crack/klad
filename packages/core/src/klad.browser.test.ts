@@ -848,6 +848,66 @@ describe('createKlad', () => {
     chart.destroy()
   })
 
+  it('draws a group title stuck over HTML cards above them, in its colours', async () => {
+    const data = [
+      { id: 'r', name: 'R' },
+      { id: 'd', parentId: 'r', name: 'D' },
+      { id: 'a', parentId: 'd', name: 'A' },
+      { id: 'b', parentId: 'a', name: 'B' },
+    ]
+    const chartWith = (html: boolean) =>
+      make({
+        data,
+        group: (item: { id: string }) =>
+          item.id === 'd'
+            ? { title: 'Design', fill: 'rgb(219, 234, 254)', titleColor: 'rgb(29, 78, 216)' }
+            : undefined,
+        ...(html ? { renderNode: (el: HTMLElement, ctx: { id: string }) => (el.textContent = ctx.id) } : {}),
+      })
+    const shownChip = () =>
+      [...document.querySelectorAll<HTMLElement>('.klad-group-title')].find(
+        (el) => el.style.display !== 'none',
+      )
+
+    const chart = chartWith(true)
+    // `setView` restores the open set too: keep everything open, move the camera.
+    const view = (camera: { x: number; y: number; k: number }) => ({ ...chart.api.getView(), camera })
+    chart.api.setView(view({ x: 0, y: 0, k: 1 }))
+    await settle()
+    await nextFrame()
+    const host = document.querySelector('canvas')!.parentElement!
+    const top = host.getBoundingClientRect().top
+    // d's box starts a title strip (GROUP_PAD + GROUP_TITLE = 40px) above its card.
+    const boxTop =
+      document.querySelector<HTMLElement>('[data-klad-id="d"]')!.getBoundingClientRect().top - top - 40
+    expect(shownChip()).toBeUndefined()
+    // Scroll so the box's top is 30px above the view: its strip is gone, its box is not.
+    const scrolled = { x: 0, y: -boxTop - 30, k: 1 }
+    const open = chart.api.getView()
+    chart.api.setView(view(scrolled))
+    await settle()
+    await nextFrame()
+    const chip = shownChip()!
+    expect(chip.textContent).toBe('Design')
+    // Pinned 4px down, a 20px chip centred in the 28px strip.
+    expect(chip.getBoundingClientRect().top - top).toBeCloseTo(4 + 14 - 10, 0)
+    expect(getComputedStyle(chip).color).toBe('rgb(29, 78, 216)')
+    expect(getComputedStyle(chip).backgroundImage).toContain('rgb(219, 234, 254)')
+    // After the cards in the page, so painted over them.
+    const overlay = host.querySelector('.klad-overlay')!
+    expect(overlay.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    chart.destroy()
+    expect(document.querySelector('.klad-group-title')).toBeNull()
+
+    // With the cards on the canvas, the canvas draws it: no HTML title.
+    const plain = chartWith(false)
+    plain.api.setView({ ...open, camera: scrolled })
+    await settle()
+    await nextFrame()
+    expect(shownChip()).toBeUndefined()
+    plain.destroy()
+  })
+
   it('reuses overlay elements instead of recreating them while panning', async () => {
     const chart = make({ renderNode: (el: HTMLElement, ctx: { id: string }) => (el.textContent = ctx.id) })
     chart.api.zoomTo(1)

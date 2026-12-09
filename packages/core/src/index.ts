@@ -69,6 +69,7 @@ import { createMinimap, type Minimap, type MinimapColours, type MinimapOptions }
 import { createScrollbar, type Scrollbar } from './scrollbar.js'
 import { createDragGhost } from './drag-ghost.js'
 import { createOverlay } from './overlay.js'
+import { createGroupTitleLayer } from './group-titles.js'
 
 /**
  * Where a node sits in the tree and how much hangs off it. Handed to
@@ -1661,6 +1662,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   overlayRoot.style.inset = '0'
   overlayRoot.style.pointerEvents = 'none'
   host.appendChild(overlayRoot)
+  const groupTitleLayer = createGroupTitleLayer(overlayRoot)
 
   let currentOptions = options
   /**
@@ -4614,6 +4616,15 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
           overlay.update([], interpolatedBoxOfSource, drawnCamera, alphaOfSource, boxOfSource)
         }
       }
+      // Group titles stuck over the HTML cards — `null` from the engine
+      // whenever the canvas is drawing them itself.
+      groupTitleLayer.update(
+        chartHost.lastStuckGroupTitles,
+        (source) => groupTitles?.[source] ?? null,
+        drawnCamera.k,
+        theme,
+        currentOptions.rtl === true,
+      )
       publish()
 
       // A layout transition (or the toggle ring) advances only when a frame is
@@ -6591,6 +6602,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       scrollbar?.destroy()
       chartHost.destroy()
       canvas.remove()
+      groupTitleLayer.destroy()
       overlayRoot.remove()
       stateListeners.clear()
       eventListeners.clear()
