@@ -177,6 +177,7 @@ export function attachInput(
   let downExtend = false
   const activePointers = new Map<number, { x: number; y: number }>()
   let pinchDistance = 0
+  let pinchMid = { x: 0, y: 0 }
 
   // Hover: throttled to at most one hit test per animation frame, and skipped
   // entirely when the pointer hasn't actually moved since the last one — a
@@ -245,6 +246,7 @@ export function attachInput(
     if (activePointers.size === 2) {
       const [a, b] = Array.from(activePointers.values())
       pinchDistance = Math.hypot(a!.x - b!.x, a!.y - b!.y)
+      pinchMid = localPoint({ clientX: (a!.x + b!.x) / 2, clientY: (a!.y + b!.y) / 2 })
       dragging = false
       return
     }
@@ -270,16 +272,22 @@ export function attachInput(
     if (activePointers.size === 2) {
       const [a, b] = Array.from(activePointers.values())
       const distance = Math.hypot(a!.x - b!.x, a!.y - b!.y)
+      const mid = localPoint({ clientX: (a!.x + b!.x) / 2, clientY: (a!.y + b!.y) / 2 })
       if (pinchDistance > 0 && distance > 0) {
-        const midpoint = localPoint({
-          clientX: (a!.x + b!.x) / 2,
-          clientY: (a!.y + b!.y) / 2,
-        })
-        callbacks.setCamera(
-          zoomAt(callbacks.getCamera(), midpoint.x, midpoint.y, distance / pinchDistance, limitsOf()),
+        // Zoom about where the fingers were, then follow them to where they
+        // are: the point between them stays between them, so two fingers pan
+        // and zoom at once.
+        const zoomed = zoomAt(
+          callbacks.getCamera(),
+          pinchMid.x,
+          pinchMid.y,
+          distance / pinchDistance,
+          limitsOf(),
         )
+        callbacks.setCamera(pan(zoomed, mid.x - pinchMid.x, mid.y - pinchMid.y))
       }
       pinchDistance = distance
+      pinchMid = mid
       return
     }
 

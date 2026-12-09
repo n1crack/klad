@@ -367,6 +367,28 @@ describe('createKlad', () => {
     chart.destroy()
   })
 
+  it('pans while pinching: two fingers moved together carry the chart with them', async () => {
+    const chart = make()
+    await settle()
+    const before = chart.api.getState().camera
+    const canvas = document.querySelector('canvas')!
+    const at = (pointerId: number, clientX: number, clientY: number) =>
+      ({ pointerId, clientX, clientY, bubbles: true }) as const
+    canvas.dispatchEvent(new PointerEvent('pointerdown', at(1, 100, 100)))
+    canvas.dispatchEvent(new PointerEvent('pointerdown', at(2, 200, 100)))
+    // One finger at a time, as a browser reports them: the gap shrinks and
+    // grows back on the way, so the zoom ends where it started.
+    window.dispatchEvent(new PointerEvent('pointermove', at(1, 130, 120)))
+    window.dispatchEvent(new PointerEvent('pointermove', at(2, 230, 120)))
+    window.dispatchEvent(new PointerEvent('pointerup', at(1, 130, 120)))
+    window.dispatchEvent(new PointerEvent('pointerup', at(2, 230, 120)))
+    const after = chart.api.getState().camera
+    expect(after.k).toBeCloseTo(before.k, 9)
+    expect(after.x).toBeCloseTo(before.x + 30, 5)
+    expect(after.y).toBeCloseTo(before.y + 20, 5)
+    chart.destroy()
+  })
+
   it("claims the host's touch gestures while mounted, and hands them back on destroy", async () => {
     const el = host()
     const chart = createKlad(el, { data: DATA, nodeSize: { w: 120, h: 48 }, worker: false })
