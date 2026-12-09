@@ -1,5 +1,12 @@
 # @klad/core
 
+## 1.20.1
+
+### Patch Changes
+
+- 21e3a51: Two fingers pan while they pinch: the chart follows the point between them as they zoom, so moving both fingers together slides the chart instead of leaving it where it was.
+- @klad/engine@1.20.1
+
 ## 1.20.0
 
 ### Minor Changes
