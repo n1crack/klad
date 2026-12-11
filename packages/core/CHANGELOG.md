@@ -1,5 +1,22 @@
 # @klad/core
 
+## 1.22.0
+
+### Minor Changes
+
+- 751ffe3: `dragAndDrop: 'hold'` picks a node up after a press held still for about a third of a second, by mouse or finger, so a plain drag pans the chart wherever it begins. Letting go without moving is still a click.
+
+  A node can be dropped anywhere in a `group`'s box, not only on a card: it goes under the node the group starts at. Letting go in the box it is already in does nothing.
+
+  `refresh()` in the middle of a move — re-reading `group` right after a drop, say — no longer cuts the animation short. The cards and boxes carry on from where they are drawn, and the node held still stays held. A drop that lands while another move is still running starts from what is on screen too, instead of jumping to where that move was heading.
+
+### Patch Changes
+
+- 6cecbdf: Dragging in Safari no longer selects the text on the cards. Text in a card that sets `user-select: text` can be selected, and a drag that starts on it selects instead of panning or moving the card; so does one that starts in a field. An image or a link in a card no longer starts the browser's own drag in the middle of a pan.
+- 3a50431: A chart with `edgeFlow` stops drawing while it is scrolled out of view, in an iframe too, and carries on when it is back. It used to redraw sixty times a second wherever it was on the page.
+- Updated dependencies [751ffe3]
+  - @klad/engine@1.22.0
+
 ## 1.21.0
 
 ### Minor Changes
