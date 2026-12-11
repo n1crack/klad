@@ -1719,6 +1719,13 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    * `null` when the option is absent, which is the common case and costs
    * nothing anywhere. */
   let edgeFlow: Uint8Array | null = null
+  /**
+   * Whether any of the chart is on screen. An edge that flows never finishes,
+   * so a chart scrolled out of view would otherwise go on drawing sixty times
+   * a second for nobody. Seen from inside an iframe too: without a `root` the
+   * observer measures against the page the frame is in.
+   */
+  let hostInView = true
 
   /**
    * Whether any flowing edge is in the visible tree, which is what decides
@@ -1730,7 +1737,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    */
   const anyFlowVisible = (): boolean => {
     const mask = edgeFlow
-    if (mask === null) return false
+    if (mask === null || !hostInView) return false
     // Nothing is animating at the block tier — the renderer draws these as
     // ordinary lines there, because at that zoom a dash is smaller than a
     // pixel and dashed stroking is not free. So the loop stops too: zoom out
@@ -5224,6 +5231,11 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
 
   const observer = new ResizeObserver(resize)
   observer.observe(host)
+  const viewObserver = new IntersectionObserver((entries) => {
+    hostInView = entries[entries.length - 1]!.isIntersecting
+    if (hostInView) scheduleFrame()
+  })
+  viewObserver.observe(host)
 
   /**
    * Two taps on the same node within this window count as a double click —
@@ -6666,6 +6678,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       destroyed = true
       cancelCameraAnimation()
       observer.disconnect()
+      viewObserver.disconnect()
       detachInput()
       dragGhost.destroy()
       stopEdgePan()

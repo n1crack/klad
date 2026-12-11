@@ -887,6 +887,23 @@ function largeData(): NodeItem[] {
   return largeDataCache
 }
 
+/** A company of 20,000 to search in, six levels deep: few under the first
+ * managers, so it opens readable, and wide teams below. `largeData`'s long
+ * single-file chains hold its width down, but the way to a match in one is a
+ * hundred people long. 224 names over 20,000 people is ninety
+ * people to a name, so here each has a middle initial, as they would in any
+ * company that size, and a full name finds three or four. */
+let searchDataCache: NodeItem[] | null = null
+function searchData(): NodeItem[] {
+  searchDataCache ??= buildOrg(20_000, (_counter, _parentId, depth) => [2, 3, 6, 8, 9][depth] ?? 9).map(
+    (item, i) => {
+      const initial = String.fromCharCode(65 + (Math.floor(i / 224) % 26))
+      return { ...item, name: String(item.name).replace(' ', ` ${initial}. `) }
+    },
+  )
+  return searchDataCache
+}
+
 // ---------------------------------------------------------------------------
 // A source tree, for the three layouts that are about something other than an
 // org chart.
@@ -2002,6 +2019,22 @@ export const EXAMPLES: Example[] = [
     description:
       'Two answers to \u201cwhere is Rossi\u201d, side by side. FILTER reduces the chart to the matches plus the ancestors that lead to each, so you see where they live \u2014 clear the box and your expand state comes back untouched. FIND changes nothing at all: every node stays where it is and Next walks you to the hits one at a time, opening whatever they were folded behind. Try the same name in both.',
     data: FILTER_DATA,
+    options: {
+      collapsedByDefault: (_item, at) => at.depth > 1,
+      nodeSize: { w: 190, h: 56 },
+      minimap: true,
+    },
+    content: 'card',
+    filterControl: true,
+  },
+  {
+    id: 'search',
+    name: 'Search 20,000 people',
+    description:
+      'Two boxes over a company of 20,000. Filter keeps the matches and the managers above them; Find leaves the chart alone and walks from one match to the next, opening what it needs to.',
+    get data() {
+      return searchData()
+    },
     options: {
       collapsedByDefault: (_item, at) => at.depth > 1,
       nodeSize: { w: 190, h: 56 },

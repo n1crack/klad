@@ -118,6 +118,27 @@ pinChildren: (person) =>
 <section class="home-case">
 <div>
 
+## Which Elif B. Hart?
+
+There are four of them among these 20,000 people. Type the name into _Filter_ and only those four are left, each with the managers above them. Type it into _Find_ and the chart stays whole while _Next_ goes from one to the next, opening teams on the way.
+
+```ts
+chart.api.filter('Elif B. Hart')
+chart.api.filter(null) // everyone, as you left them
+
+chart.api.findNext('Elif B. Hart')
+chart.api.findNext() // the next one
+```
+
+[Filtering and finding](/guide/filtering)
+
+</div>
+<Demo example="search" title="A 20,000-person org chart with a filter box and a find box" :height="480" />
+</section>
+
+<section class="home-case">
+<div>
+
 ## The shop has a `parent_id` column
 
 Those rows are the input; there is no nested JSON to build. Open _Cookware_ and its subcategories are fetched at that moment. Drag _Knives_ into _Garden_ with ⌘ or Ctrl held: `nodeDrop` fires before the move, so your server can still say no.
@@ -256,8 +277,8 @@ export function Chart() {
 
 `data` is a flat array of `{ id, parentId?, ...yours }`, which is usually what your API
 already returns. The card is your own component, created only for the nodes on
-screen; everything else is drawn on a canvas in a Web Worker. There is a
-[20,000-node chart](https://klad.ozdemir.be/playground/?example=large) to try that on.
+screen; everything else is drawn on a canvas in a Web Worker. The
+[20,000-node chart](https://klad.ozdemir.be/playground/?example=large) has every branch open to try that on.
 
 <p class="home-support">
   If you like this library, please consider giving it a
