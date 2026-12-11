@@ -1,5 +1,12 @@
 # @klad/react
 
+## 1.22.1
+
+### Patch Changes
+
+- Updated dependencies [00dc7c2]
+  - @klad/core@1.22.1
+
 ## 1.22.0
 
 ### Minor Changes
