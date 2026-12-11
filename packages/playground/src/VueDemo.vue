@@ -404,8 +404,7 @@ function handleNodeClick({ id }: { id: string }): void {
 
       <!--
         One file-explorer row. See `renderFileRow` in vanilla-demo.ts for what
-        each part does; the chevron keeps its width on a leaf so every name in
-        a run of siblings starts at the same x.
+        each part does.
       -->
       <div
         v-else-if="content === 'row'"

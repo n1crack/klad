@@ -2059,14 +2059,27 @@ const companyField = document.createElement('div')
 companyField.className = 'surface-panel surface-panel-bar'
 companyField.append(...companyChips, companyFind, companyUndo, companyMoves)
 
+const companyZoom = document.createElement('div')
+companyZoom.className = 'surface-panel surface-panel-zoom'
+for (const [sign, label, zoom] of [
+  ['+', 'Zoom in', () => currentApi?.zoomIn()],
+  ['−', 'Zoom out', () => currentApi?.zoomOut()],
+] as const) {
+  const button = sidebarButton(sign, zoom)
+  button.setAttribute('aria-label', label)
+  button.title = label
+  companyZoom.append(button)
+}
+
 function syncCompanyControl(example: Example): void {
   companyField.remove()
+  companyZoom.remove()
   if (example.companyControl !== true) return
   companyFind.value = ''
   companyUndo.disabled = true
   companyMoves.textContent = COMPANY_HINT
   syncCompanyChips()
-  surface.append(companyField)
+  surface.append(companyField, companyZoom)
 }
 
 /** Takes one service down, or none. */
@@ -2099,6 +2112,7 @@ function syncOutageControl(example: Example): void {
 
 for (const type of ['pointerdown', 'wheel'] as const) {
   companyField.addEventListener(type, (event) => event.stopPropagation())
+  companyZoom.addEventListener(type, (event) => event.stopPropagation())
   outageField.addEventListener(type, (event) => event.stopPropagation())
 }
 
