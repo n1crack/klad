@@ -120,7 +120,7 @@ function renderRow(element: HTMLElement, context: NodeContext): void {
     row.append(chevron, icon, name, meta)
     element.append(row)
   }
-  const fields = rowFields(context.item, context.open)
+  const fields = rowFields(context.item, context.open, context.hasChildren)
   const chevron = row.querySelector<HTMLButtonElement>('.file-chevron')!
   // A leaf keeps the chevron's WIDTH but not its glyph, so every name in a run
   // of siblings starts at the same x — a list where leaves and branches begin

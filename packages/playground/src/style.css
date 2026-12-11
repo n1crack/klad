@@ -2805,6 +2805,11 @@ button.overflow-panel-row {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
+  /* With no control beside it, it has the whole panel to itself. */
+  .surface-panel .panel-note:only-child {
+    max-width: 100%;
+  }
 }
 
 .surface-panel label {
@@ -3046,6 +3051,7 @@ button.overflow-panel-row {
  * ------------------------------------------------------------------------ */
 
 .surface.is-file .file-row {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 0.4rem;
