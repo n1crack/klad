@@ -3,27 +3,14 @@ title: Tree view component for large hierarchies
 description: 'A fast tree view for Vue 3, React and JavaScript: file-explorer rows with indent guides, expand and collapse, keyboard navigation, lazy-loaded children and drag and drop, for trees with tens of thousands of nodes.'
 ---
 
-<script setup>
-import { withBase } from 'vitepress'
-// Busts the frame's cached playground HTML on every playground build: see
-// `playgroundBuild` in .vitepress/config.ts.
-const playgroundBuild = __PLAYGROUND_BUILD__
-</script>
-
 # Tree view component for large hierarchies
 
-A tree view is a list you can fold: one row per node, indented under its
-parent, with branches you open and close. Klad's `file` layout draws one, like
-a file explorer, an outline or a sidebar navigation. Most tree view components
-create a DOM element for every row. Klad draws the rows and indent guides on a
-canvas and creates real DOM only for the rows on screen, so a tree with tens of
-thousands of nodes scrolls as smoothly as a short one.
+A tree view with two hundred rows can be a nested `<ul>`. At twenty thousand the
+browser spends its time on elements nobody is looking at. Klad's `file` layout
+draws the indent guides on a canvas and creates your row component only for what
+is on screen.
 
-<div class="demo-frame">
-  <iframe :src="withBase(`/playground/?example=file-tree&embed=1&v=${playgroundBuild}`)" title="A tree as indented file-explorer rows" loading="lazy" />
-</div>
-
-## A tree view in a few lines
+<Demo example="file-tree" title="A source tree as indented file-explorer rows" :height="480" />
 
 ```ts
 import { createKlad } from '@klad/core'
@@ -40,36 +27,52 @@ createKlad(document.getElementById('tree')!, {
   rowGap: 2,
   nodeSize: { w: 340, h: 30 },
   toggleOnNodeClick: true,
-  scroll: true, // scroll like a list, with a scrollbar; no zoom
-  label: (item) => String(item.name ?? ''),
+  scroll: true,
 })
 ```
 
-The data is flat: each row has an `id` and its parent's `id`. Use `@klad/vue`
-or `@klad/react` to render each row as your own component, with an icon, a
-checkbox, a badge or a size column. See [Node content](/guide/node-content).
+`scroll: true` makes it behave like a list: rows stay at their real size, the
+wheel moves down them, and at the last row the page takes over. The row itself,
+with its icon, checkbox or size column, is
+[your own component](/guide/node-content).
 
-## Tree view features
+## A folder you haven't read yet
 
-- **Scrolls like a list.** With `scroll: true` the rows stay at their real
-  size, the wheel and trackpad move down the list, and a scrollbar appears
-  once it is longer than its box. At the end of the list, the wheel scrolls the
-  page.
-- **Expand and collapse**, with any branches closed at the start
-  (`collapsedByDefault`).
-- **Lazy loading.** Mark nodes that may have children and fetch them the first
-  time someone opens one. See [Children on demand](/guide/children-on-demand).
-- **Drag and drop** to reorder rows or move them to a new parent, with drop
-  before, after or into a node. See [Drag and drop](/guide/drag-and-drop).
-- **Keyboard navigation** and an accessible tree for screen readers.
-- **Search and filter** that keep the path to each match, so results stay a
-  tree rather than a flat list. See [Filtering](/guide/filtering).
-- **Selection**, single or multiple. See [Options](/api/options).
-- **Huge folders.** A level with ten thousand children can be capped and
-  paged. See [Very wide levels](/guide/wide-levels).
+A file server or a bucket won't hand over the whole tree. Here the page starts
+with four rows, and each folder is requested when you open it. Some come back
+empty, which happens when you can only guess whether a folder has anything in
+it.
 
-## The same tree, other shapes
+<Demo example="lazy" title="A folder tree that fetches each folder as it is opened" :height="480" />
 
-The same data can also be drawn as an [org chart](/org-chart) or a sunburst that shows how much each branch holds. Change
-`layout` and nothing else. See [Layouts](/guide/layouts). For product
-categories, menus and taxonomies, see [Nested category tree](/category-tree).
+```ts
+mayHaveChildren: (entry) => entry.kind === 'folder',
+loadChildren: (entry) => fetch(`/api/ls?path=${entry.id}`).then((r) => r.json()),
+```
+
+Failed requests and reloading are covered in
+[Children on demand](/guide/children-on-demand).
+
+## Which folder is the big one?
+
+Same files, one option changed. A slice is as wide as the folder is large, and
+anything too small to see is rolled up until you click it.
+
+<Demo example="sunburst" title="The same source tree as a wheel, each slice as wide as its size" :height="540" />
+
+```ts
+chart.api.setLayoutOptions({ layout: 'sunburst' })
+```
+
+Pass `weight: (file) => file.bytes` when you create the chart, so it knows what
+a file is worth. See [Sunburst](/guide/layouts#sunburst).
+
+## Working without a mouse
+
+Behind the canvas there is a real tree for screen readers and the keyboard: up
+and down move between rows, right opens one, left closes it. With `keyboardEditing: true`,
+Alt and the arrow keys move a row up, down, in or out. The full list is under
+[Keyboard](/guide/navigating#keyboard).
+
+For rows that people rename, sort and move around, see
+[Nested category tree](/category-tree).

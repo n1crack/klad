@@ -7,5 +7,12 @@
  */
 declare module '*.css'
 
+/** Plain `tsc` does not read single-file components; VitePress compiles them. */
+declare module '*.vue' {
+  import type { Component } from 'vue'
+  const component: Component
+  export default component
+}
+
 /** Hash of the bundled playground build — see `playgroundBuild` in config.ts. */
 declare const __PLAYGROUND_BUILD__: string

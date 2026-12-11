@@ -10,7 +10,7 @@ hero:
   name: Klad
   # Part of the page's <h1>, so it carries the words people search for.
   text: Org Chart & Tree View Engine
-  tagline: Draw a tree the way it wants to be read — tiered, indented or as a wheel
+  tagline: Reporting lines, category trees, service maps, disk usage. If your rows have a parent, Klad draws them, in Vue, React or plain JavaScript.
   image:
     src: /hero.png
     alt: A tree of six cards in perspective, floating above their connectors
@@ -19,96 +19,166 @@ hero:
       text: Get Started
       link: /guide/getting-started
     - theme: alt
-      text: Reference
-      link: /api/options
+      text: Playground
+      link: https://klad.ozdemir.be/playground/
     - theme: alt
       text: View on GitHub
       link: https://github.com/n1crack/klad
-
-features:
-  - title: ⚡ Built for very large trees
-    details: The tree is laid out and drawn on a canvas inside a Web Worker, so the main thread stays free. No DOM per node, ever — which is the one thing a chart made of elements cannot avoid.
-    link: /org-chart
-    linkText: Org chart
-  - title: 🌳 The shape is a setting
-    details: An org chart, a file explorer, a wheel you can drill into. Change one option; the data stays exactly as it was.
-    link: /tree-view
-    linkText: Tree view
-  - title: 🗂️ Nested categories as they are stored
-    details: Product categories, menus and taxonomies straight from a parent_id table. Drag a category to a new parent, load subcategories on demand, filter to what matches.
-    link: /category-tree
-    linkText: Category tree
-  - title: 🧩 Your components on top
-    details: A Vue slot, a React render prop, or plain DOM. Real components mount only for the nodes on screen and zoomed in far enough to read, pooled and reused as you move.
 ---
 
-<script setup>
-// `withBase`, because these are raw `src` values and not VitePress links: the
-// router prefixes `base` onto its own links, and nothing prefixes it onto
-// these. The playground is a separate Vite app copied in under `public/`, not
-// one of VitePress's own routes.
-import { ref } from 'vue'
-import { withBase } from 'vitepress'
-// Busts the frame's cached playground HTML on every playground build: see
-// `playgroundBuild` in .vitepress/config.ts.
-const playgroundBuild = __PLAYGROUND_BUILD__
+<section class="home-lead">
 
-// The claim this page used to make in prose — one library, several shapes —
-// made instead by the thing itself. Each tab is a playground example in embed
-// mode; switching one swaps the frame's `src`, and the app's bundle is already
-// cached by then.
-//
-// One tab per layout.
-const demos = [
-  { id: 'slots', label: 'Org chart', alt: 'An org chart of coloured cards you can pan, zoom and expand' },
-  { id: 'file-tree', label: 'File tree', alt: 'A tree as indented file-explorer rows' },
-  { id: 'sunburst', label: 'Sunburst', alt: 'A tree as a wheel of nested arc segments you can drill into' },
-]
-const current = ref(demos[0])
+## Theo is moving to Engineering
 
-// The frame stays see-through until the app inside has drawn, and then fades
-// in: the box behind it is already the playground's own paper and dot grid
-// (see `.home-demo-frame`), so a reader watching it load sees the grid settle
-// into a chart rather than a white rectangle flash and get replaced. Reset
-// per tab, since each tab is a fresh frame.
-const loaded = ref(false)
-const pick = (demo) => {
-  if (demo.id === current.value.id) return
-  loaded.value = false
-  current.value = demo
-}
-</script>
+Drag Theo Park onto Kenji Tanaka. The card changes department, the boxes resize around it, and there is now one change to save. Then try it on Ines, who runs Design: department heads can't be moved here, and the chart says so before you let go.
 
-<section class="home-demo-section" aria-labelledby="home-demo-title">
-  <p class="home-demo-eyebrow">Live, not a screenshot</p>
-  <h2 id="home-demo-title" class="home-demo-title">Drag it, zoom it, open a branch</h2>
-  <p class="home-demo-lede">One dataset, three shapes. Open a card to see who reports to it.</p>
-  <div class="home-demo-tabs" role="tablist" aria-label="Layout">
-    <button
-      v-for="demo in demos"
-      :key="demo.id"
-      role="tab"
-      type="button"
-      :class="{ 'is-active': demo.id === current.id }"
-      :aria-selected="demo.id === current.id"
-      @click="pick(demo)"
-    >{{ demo.label }}</button>
-  </div>
-  <div class="home-demo">
-    <div class="home-demo-frame">
-      <iframe
-        :key="current.id"
-        :class="{ 'is-loaded': loaded }"
-        :src="withBase(`/playground/?example=${current.id}&embed=1&v=${playgroundBuild}`)"
-        :title="current.alt"
-        loading="lazy"
-        @load="loaded = true"
-      />
-    </div>
-  </div>
+<Demo example="company" title="An org chart of a thirty-person company with buttons for departments, dotted lines, team columns and direction" :height="620" />
+
+<p class="home-note">Click a card to open its team. ⌘ or Ctrl with the wheel zooms.</p>
+
+```ts
+dragAndDrop: true,
+canMove: ({ items, parentId }) => parentId !== 'ceo' && !items.some((person) => person.isHead),
+group: (person) => (person.id === 'ceo' ? null : { title: person.department, fill: tint(person) }),
+stack: true, // the "Team columns" button
+```
+
+`chart.api.changes()` is the list to send to your server, and `undo()` walks it back. See [Drag and drop](/guide/drag-and-drop), [Group boxes](/guide/layouts#group-boxes) and [Teams as columns](/guide/layouts#teams-as-columns).
+
 </section>
 
-## Quick Start
+<section class="home-case">
+<div>
+
+## Jonas has two managers
+
+Jonas Fischer sells in EMEA and answers to the platform team as well. A tree has one slot for a parent, so the second line is a link, drawn over the chart without moving anyone.
+
+Close his team and the link stays, attached to whoever is still showing.
+
+```ts
+links: [
+  {
+    from: 'jonas',
+    to: 'lena',
+    label: 'Dotted line',
+    arrow: 'end',
+  },
+],
+linkHover: true,
+```
+
+[Links across the tree](/api/options#links-across-the-tree)
+
+</div>
+<Demo example="links" title="An org chart with labelled dotted lines between people in different departments" :height="480" />
+</section>
+
+<section class="home-case">
+<div>
+
+## The database is down. Who notices?
+
+`ledger-db` is three calls below the checkout page. The red line is the way its errors travel up. Take down `carrier-rates` instead and a different branch lights up.
+
+```ts
+orientation: 'lr',
+edgeFlow: (caller, service) =>
+  failing.has(service.id),
+
+// when a health check changes `failing`
+chart.api.refresh()
+```
+
+[Edges that flow](/api/options#edges-that-flow)
+
+</div>
+<Demo example="services" title="A service map with a failing database and the affected callers marked" :height="480" />
+</section>
+
+<section class="home-case">
+<div>
+
+## 110 store managers, and you follow three
+
+A row of 110 cards is unreadable at any zoom. This one draws a few and folds the rest into a single "+107 more". Click it, search, and tick the people you want kept on the chart.
+
+```ts
+maxChildren: 3,
+pinChildren: (person) =>
+  following.has(person.id),
+```
+
+[Very wide levels](/guide/wide-levels)
+
+</div>
+<Demo example="wide" title="A level of 110 people showing three and a node that stands for the rest" :height="480" />
+</section>
+
+<section class="home-case">
+<div>
+
+## The shop has a `parent_id` column
+
+Those rows are the input; there is no nested JSON to build. Open _Cookware_ and its subcategories are fetched at that moment. Drag _Knives_ into _Garden_: `nodeDrop` fires before the move, so your server can still say no.
+
+```ts
+layout: 'file',
+dragAndDrop: true,
+mayHaveChildren: (row) => row.has_children,
+loadChildren: (row) =>
+  fetch(`/api/categories/${row.id}/children`)
+    .then((r) => r.json()),
+```
+
+[Nested category tree](/category-tree)
+
+</div>
+<Demo example="catalogue" title="Shop categories as an indented list with product counts" :height="480" />
+</section>
+
+<section class="home-case">
+<div>
+
+## Something is filling the disk
+
+A folder list tells you what is there. Here the width of a slice is its size, so the answer is the widest one. Click it to go inside, and click the middle to come back out.
+
+```ts
+layout: 'sunburst',
+weight: (file) => file.bytes,
+```
+
+[Sunburst](/guide/layouts#sunburst)
+
+</div>
+<Demo example="sunburst" title="A project's folders as a wheel, each slice as wide as its size" :height="520" />
+</section>
+
+<section class="home-case">
+<div>
+
+## Argentina's way to the 2022 final
+
+A knockout bracket is a tree read backwards. The final is the root, and each match's parent is the one its winner played next.
+
+```ts
+data: [
+  { id: 'final', score: '3–3 (4–2)' },
+  { id: 'sf1', parentId: 'final' },
+  { id: 'sf2', parentId: 'final' },
+  // …
+],
+orientation: 'rl',
+```
+
+[Open it in the playground](https://klad.ozdemir.be/playground/?example=bracket)
+
+</div>
+<Demo example="bracket" title="The 2022 World Cup knockout bracket from the round of sixteen to the final" :height="520" />
+</section>
+
+## Quick start
 
 ::: tabs key:stack
 
@@ -184,8 +254,10 @@ export function Chart() {
 
 :::
 
-Pan, zoom, click, keyboard navigation. `data` is flat — `{ id, parentId?, ...yours }` —
-so the array from your API is usually already the right shape.
+`data` is a flat array of `{ id, parentId?, ...yours }`, which is usually what your API
+already returns. The card is your own component, created only for the nodes on
+screen; everything else is drawn on a canvas in a Web Worker. There is a
+[20,000-node chart](https://klad.ozdemir.be/playground/?example=large) to try that on.
 
 <p class="home-support">
   If you like this library, please consider giving it a
@@ -194,187 +266,6 @@ so the array from your API is usually already the right shape.
 </p>
 
 <style>
-/*
- * The live demo. An iframe rather than a component built into this theme: the
- * playground is already a built app served from under this site, so framing it
- * means the example, its cards' CSS and its data have ONE implementation —
- * and a screenshot of a chart engine is the one thing that cannot show what it
- * does.
- *
- * A fixed height rather than an aspect ratio: what the frame is worth showing
- * is the top few levels at a readable zoom, and that is a number of pixels,
- * not a proportion of the width. `lazy` on the iframe — it is below the fold
- * on most screens, and it starts a Web Worker.
- */
-.vp-doc .home-demo-section {
-  margin: 3.5rem 0 3.5rem;
-  text-align: center;
-}
-/* Scoped under .vp-doc and doubled up so they out-specify VitePress's own
-   `.vp-doc h2` / `.vp-doc p`, which would add a rule above the heading and
-   pull the lede to the left. */
-.vp-doc .home-demo-section .home-demo-eyebrow {
-  margin: 0 0 0.4rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--vp-c-brand-1);
-}
-.vp-doc .home-demo-section .home-demo-title {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2rem);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-}
-.vp-doc .home-demo-section .home-demo-lede {
-  margin: 0.6rem auto 1.4rem;
-  max-width: 34rem;
-  color: var(--vp-c-text-2);
-}
-
-/*
- * The live demo. An iframe rather than a component built into this theme: the
- * playground is already a built app served from under this site, so framing it
- * means the example, its cards' CSS and its data have ONE implementation —
- * and a screenshot of a chart engine is the one thing that cannot show what it
- * does.
- *
- * The frame's signature is a hairline that runs from the site's blue into the
- * coral of the demo's second branch — the chart's own two colours, held at a
- * whisper so the cards inside stay the brightest thing in view — and a long,
- * soft shadow that lifts it off the page without a border box around it.
- *
- * A fixed height rather than an aspect ratio: what the frame is worth showing
- * is the top few levels at a readable zoom, and that is a number of pixels,
- * not a proportion of the width. `lazy` on the iframe — it starts a Web Worker.
- */
-.vp-doc .home-demo {
-  --home-demo-paper: #f0f0f0;
-  --home-demo-dot: rgba(128, 132, 148, 0.22);
-  position: relative;
-  padding: 1px;
-  border-radius: 20px;
-  background: linear-gradient(
-    120deg,
-    color-mix(in srgb, #4f7df3 45%, var(--vp-c-divider)),
-    var(--vp-c-divider) 45%,
-    var(--vp-c-divider) 55%,
-    color-mix(in srgb, #f2715a 45%, var(--vp-c-divider))
-  );
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.06),
-    0 24px 48px -24px rgba(37, 56, 120, 0.28);
-  text-align: left;
-}
-.dark .vp-doc .home-demo {
-  --home-demo-paper: #202020;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.4),
-    0 24px 48px -24px rgba(0, 0, 0, 0.7);
-}
-/* The playground's own paper and dot grid, painted here too, so the frame
-   reads as the chart's surface from the first paint — before the app inside
-   has loaded — and the chart arrives onto it rather than replacing a blank. */
-.vp-doc .home-demo-frame {
-  height: 520px;
-  overflow: hidden;
-  border-radius: 19px;
-  background-color: var(--home-demo-paper);
-  background-image: radial-gradient(var(--home-demo-dot) 1px, transparent 1.2px);
-  background-size: 26px 26px;
-}
-.vp-doc .home-demo iframe {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  opacity: 0;
-  transition: opacity 320ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.vp-doc .home-demo iframe.is-loaded {
-  opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .vp-doc .home-demo iframe {
-    transition: none;
-  }
-}
-@media (max-width: 640px) {
-  .vp-doc .home-demo-frame {
-    height: 420px;
-  }
-}
-
-/* A segmented control, centred over the frame: four is few enough to show
-   them all, and the whole point is that the reader can see there are four.
-   Scrollable rather than wrapped on a narrow screen, so the frame below never
-   moves. */
-.vp-doc .home-demo-tabs {
-  display: inline-flex;
-  max-width: 100%;
-  gap: 2px;
-  margin: 0 auto 1rem;
-  padding: 3px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-radius: 999px;
-  background: var(--vp-c-default-soft);
-}
-.vp-doc .home-demo-tabs::-webkit-scrollbar {
-  display: none;
-}
-.vp-doc .home-demo-tabs button {
-  flex: 0 0 auto;
-  padding: 0.4rem 1rem;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--vp-c-text-2);
-  font-size: 0.85rem;
-  font-weight: 500;
-  line-height: 1.4;
-  cursor: pointer;
-  transition:
-    color 160ms ease,
-    background-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-@media (hover: hover) and (pointer: fine) {
-  .vp-doc .home-demo-tabs button:hover {
-    color: var(--vp-c-text-1);
-  }
-}
-.vp-doc .home-demo-tabs button:active {
-  transform: scale(0.97);
-}
-.vp-doc .home-demo-tabs button.is-active {
-  color: var(--vp-c-text-1);
-  background: var(--vp-c-bg);
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.1),
-    0 0 0 1px var(--vp-c-divider);
-}
-.dark .vp-doc .home-demo-tabs button.is-active {
-  background: var(--vp-c-bg-elv);
-}
-/* All four on a phone's width, rather than the last one cut off and only
-   discoverable by scrolling a strip nobody knows scrolls. After the rules
-   above, which it overrides at the same specificity. */
-@media (max-width: 640px) {
-  .vp-doc .home-demo-tabs {
-    display: flex;
-  }
-  .vp-doc .home-demo-tabs button {
-    flex: 1 1 0;
-    padding: 0.4rem 0.3rem;
-    font-size: 0.8rem;
-  }
-}
-
 /* Scoped under .vp-doc so it out-specifies VitePress's own `.vp-doc p` margin
    rule — otherwise `margin-left/right: 0` from that rule wins and the box sticks
    to the left instead of centring. */

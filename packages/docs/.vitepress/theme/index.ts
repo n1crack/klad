@@ -1,6 +1,7 @@
 import DefaultTheme from 'vitepress/theme'
 import { enhanceAppWithTabs } from 'vitepress-plugin-tabs/client'
 import type { Theme } from 'vitepress'
+import Demo from './Demo.vue'
 import './custom.css'
 
 // Annotated rather than left to inference so that `enhanceApp`'s context is
@@ -10,6 +11,7 @@ const theme: Theme = {
   extends: DefaultTheme,
   enhanceApp({ app }) {
     enhanceAppWithTabs(app)
+    app.component('Demo', Demo)
   },
 }
 

@@ -27,6 +27,7 @@ import {
   SHARED_DATA,
   slotBranchColour,
 } from './data.js'
+import { COMPANY_DATA, companyDepartment, matchSides, serviceFields } from './scenarios.js'
 import type { ThemeMode } from './theme.js'
 
 const props = defineProps<{ example: Example; layout: LayoutName; mode: ThemeMode }>()
@@ -201,6 +202,10 @@ function photoGradient(item: Item): string {
   const colour = departmentColor(item)
   return `linear-gradient(155deg, ${colour}, color-mix(in srgb, ${colour} 55%, black))`
 }
+function slotColour(item: Item): string | null {
+  const id = String(item.id)
+  return slotBranchColour(companyDepartment(id) === null ? SHARED_DATA : COMPANY_DATA, id)
+}
 function headcountOf(item: Item): number {
   return Number(item.headcount ?? 0)
 }
@@ -336,21 +341,37 @@ function handleNodeClick({ id }: { id: string }): void {
         v-else-if="content === 'slot'"
         class="slot-card"
         :class="{
-          'is-hub': slotBranchColour(SHARED_DATA, String(item.id)) === null,
+          'is-hub': slotColour(item) === null,
           'has-children': hasChildren,
           'is-open': open,
           'is-root': depth === 0,
         }"
-        :style="{ '--accent': slotBranchColour(SHARED_DATA, String(item.id)) ?? 'var(--slot-hub)' }"
+        :style="{ '--accent': slotColour(item) ?? 'var(--slot-hub)' }"
       >
         <span class="slot-wash" />
         <span class="slot-icon">{{ initials(String(item.name ?? '')) }}</span>
         <div class="slot-text">
-          <span class="slot-kind">{{ departmentOf(item) }}</span>
+          <span class="slot-kind">{{ companyDepartment(String(item.id)) ?? departmentOf(item) }}</span>
           <span class="slot-role">{{ String(item.title ?? '') }}</span>
           <span class="slot-name">{{ String(item.name ?? '') }}</span>
         </div>
         <span class="slot-more">{{ headcountOf(item) > 0 ? formatCount(headcountOf(item)) : '' }}</span>
+      </div>
+
+      <div v-else-if="content === 'service'" class="service-card" :class="`is-${serviceFields(item).state}`">
+        <span class="service-dot" />
+        <div>
+          <strong>{{ String(item.name) }}</strong>
+          <small>{{ String(item.kind) }}</small>
+        </div>
+        <span class="service-reading">{{ serviceFields(item).reading }}</span>
+      </div>
+
+      <div v-else-if="content === 'match'" class="match-card" :title="String(item.round)">
+        <div v-for="side in matchSides(item)" :key="side.team" :class="{ 'is-winner': side.won }">
+          <span>{{ side.team }}</span>
+          <span>{{ side.score }}</span>
+        </div>
       </div>
 
       <div

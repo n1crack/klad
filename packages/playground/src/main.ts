@@ -29,6 +29,15 @@ import {
   type NodeItem,
   setWorkingSetHook,
 } from './data.js'
+import {
+  applyCompanyLinks,
+  companyView,
+  currentOutage,
+  OUTAGES,
+  resetCompany,
+  setOutage,
+  syncCompanyDepartments,
+} from './scenarios.js'
 import { closeOverflowPanel, openOverflowPanel } from './overflow-panel.js'
 import { setHoverReporter } from './demo-behaviour.js'
 import {
@@ -1757,7 +1766,8 @@ for (const type of ['pointerdown', 'wheel'] as const) {
 function syncDropControl(example: Example): void {
   dropField.remove()
   if (example.dropControl !== true) return
-  dropLog.textContent = 'Drag a card onto another.'
+  dropLog.textContent =
+    example.options.layout === 'file' ? 'Drag a row onto another.' : 'Drag a card onto another.'
   surface.append(dropField)
 }
 
@@ -1766,6 +1776,8 @@ function reportDrop(detail: { ids: string[]; parentId: string | null; mode: stri
   // A drag is an edit like any other, so the Edit panel's buttons have to
   // notice one even though nothing in that panel was clicked.
   if (editField.isConnected) syncEditState()
+  // Reported before the move lands, hence the wait.
+  if (companyField.isConnected) setTimeout(syncCompanyEdits, 50)
   if (!dropField.isConnected) return
   const what = detail.ids.length === 1 ? detail.ids[0]! : `${detail.ids.length} nodes`
   dropLog.textContent =
@@ -1936,6 +1948,138 @@ function syncEditControl(example: Example): void {
   editLog.textContent = 'Drag between departments to see the rule refuse.'
   surface.append(editField)
   syncEditState()
+}
+
+/**
+ * The company's switches: the example the documentation's home page opens
+ * with, so every one of them has to show its effect on the chart at once.
+ */
+function chip(label: string, onClick: () => void): HTMLButtonElement {
+  const button = sidebarButton(label, onClick)
+  button.classList.add('chip')
+  return button
+}
+
+const COMPANY_SWITCHES: { key: keyof typeof companyView; label: string }[] = [
+  { key: 'group', label: 'Departments' },
+  { key: 'links', label: 'Dotted lines' },
+  { key: 'stack', label: 'Team columns' },
+  { key: 'sideways', label: 'Left to right' },
+]
+
+const companyChips = COMPANY_SWITCHES.map(({ key, label }) =>
+  chip(label, () => {
+    companyView[key] = !companyView[key]
+    // Columns are for a top-down chart, so the two take turns.
+    if (key === 'stack' && companyView.stack) companyView.sideways = false
+    if (key === 'sideways' && companyView.sideways) companyView.stack = false
+    if (key === 'group' || key === 'links') {
+      applyCompanyLinks()
+      currentApi?.refresh()
+    } else {
+      currentApi?.setLayoutOptions(
+        {
+          stack: companyView.stack,
+          orientation: companyView.sideways ? 'lr' : 'tb',
+          spacing: companyView.sideways ? { x: 46, y: 14 } : { x: 18, y: 46 },
+        },
+        { fit: true },
+      )
+    }
+    syncCompanyChips()
+  }),
+)
+
+function syncCompanyChips(): void {
+  companyChips.forEach((button, i) =>
+    button.setAttribute('aria-pressed', String(companyView[COMPANY_SWITCHES[i]!.key])),
+  )
+}
+
+const companyFind = document.createElement('input')
+companyFind.type = 'search'
+companyFind.className = 'select'
+companyFind.placeholder = 'Find someone…'
+companyFind.setAttribute('aria-label', 'Find someone in the company')
+companyFind.oninput = () => {
+  const api = currentApi
+  if (api === null) return
+  const query = companyFind.value.trim()
+  const hit = query === '' ? undefined : api.search(query)[0]
+  if (hit === undefined) {
+    api.highlight(null)
+    return
+  }
+  api.highlight(api.pathTo(hit.id))
+  api.focus(hit.id, { ring: true })
+}
+
+const companyUndo = sidebarButton('Undo', () => {
+  currentApi?.undo()
+  syncCompanyEdits()
+})
+const companyMoves = document.createElement('span')
+companyMoves.className = 'panel-note'
+companyMoves.setAttribute('role', 'status')
+
+/** After any edit: who is in which department now, and how much there is to
+ * save. `refresh` because the boxes and colours are read from the former. */
+function syncCompanyEdits(): void {
+  const api = currentApi
+  if (api === null || !companyField.isConnected) return
+  syncCompanyDepartments((id) => api.pathTo(id))
+  api.refresh()
+  const moves = api.changes().length
+  companyUndo.disabled = !api.canUndo()
+  companyMoves.textContent =
+    moves === 0 ? 'Drag someone to another team' : `${moves} change${moves === 1 ? '' : 's'} to save`
+}
+
+const companyField = document.createElement('div')
+companyField.className = 'surface-panel surface-panel-bar'
+companyField.append(...companyChips, companyFind, companyUndo, companyMoves)
+
+function syncCompanyControl(example: Example): void {
+  companyField.remove()
+  if (example.companyControl !== true) return
+  companyFind.value = ''
+  companyUndo.disabled = true
+  companyMoves.textContent = 'Drag someone to another team'
+  syncCompanyChips()
+  surface.append(companyField)
+}
+
+/** Takes one service down, or none. */
+const outageField = document.createElement('div')
+outageField.className = 'surface-panel surface-panel-bar'
+const outageChips = OUTAGES.map(({ id, label }) =>
+  chip(label, () => {
+    setOutage(id)
+    currentApi?.refresh()
+    syncOutageChips()
+  }),
+)
+outageField.append(
+  Object.assign(document.createElement('label'), { textContent: 'Take down' }),
+  ...outageChips,
+)
+
+function syncOutageChips(): void {
+  outageChips.forEach((button, i) =>
+    button.setAttribute('aria-pressed', String(OUTAGES[i]!.id === currentOutage())),
+  )
+}
+
+function syncOutageControl(example: Example): void {
+  outageField.remove()
+  if (example.outageControl !== true) return
+  syncOutageChips()
+  surface.append(outageField)
+}
+
+for (const type of ['pointerdown', 'wheel'] as const) {
+  companyField.addEventListener(type, (event) => event.stopPropagation())
+  outageField.addEventListener(type, (event) => event.stopPropagation())
 }
 
 /**
@@ -2892,6 +3036,23 @@ const surface = document.createElement('div')
 surface.className = 'surface'
 
 /**
+ * In a frame the wheel belongs to the page around it: several charts down a
+ * page that each took it would be several places the page stops scrolling.
+ * Pinch and ⌘/Ctrl + wheel still zoom, and a file list keeps its own scroll,
+ * which hands over at either end.
+ */
+if (EMBEDDED) {
+  surface.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.ctrlKey || event.metaKey || surface.classList.contains('is-file')) return
+      event.stopPropagation()
+    },
+    { capture: true, passive: true },
+  )
+}
+
+/**
  * The way out of an embed: the same example in the playground proper, with
  * every control the frame is hiding.
  *
@@ -3036,6 +3197,7 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
   }
 
   const example = findExample(exampleId)
+  if (example.companyControl === true) resetCompany()
   layoutBlurb.textContent = LAYOUT_PRESETS[layout]!.blurb
   syncLayoutKnobs(example, layout)
   // Per-layout CSS hooks. The overlay cards a layout expects are its own
@@ -3099,7 +3261,11 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
       },
       reportDrop,
       reportCentre,
-      () => syncEditState(),
+      () => {
+        syncEditState()
+        // `edit` is announced before the chart has put the new tree in place.
+        setTimeout(syncCompanyEdits, 50)
+      },
     )
     currentSetMinimap = (on) => chart.setMinimap(on)
     currentSetMinimapPosition = (position) => chart.setMinimapPosition(position)
@@ -3108,6 +3274,8 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
     currentSetRingEnabled = (enabled) => chart.setRingEnabled(enabled)
     currentSetLayoutOptions = (settings, fit) => chart.setLayoutOptions(settings, fit)
     currentSetMode = (next) => chart.setMode(next)
+    // The chart mounts with whatever the example declares.
+    if (EMBEDDED) chart.setMinimap(false)
     teardown = () => chart.destroy()
   } else {
     // Vue and React are loaded on first use (see mount-frameworks.ts). Until
@@ -3169,6 +3337,8 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
   syncDropControl(example)
   syncFilterControl(example)
   syncEditControl(example)
+  syncCompanyControl(example)
+  syncOutageControl(example)
 }
 
 /**

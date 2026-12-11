@@ -41,6 +41,7 @@ import {
   SHARED_DATA,
   slotBranchColour,
 } from './data.js'
+import { COMPANY_DATA, companyDepartment, matchSides, serviceFields } from './scenarios.js'
 import { createAccordionSlide, createDrill, createHoverTrail, goTo } from './demo-behaviour.js'
 import type { ThemeMode } from './theme.js'
 import { openPickerFor, overflowLabel } from './overflow-card.js'
@@ -159,7 +160,9 @@ function renderStatus(context: NodeContext): ReactNode {
  */
 function renderSlot(context: NodeContext): ReactNode {
   const item = context.item
-  const accent = slotBranchColour(SHARED_DATA, String(item.id))
+  const id = String(item.id)
+  const employer = companyDepartment(id)
+  const accent = slotBranchColour(employer === null ? SHARED_DATA : COMPANY_DATA, id)
   const style = { '--accent': accent ?? 'var(--slot-hub)' } as CSSProperties
   const classes = ['slot-card']
   if (accent === null) classes.push('is-hub')
@@ -171,11 +174,38 @@ function renderSlot(context: NodeContext): ReactNode {
       <span className="slot-wash" />
       <span className="slot-icon">{initials(String(item.name ?? ''))}</span>
       <div className="slot-text">
-        <span className="slot-kind">{departmentOf(item)}</span>
+        <span className="slot-kind">{employer ?? departmentOf(item)}</span>
         <span className="slot-role">{String(item.title ?? '')}</span>
         <span className="slot-name">{String(item.name ?? '')}</span>
       </div>
       <span className="slot-more">{headcountOf(item) > 0 ? formatCount(headcountOf(item)) : ''}</span>
+    </div>
+  )
+}
+
+function renderService({ item }: NodeContext): ReactNode {
+  const { state, reading } = serviceFields(item)
+  return (
+    <div className={`service-card is-${state}`}>
+      <span className="service-dot" />
+      <div>
+        <strong>{String(item.name)}</strong>
+        <small>{String(item.kind)}</small>
+      </div>
+      <span className="service-reading">{reading}</span>
+    </div>
+  )
+}
+
+function renderMatch({ item }: NodeContext): ReactNode {
+  return (
+    <div className="match-card" title={String(item.round)}>
+      {matchSides(item).map((side) => (
+        <div key={side.team} className={side.won ? 'is-winner' : undefined}>
+          <span>{side.team}</span>
+          <span>{side.score}</span>
+        </div>
+      ))}
     </div>
   )
 }
@@ -418,6 +448,8 @@ const RENDERERS: Record<Exclude<Example['content'], 'none'>, (context: NodeConte
   monogram: renderMonogram,
   status: renderStatus,
   slot: renderSlot,
+  service: renderService,
+  match: renderMatch,
   photo: renderPhoto,
   counts: renderCounts,
   bounds: renderBounds,
@@ -713,6 +745,7 @@ export function ReactDemo({
       onReady={handleReady}
       onNodeDrop={handleNodeDrop}
       onNodeClick={handleNodeClick}
+      onNodeHover={handleNodeHover}
     >
       {render}
     </Klad>
