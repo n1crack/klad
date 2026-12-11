@@ -19,15 +19,17 @@ an editor, and a drag that silently restructures someone's org is a worse
 default than one that pans. Turning it on takes the drag gesture away from the
 camera when it starts on a node — dragging the background still pans.
 
-For a chart that is looked at far more than it is edited, ask for a key:
+For a chart that is looked at far more than it is edited, or used on a phone,
+ask for a hold first:
 
 ```ts
-dragAndDrop: 'modifier'
+dragAndDrop: 'hold'
 ```
 
-Now a node moves only when Ctrl or ⌘ is down as the drag starts, and a plain
-drag pans wherever it begins. A finger has no key to hold, so on touch this is
-the same as `true`.
+Press a node and keep still for about a third of a second: it lifts and follows
+the pointer, mouse or finger alike. A drag that starts sooner pans, wherever it
+begins. Letting go without moving is an ordinary click, and holding a button or
+a field inside a card leaves the node alone.
 
 ## Where a node can land
 

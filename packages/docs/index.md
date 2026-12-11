@@ -30,14 +30,14 @@ hero:
 
 ## Theo is moving to Engineering
 
-Hold ⌘ or Ctrl and drag Theo Park into the Engineering box. The card changes department, both boxes resize around it, and there is now one change to save. Then try it on Ines, who runs Design: department heads can't be moved here.
+Press and hold Theo Park until the card lifts, then drag it into the Engineering box. The card changes department, both boxes resize around it, and there is now one change to save. Then try it on Ines, who runs Design: department heads can't be moved here.
 
 <Demo example="company" title="An org chart of a thirty-person company with buttons for departments, dotted lines, team columns and direction" :height="620" />
 
-<p class="home-note">Click a card to open its team. A plain drag moves the chart, not the people; on a phone, where there is no key to hold, drag a card directly. ⌘ or Ctrl with the wheel zooms.</p>
+<p class="home-note">Click a card to open its team. A drag without the hold moves the chart, not the people. ⌘ or Ctrl with the wheel zooms.</p>
 
 ```ts
-dragAndDrop: 'modifier', // ⌘ or Ctrl moves a card, a plain drag pans
+dragAndDrop: 'hold', // hold a card to pick it up, a plain drag pans
 canMove: ({ items, parentId }) => parentId !== 'ceo' && !items.some((person) => person.isHead),
 group: (person) => (person.isHead ? { title: person.department, fill: tint(person) } : null),
 stack: true, // the "Team columns" button
@@ -141,11 +141,11 @@ chart.api.findNext() // the next one
 
 ## The shop has a `parent_id` column
 
-Those rows are the input; there is no nested JSON to build. Open _Cookware_ and its subcategories are fetched at that moment. Drag _Knives_ into _Garden_ with ⌘ or Ctrl held: `nodeDrop` fires before the move, so your server can still say no.
+Those rows are the input; there is no nested JSON to build. Open _Cookware_ and its subcategories are fetched at that moment. Hold _Knives_, then drag it into _Garden_: `nodeDrop` fires before the move, so your server can still say no.
 
 ```ts
 layout: 'file',
-dragAndDrop: 'modifier',
+dragAndDrop: 'hold',
 mayHaveChildren: (row) => row.has_children,
 loadChildren: (row) =>
   fetch(`/api/categories/${row.id}/children`)

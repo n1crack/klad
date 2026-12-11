@@ -1746,13 +1746,6 @@ function syncCentreControl(example: Example, layout: LayoutName): void {
   renderCentreTrail(example, example.options.centre ?? null)
 }
 
-/** "Drag", or the keys that make it one where the example asks for them. */
-const DRAG_WITH_KEY = matchMedia('(pointer: coarse)').matches
-  ? 'Drag'
-  : /Mac/.test(navigator.platform)
-    ? '⌘-drag'
-    : 'Ctrl-drag'
-
 /**
  * What the last drop actually moved. A drag whose result is only visible as
  * "the tree looks different now" is hard to check; an app would be sending
@@ -1773,8 +1766,11 @@ for (const type of ['pointerdown', 'wheel'] as const) {
 function syncDropControl(example: Example): void {
   dropField.remove()
   if (example.dropControl !== true) return
-  const drag = example.options.dragAndDrop === 'modifier' ? DRAG_WITH_KEY : 'Drag'
-  dropLog.textContent = `${drag} a ${example.options.layout === 'file' ? 'row' : 'card'} onto another.`
+  const row = example.options.layout === 'file' ? 'row' : 'card'
+  dropLog.textContent =
+    example.options.dragAndDrop === 'hold'
+      ? `Hold a ${row}, then drag it onto another.`
+      : `Drag a ${row} onto another.`
   surface.append(dropField)
 }
 
@@ -2025,7 +2021,7 @@ const companyUndo = sidebarButton('Undo', () => {
   currentApi?.undo()
   syncCompanyEdits()
 })
-const COMPANY_HINT = `${DRAG_WITH_KEY} someone to another team`
+const COMPANY_HINT = 'Hold a card, then drag it to another team'
 const companyMoves = document.createElement('span')
 companyMoves.className = 'panel-note'
 companyMoves.setAttribute('role', 'status')

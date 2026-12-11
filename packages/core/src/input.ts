@@ -58,16 +58,15 @@ export interface InputCallbacks {
    * you picked up, and after four pixels of travel the pointer may already be
    * over its neighbour.
    *
-   * `withKey` is whether Ctrl or ⌘ was down at the press — always `true` for
-   * a finger, which has no key to hold.
+   * `held` is `true` when the press was held in place instead — see
+   * `holdToDrag` — and then this fires from the hold, before any travel.
    */
-  onDragStart(screenX: number, screenY: number, target: EventTarget | null, withKey: boolean): boolean
+  onDragStart(screenX: number, screenY: number, target: EventTarget | null, held: boolean): boolean
   /**
-   * Whether a press with Ctrl down is the start of a drag here. On a Mac that
-   * press also opens the context menu, which would end the gesture before it
-   * began, so the menu is held back for it.
+   * Whether a press held still for `HOLD_MS` is offered to `onDragStart`.
+   * Moving off before then is a pan, as ever.
    */
-  holdsMenu(): boolean
+  holdToDrag(): boolean
   /** Host-relative pointer position during a claimed drag. */
   onDragMove(screenX: number, screenY: number): void
   /** The claimed drag was released here, meaning to do whatever it was
@@ -111,6 +110,12 @@ export interface InputCallbacks {
 
 const WHEEL_STEP = 1.0015
 const DRAG_THRESHOLD_PX = 4
+/** How long a press is held before it picks a node up. Under the ~500ms at
+ * which a phone opens its own long-press menu. */
+const HOLD_MS = 350
+/** How far a press may stray and still count as held: a finger is never as
+ * still as the threshold above asks for. */
+const HOLD_SLOP_PX = 8
 
 /**
  * Translates pointer, wheel, and pinch gestures into camera changes.
@@ -184,7 +189,12 @@ export function attachInput(
   // decided.
   let downAdditive = false
   let downExtend = false
-  let downTouch = false
+  /** Counting down to a hold; `null` once it fired, or the press moved off. */
+  let holdTimer: ReturnType<typeof setTimeout> | null = null
+  const cancelHold = (): void => {
+    if (holdTimer !== null) clearTimeout(holdTimer)
+    holdTimer = null
+  }
   const activePointers = new Map<number, { x: number; y: number }>()
   let pinchDistance = 0
   let pinchMid = { x: 0, y: 0 }
@@ -251,6 +261,7 @@ export function attachInput(
       dragging = false
       callbacks.onDragCancel()
     }
+    cancelHold()
     callbacks.cancelAnimation()
     activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
     if (activePointers.size === 2) {
@@ -271,7 +282,16 @@ export function attachInput(
     downTarget = event.target
     downAdditive = event.ctrlKey || event.metaKey
     downExtend = event.shiftKey
-    downTouch = event.pointerType === 'touch'
+    if (callbacks.holdToDrag()) {
+      holdTimer = setTimeout(() => {
+        holdTimer = null
+        const from = localPoint({ clientX: downX, clientY: downY })
+        if (!callbacks.onDragStart(from.x, from.y, downTarget, true)) return
+        claimed = true
+        // Counted from here, so a release without moving reads as a tap.
+        travelled = 0
+      }, HOLD_MS)
+    }
     moveSamples = [{ t: performance.now(), x: event.clientX, y: event.clientY }]
   }
 
@@ -331,8 +351,12 @@ export function attachInput(
     // watching off screen with it. And a real click always travels: a mouse
     // emits a move or two under the finger, a trackpad always does.
     if (travelled <= DRAG_THRESHOLD_PX) return
+    if (holdTimer !== null) {
+      if (Math.hypot(event.clientX - downX, event.clientY - downY) <= HOLD_SLOP_PX) return
+      cancelHold()
+    }
     const from = localPoint({ clientX: downX, clientY: downY })
-    if (callbacks.onDragStart(from.x, from.y, downTarget, downAdditive || downTouch)) {
+    if (!panning && callbacks.onDragStart(from.x, from.y, downTarget, false)) {
       claimed = true
       const point = localPoint(event)
       callbacks.onDragMove(point.x, point.y)
@@ -385,6 +409,7 @@ export function attachInput(
    * not one the viewer asked for.
    */
   const onPointerCancel = (event: PointerEvent): void => {
+    cancelHold()
     activePointers.delete(event.pointerId)
     if (activePointers.size < 2) pinchDistance = 0
     if (!dragging) return
@@ -393,10 +418,18 @@ export function attachInput(
   }
 
   const onPointerUp = (event: PointerEvent): void => {
+    cancelHold()
     activePointers.delete(event.pointerId)
     if (activePointers.size < 2) pinchDistance = 0
     if (!dragging) return
     dragging = false
+    // Picked up by a hold and let go where it was: a slow click, and some
+    // people's only kind. It puts the node down and counts as the tap it is.
+    const putBack = claimed && travelled <= DRAG_THRESHOLD_PX
+    if (putBack) {
+      claimed = false
+      callbacks.onDragCancel()
+    }
     if (claimed) {
       claimed = false
       const point = localPoint(event)
@@ -406,7 +439,8 @@ export function attachInput(
       // view.
       return
     }
-    if (travelled <= DRAG_THRESHOLD_PX) {
+    // `!panning`: a press that strayed a little while a hold was counting down.
+    if (!panning) {
       const point = localPoint({ clientX: downX, clientY: downY })
       callbacks.onTap(point.x, point.y, downTarget, { additive: downAdditive, extend: downExtend })
       return
@@ -428,10 +462,10 @@ export function attachInput(
     }
   }
 
-  // Only for a primary press that is already down: a right-click never gets
-  // past `onPointerDown`, so its menu is untouched.
+  // A phone opens its menu on a long press, which would take the gesture away
+  // from a node that has just been picked up. Any other menu is untouched.
   const onContextMenu = (event: MouseEvent): void => {
-    if (dragging && downAdditive && event.ctrlKey && callbacks.holdsMenu()) event.preventDefault()
+    if (claimed) event.preventDefault()
   }
 
   const onWheel = (event: WheelEvent): void => {
@@ -502,6 +536,7 @@ export function attachInput(
   host.addEventListener('pointerleave', onHoverLeave)
 
   return () => {
+    cancelHold()
     host.style.touchAction = previousTouchAction
     host.style.userSelect = previousUserSelect
     host.removeEventListener('pointerdown', onPointerDown)
