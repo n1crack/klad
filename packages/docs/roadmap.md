@@ -379,6 +379,17 @@ Connectors, links and group outlines are stronger in both themes — lines 3:1
 against the page and inside a group — and the off-screen arrows bigger, one per
 spot where several lines leave together.
 
+## 1.22 — released: hold to drag, drop into a box
+
+`dragAndDrop: 'hold'` picks a node up after a press held still, by mouse or
+finger, and leaves a plain drag to the camera. A node can be dropped anywhere in
+a group's box, not only on a card, and the boxes resize in the same animation,
+which a `refresh()` in the middle no longer cuts short.
+
+Safari no longer selects the cards' text during a drag, and a card can say which
+of its text may be selected. A chart with flowing edges stops drawing while it
+is scrolled out of view.
+
 ## 2.0 — beyond trees
 
 Family trees, dependency graphs and git histories all give a node several ways
