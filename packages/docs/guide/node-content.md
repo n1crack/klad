@@ -172,6 +172,23 @@ Cards are ordinary DOM in an ordinary stacking context, so buttons, inputs and
   `<select>` opening its menu — stop the event: `el.addEventListener(
 'pointerdown', (e) => e.stopPropagation())`.
 
+### Text people can select
+
+Nothing in a chart can be selected, or every pan would leave a trail of
+highlighted names. Where somebody will want to copy something, say so in CSS:
+
+```css
+.card .email {
+  -webkit-user-select: text; /* Safari */
+  user-select: text;
+  cursor: text;
+}
+```
+
+A drag that starts there selects instead of panning or moving the card. On a
+phone it is a long press, as everywhere else. A click still counts as a click
+on the card.
+
 ## Two kinds of open
 
 A card can have its own disclosure state — a detail pane, an expanded row —
