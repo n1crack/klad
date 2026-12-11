@@ -141,8 +141,12 @@ export function companyColour(id: string): string | null {
   return COMPANY_COLOUR[department.get(id) ?? ''] ?? null
 }
 
+/** A box starts at each head, and everyone else is in the one around them. So
+ * somebody who is dragged across is in the right box in the very layout that
+ * moves them: a title on every row would box them alone, under the department
+ * they just left, until the next `refresh()`. */
 export function companyGroup(id: string): { title: string; fill: string; stroke: string } | null {
-  const title = department.get(id)
+  const title = HEADS[id]
   const colour = companyColour(id)
   if (!companyView.group || title === undefined || colour === null) return null
   return { title, fill: `${colour}14`, stroke: `${colour}59` }

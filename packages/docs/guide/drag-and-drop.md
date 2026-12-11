@@ -19,6 +19,16 @@ an editor, and a drag that silently restructures someone's org is a worse
 default than one that pans. Turning it on takes the drag gesture away from the
 camera when it starts on a node — dragging the background still pans.
 
+For a chart that is looked at far more than it is edited, ask for a key:
+
+```ts
+dragAndDrop: 'modifier'
+```
+
+Now a node moves only when Ctrl or ⌘ is down as the drag starts, and a plain
+drag pans wherever it begins. A finger has no key to hold, so on touch this is
+the same as `true`.
+
 ## Where a node can land
 
 Aim at the middle of a node to drop **into** it, making it the new parent. Aim
@@ -31,6 +41,24 @@ chart pointing down has siblings left and right, so its bands are left and
 right — and pointing left or right, they flip. A `sunburst` wheel
 has no sibling axis a pointer could aim along at all, so it offers only
 "into". You do not configure this; each layout already knows.
+
+### Into a group's box
+
+With [group boxes](/guide/layouts#group-boxes), the room between the cards is a
+target too: let go anywhere in a box and the node goes under the one the group
+starts at, which lights up while you are over it. With boxes inside boxes it is
+the innermost one. Letting go in the box the node is already in does nothing —
+to move somebody within their group, aim at a card.
+
+The boxes resize in the same animation that moves the node. Which box a node
+belongs in is still your `group` function's answer, so if it reads a field the
+move has made out of date — `(item) => item.department` — the node is boxed on
+its own, under the old title, until you change the row and call `refresh()`.
+Titling only the node each group starts at avoids that:
+
+```ts
+group: (item) => (item.isHead ? item.department : null)
+```
 
 A drop into the branch you are carrying is refused — a node cannot become its
 own descendant — and shown as such: the preview turns red and the cursor
