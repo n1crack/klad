@@ -424,12 +424,12 @@ function handleNodeClick({ id }: { id: string }): void {
         </button>
         <span
           class="file-icon"
-          :class="{ 'is-chip': rowFields(item, open).iconColour !== '' }"
-          :style="{ background: rowFields(item, open).iconColour || undefined }"
-          >{{ rowFields(item, open).icon }}</span
+          :class="{ 'is-chip': rowFields(item, open, hasChildren).iconColour !== '' }"
+          :style="{ background: rowFields(item, open, hasChildren).iconColour || undefined }"
+          >{{ rowFields(item, open, hasChildren).icon }}</span
         >
-        <span class="file-name">{{ rowFields(item, open).primary }}</span>
-        <span class="file-size">{{ rowFields(item, open).secondary }}</span>
+        <span class="file-name">{{ rowFields(item, open, hasChildren).primary }}</span>
+        <span class="file-size">{{ rowFields(item, open, hasChildren).secondary }}</span>
       </div>
 
       <!-- Subtree counts. Every number is an array lookup the chart

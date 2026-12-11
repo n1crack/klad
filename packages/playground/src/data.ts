@@ -1419,7 +1419,7 @@ export interface RowFields {
   secondary: string
 }
 
-export function rowFields(item: NodeItem, open: boolean): RowFields {
+export function rowFields(item: NodeItem, open: boolean, hasChildren: boolean): RowFields {
   // A directory tree announces itself with `kind`; anything else is people.
   if (item.kind === 'folder' || item.kind === 'file') {
     const kb = Number(item.sizeKb ?? 0)
@@ -1435,7 +1435,7 @@ export function rowFields(item: NodeItem, open: boolean): RowFields {
   // A shop's categories: a name and how many products are under it.
   if (item.products !== undefined) {
     return {
-      icon: '',
+      icon: hasChildren ? (open ? '📂' : '📁') : '📄',
       iconColour: '',
       primary: String(item.name ?? item.id),
       secondary: formatCount(Number(item.products)),

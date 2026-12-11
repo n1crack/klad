@@ -230,7 +230,7 @@ function renderPhoto(context: NodeContext): ReactNode {
  * does and why the canvas underneath draws nothing. Fields come from
  * `rowFields` so any dataset the layout picker points at renders sensibly. */
 function renderRow(context: NodeContext): ReactNode {
-  const fields = rowFields(context.item, context.open)
+  const fields = rowFields(context.item, context.open, context.hasChildren)
   return (
     <div className={`file-row${isBranchRow(context.item, context.hasChildren) ? ' is-folder' : ''}`}>
       <button
