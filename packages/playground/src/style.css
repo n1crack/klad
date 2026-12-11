@@ -3357,6 +3357,12 @@ html:has(#app[data-embed]) body {
   top: 3.4rem;
 }
 
+/* Room for the find bar's count after its buttons. */
+#app[data-embed] .surface-panel input[type='search'] {
+  min-width: 0;
+  width: 8rem;
+}
+
 /* The way out of the frame and into the playground proper. Bottom-right,
    where it is furthest from the root of a top-down chart and so least likely
    to sit over anything. */

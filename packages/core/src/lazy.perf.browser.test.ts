@@ -388,6 +388,34 @@ describe('flowing edges: what they cost', () => {
     chart.destroy()
   }, 120_000)
 
+  it('goes still while it is scrolled out of view, and carries on when it is back', async () => {
+    const el = host()
+    const chart = createKlad(el, {
+      data: bigTree(50),
+      nodeSize: { w: 120, h: 40 },
+      worker: false,
+      edgeFlow: () => true,
+    })
+    await settle()
+    const framesOver = async (ms: number): Promise<number> => {
+      let count = 0
+      const stop = chart.subscribe(() => {
+        count++
+      })
+      await new Promise((r) => setTimeout(r, ms))
+      stop()
+      return count
+    }
+    expect(await framesOver(300)).toBeGreaterThan(2)
+    el.style.transform = 'translateY(-5000px)'
+    await settle()
+    expect(await framesOver(300)).toBe(0)
+    el.style.transform = ''
+    await settle()
+    expect(await framesOver(300)).toBeGreaterThan(2)
+    chart.destroy()
+  })
+
   it('costs a chart with no flowing edge nothing at all', async () => {
     const data = bigTree(N)
     const chart = createKlad(host(), { data, nodeSize: { w: 120, h: 40 }, worker: false })

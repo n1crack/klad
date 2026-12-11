@@ -2124,10 +2124,17 @@ const filterCount = document.createElement('span')
 filterCount.className = 'panel-note'
 // Sits between the filter box and the Find controls, so its width is fixed at
 // the longest thing it says; otherwise typing slides Find, Prev and Next along.
+//
+// A frame on a documentation page is half as wide and has the explanation
+// beside it, so there the notes keep to the count and leave room for Next.
+const FILTER_REST = EMBEDDED ? '' : 'The whole tree.'
+const FIND_REST = EMBEDDED ? '' : 'Type a name — find changes nothing.'
+const filterMatches = (n: number): string =>
+  `${formatCount(n)} ${n === 1 ? 'match' : 'matches'}${EMBEDDED ? '' : ' lit, and the way to each.'}`
 const setFilterCount = reserveWidth(filterCount, [
-  'The whole tree.',
-  'Nothing matched.',
-  `${formatCount(88_888)} matches lit, and the way to each.`,
+  FILTER_REST,
+  EMBEDDED ? 'No match' : 'Nothing matched.',
+  filterMatches(EMBEDDED ? 8_888 : 88_888),
 ])
 
 /**
@@ -2183,7 +2190,7 @@ findInput.oninput = () => {
   if (query === '') {
     findTotal = 0
     api.highlight(null)
-    findCount.textContent = 'Type a name — find changes nothing.'
+    findCount.textContent = FIND_REST
     return
   }
   const all = api.search(query)
@@ -2231,10 +2238,12 @@ filterInput.oninput = () => {
   currentApi?.highlight(matched.length === 0 ? null : matched)
   setFilterCount(
     query === ''
-      ? 'The whole tree.'
+      ? FILTER_REST
       : matched.length === 0
-        ? 'Nothing matched.'
-        : `${formatCount(matched.length)} ${matched.length === 1 ? 'match' : 'matches'} lit, and the way to each.`,
+        ? EMBEDDED
+          ? 'No match'
+          : 'Nothing matched.'
+        : filterMatches(matched.length),
   )
 }
 
@@ -2243,11 +2252,11 @@ function syncFilterControl(example: Example): void {
   filterField.remove()
   if (example.filterControl !== true) return
   filterInput.value = ''
-  setFilterCount('The whole tree.')
+  setFilterCount(FILTER_REST)
   findInput.value = ''
   findTotal = 0
   findAt = 0
-  findCount.textContent = 'Type a name — find changes nothing.'
+  findCount.textContent = FIND_REST
   surface.append(filterField)
 }
 

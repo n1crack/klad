@@ -141,7 +141,8 @@ Collapse a branch and its edges stop counting: out of the visible tree is out of
 the animation. So does zooming out — past the `block` threshold (see
 `lodThresholds`) a connector is a couple of pixels wide, the dash is smaller
 than one, and dashed stroking is not free. There they are drawn as ordinary
-lines and the chart goes still.
+lines and the chart goes still. It also goes still while the chart is scrolled
+out of view.
 
 Measured on 20,000 nodes with **every** edge flowing, which is not a sensible
 setting: 19 frames in 400ms close up, and 0 zoomed out.
