@@ -3282,6 +3282,49 @@ describe('drag and drop', () => {
     chart.destroy()
   })
 
+  it('leaves a drag on text its author made selectable to the browser', async () => {
+    const { chart, host, local } = await grouped({
+      dragAndDrop: 'hold',
+      renderNode: (el: HTMLElement, ctx: { id: string }) => {
+        el.innerHTML = `<span>${ctx.id}</span><img alt="" /><span class="pick" style="-webkit-user-select: text; user-select: text">mail</span>`
+      },
+    })
+    const root = chartHostEl()
+    expect(getComputedStyle(root).getPropertyValue('-webkit-user-select')).toBe('none')
+    const part = (selector: string) =>
+      document.querySelector<HTMLElement>(`.klad-overlay-node[data-klad-id="x1"] ${selector}`)!
+    const rect = host.getBoundingClientRect()
+    /** Presses there, holds, moves; says whether the node lifted. Looked up
+     * again after the hold: lifting a node renders its card anew. */
+    const go = async (selector: string, hold: number) => {
+      const from = local('x1')
+      const at = (dx: number) => ({
+        clientX: rect.left + from.x + dx,
+        clientY: rect.top + from.y,
+        pointerId: 1,
+        button: 0,
+        bubbles: true,
+      })
+      part(selector).dispatchEvent(new PointerEvent('pointerdown', at(0)))
+      await new Promise((r) => setTimeout(r, hold))
+      const lifted = root.classList.contains('klad-dragging')
+      const native = new DragEvent('dragstart', { bubbles: true, cancelable: true })
+      part(selector).dispatchEvent(native)
+      for (const dx of [10, 30, 60]) window.dispatchEvent(new PointerEvent('pointermove', at(dx)))
+      window.dispatchEvent(new PointerEvent('pointerup', at(60)))
+      await nextFrame()
+      return { lifted, nativeStopped: native.defaultPrevented }
+    }
+    const camera = chart.api.getState().camera
+    expect(await go('.pick', 0)).toEqual({ lifted: false, nativeStopped: false })
+    expect(await go('.pick', 450)).toEqual({ lifted: false, nativeStopped: false })
+    expect(chart.api.getState().camera).toEqual(camera)
+    expect(await go('img', 450)).toEqual({ lifted: true, nativeStopped: true })
+    expect(await go('span', 0)).toEqual({ lifted: false, nativeStopped: true })
+    expect(chart.api.getState().camera).not.toEqual(camera)
+    chart.destroy()
+  })
+
   it('says with the cursor whether the drop would be taken', async () => {
     const chart = make({
       dragAndDrop: true,

@@ -118,6 +118,15 @@ const HOLD_MS = 350
 const HOLD_SLOP_PX = 8
 
 /**
+ * Whether the text under `target` can be selected. Nothing in a chart can
+ * unless its author says so in CSS, so this is how they say so: a press there
+ * is the start of a selection, and not of a pan or a drag.
+ */
+const isSelectable = (target: EventTarget | null): boolean =>
+  target instanceof Element &&
+  /^(text|all|contain)$/.test(getComputedStyle(target).getPropertyValue('-webkit-user-select'))
+
+/**
  * Translates pointer, wheel, and pinch gestures into camera changes.
  *
  * Bound on the chart *host* element, not the canvas — the DOM overlay that
@@ -189,6 +198,8 @@ export function attachInput(
   // decided.
   let downAdditive = false
   let downExtend = false
+  /** The press landed on text its author made selectable — see `isSelectable`. */
+  let downSelectable = false
   /** Counting down to a hold; `null` once it fired, or the press moved off. */
   let holdTimer: ReturnType<typeof setTimeout> | null = null
   const cancelHold = (): void => {
@@ -282,9 +293,16 @@ export function attachInput(
     downTarget = event.target
     downAdditive = event.ctrlKey || event.metaKey
     downExtend = event.shiftKey
-    if (callbacks.holdToDrag()) {
+    downSelectable = isSelectable(event.target)
+    // A finger still pans from selectable text when it moves off at once; held
+    // there, it is the phone's own way to start a selection.
+    if (callbacks.holdToDrag() || (downSelectable && event.pointerType === 'touch')) {
       holdTimer = setTimeout(() => {
         holdTimer = null
+        if (downSelectable) {
+          dragging = false
+          return
+        }
         const from = localPoint({ clientX: downX, clientY: downY })
         if (!callbacks.onDragStart(from.x, from.y, downTarget, true)) return
         claimed = true
@@ -354,6 +372,10 @@ export function attachInput(
     if (holdTimer !== null) {
       if (Math.hypot(event.clientX - downX, event.clientY - downY) <= HOLD_SLOP_PX) return
       cancelHold()
+    }
+    if (downSelectable && event.pointerType !== 'touch') {
+      dragging = false
+      return
     }
     const from = localPoint({ clientX: downX, clientY: downY })
     if (!panning && callbacks.onDragStart(from.x, from.y, downTarget, false)) {
@@ -468,6 +490,20 @@ export function attachInput(
     if (claimed) event.preventDefault()
   }
 
+  // Safari starts a selection from a press on text that cannot be selected, and
+  // spreads it over whatever the pointer reaches outside the chart.
+  const onSelectStart = (event: Event): void => {
+    if (dragging && !downSelectable) event.preventDefault()
+  }
+
+  // An image or a link is draggable by default, and the browser's own drag
+  // would take the pointer away mid-pan. One marked `draggable` is meant.
+  const onNativeDrag = (event: DragEvent): void => {
+    if (!dragging || downSelectable) return
+    if (event.target instanceof Element && event.target.closest('[draggable="true"]') !== null) return
+    event.preventDefault()
+  }
+
   const onWheel = (event: WheelEvent): void => {
     // A pinch on a trackpad arrives as ctrl+wheel; a scrolling chart has a
     // fixed zoom, so that is neither a scroll nor a zoom — but it is still
@@ -513,15 +549,19 @@ export function attachInput(
   // Saved and restored rather than simply cleared on teardown: the host is the
   // consumer's own element, which may well carry a `touch-action` of its own.
   const previousTouchAction = host.style.touchAction
-  const previousUserSelect = host.style.userSelect
+  const previousUserSelect = host.style.getPropertyValue('-webkit-user-select')
   host.style.touchAction = 'none'
   // A pan that starts on an overlay card would otherwise drag-SELECT that
   // card's text (pointerdown is deliberately never `preventDefault()`-ed here,
   // so the browser's own selection gesture still runs) — a chart left striped
   // with highlighted labels after every pan, and on touch a long-press that
   // pops the selection handles mid-drag. Buttons, links and form controls in a
-  // card are unaffected: this suppresses selection, not interaction.
-  host.style.userSelect = 'none'
+  // card are unaffected: this suppresses selection, not interaction. A card
+  // that sets `user-select: text` on part of itself gets it back there.
+  //
+  // The prefixed name, because Safari has no other; everywhere else it is the
+  // same property.
+  host.style.setProperty('-webkit-user-select', 'none')
 
   host.addEventListener('pointerdown', onPointerDown)
   window.addEventListener('pointermove', onPointerMove)
@@ -531,6 +571,8 @@ export function attachInput(
   // pointer gesture and the viewer has no reason to have focused the chart.
   window.addEventListener('keydown', onKeyDown)
   host.addEventListener('contextmenu', onContextMenu)
+  host.addEventListener('dragstart', onNativeDrag)
+  document.addEventListener('selectstart', onSelectStart)
   host.addEventListener('wheel', onWheel, { passive: false })
   host.addEventListener('pointermove', onHoverMove)
   host.addEventListener('pointerleave', onHoverLeave)
@@ -538,13 +580,15 @@ export function attachInput(
   return () => {
     cancelHold()
     host.style.touchAction = previousTouchAction
-    host.style.userSelect = previousUserSelect
+    host.style.setProperty('-webkit-user-select', previousUserSelect)
     host.removeEventListener('pointerdown', onPointerDown)
     window.removeEventListener('pointermove', onPointerMove)
     window.removeEventListener('pointerup', onPointerUp)
     window.removeEventListener('pointercancel', onPointerCancel)
     window.removeEventListener('keydown', onKeyDown)
     host.removeEventListener('contextmenu', onContextMenu)
+    host.removeEventListener('dragstart', onNativeDrag)
+    document.removeEventListener('selectstart', onSelectStart)
     host.removeEventListener('wheel', onWheel)
     host.removeEventListener('pointermove', onHoverMove)
     host.removeEventListener('pointerleave', onHoverLeave)

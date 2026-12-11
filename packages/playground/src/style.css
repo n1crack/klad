@@ -3061,6 +3061,7 @@ button.overflow-panel-row {
      eye while scanning is the row under the pointer. */
   background: transparent;
   cursor: default;
+  -webkit-user-select: none;
   user-select: none;
 }
 
