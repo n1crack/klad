@@ -122,9 +122,8 @@ function renderRow(element: HTMLElement, context: NodeContext): void {
   }
   const fields = rowFields(context.item, context.open, context.hasChildren)
   const chevron = row.querySelector<HTMLButtonElement>('.file-chevron')!
-  // A leaf keeps the chevron's WIDTH but not its glyph, so every name in a run
-  // of siblings starts at the same x — a list where leaves and branches begin
-  // at different offsets reads as broken indentation.
+  // A leaf's chevron is disabled, and the stylesheet takes it out of the row:
+  // the icon then starts where a branch's chevron does.
   // While a fetch is in flight the chevron says so, in the one place the eye
   // is already on: the thing that was just clicked. It also stops rotating —
   // a chevron that pointed down at a row with nothing under it would be

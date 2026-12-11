@@ -34,7 +34,7 @@ Press and hold Theo Park until the card lifts, then drag it into the Engineering
 
 <Demo example="company" title="An org chart of a thirty-person company with buttons for departments, dotted lines, team columns and direction" :height="620" />
 
-<p class="home-note">Click a card to open its team. A drag without the hold moves the chart, not the people. ⌘ or Ctrl with the wheel zooms.</p>
+<p class="home-note">Click a card to open its team. A drag without the hold moves the chart, not the people. The + and − buttons zoom, and so does the wheel with ⌘ or Ctrl.</p>
 
 ```ts
 dragAndDrop: 'hold', // hold a card to pick it up, a plain drag pans

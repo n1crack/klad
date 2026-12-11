@@ -3057,7 +3057,7 @@ button.overflow-panel-row {
   gap: 0.4rem;
   width: 100%;
   height: 100%;
-  padding: 0 0.5rem 0 0.15rem;
+  padding: 0 0.5rem 0 0;
   border-radius: 5px;
   font-size: 0.8rem;
   line-height: 1;
@@ -3079,10 +3079,14 @@ button.overflow-panel-row {
 
 .surface.is-file .file-chevron {
   flex: 0 0 auto;
-  width: 1rem;
-  height: 1rem;
-  display: grid;
-  place-items: center;
+  /* FILE_INDENT: the line down to a folder's contents leaves from half an
+     indent in, so the arrow sits centred on top of it. */
+  width: 18px;
+  height: 18px;
+  margin-right: -0.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   border: none;
   background: none;
@@ -3097,6 +3101,18 @@ button.overflow-panel-row {
     color 140ms ease;
 }
 
+/* Drawn, not typed: the width of a `▸` is the font's, and this one has to start
+   where the connector ends. */
+.surface.is-file .file-chevron:not(.is-loading) {
+  font-size: 0;
+}
+
+.surface.is-file .file-chevron:not(.is-loading)::before {
+  content: '';
+  border-block: 4.5px solid transparent;
+  border-left: 7px solid currentColor;
+}
+
 .surface.is-file .file-chevron.is-open {
   transform: rotate(90deg);
 }
@@ -3109,12 +3125,14 @@ button.overflow-panel-row {
   transform: none;
 }
 
+/* A leaf has no arrow and leaves no hole for one: its icon starts where a
+   folder's arrow does, at the end of the connector. */
 .surface.is-file .file-chevron:disabled {
-  cursor: default;
-  /* Kept in the layout, not hidden: a leaf whose chevron collapsed would start
-     its name a pixel-hair left of its folder siblings', which reads as broken
-     indentation rather than as a missing control. */
-  visibility: hidden;
+  display: none;
+}
+
+.surface.is-file .file-chevron:disabled + .file-icon {
+  margin-left: 5.5px;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -3416,6 +3434,24 @@ html:has(#app[data-embed]) body {
   padding: 0.25rem 0.45rem;
   font-size: 1rem;
   line-height: 1.2;
+}
+
+/* Bottom-left: the corner neither the controls nor the link out take. */
+.surface-panel-zoom {
+  top: auto;
+  right: auto;
+  bottom: 0.75rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.3rem;
+}
+
+.surface-panel-zoom .btn {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  font-size: 1.05rem;
+  line-height: 1;
 }
 
 /*
