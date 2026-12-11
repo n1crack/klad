@@ -617,17 +617,17 @@ export interface Options {
    * one that pans. When on, dragging a node stops panning the camera; dragging
    * the background still does.
    *
-   * `'modifier'` moves a node only when Ctrl or ⌘ is down as the drag starts,
-   * so a plain drag pans wherever it begins. For a chart that is looked at far
-   * more than it is edited. A finger has no key to hold, so on touch it is the
-   * same as `true`.
+   * `'hold'` asks for a press held still on the node first, about a third of a
+   * second, with a mouse or a finger. The node lifts and follows the pointer;
+   * a drag that starts sooner pans, wherever it begins. For a chart that is
+   * looked at far more than it is edited, and for one used on a phone.
    *
    * The move is reported through `nodeDrop` before it is applied, and refusing
    * it there is how you veto one. Drops that would make a cycle — onto the
    * dragged node itself, or anything inside it — are refused by the chart and
    * never reach the event.
    */
-  dragAndDrop?: boolean | 'modifier'
+  dragAndDrop?: boolean | 'hold'
   /**
    * Your rule on whether a move is allowed. `true` to permit it; omitted,
    * everything the chart itself considers legal is permitted.
@@ -5528,9 +5528,11 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     onRelease(vx, vy) {
       startMomentum(vx, vy)
     },
-    onDragStart(screenX, screenY, _target, withKey) {
+    onDragStart(screenX, screenY, target, held) {
       const dnd = currentOptions.dragAndDrop
-      if (dnd !== true && !(dnd === 'modifier' && withKey)) return false
+      if (dnd !== (held ? 'hold' : true)) return false
+      // Holding a field or a button is that control's own business.
+      if (held && isInteractiveTarget(target)) return false
       const world = screenToWorld(camera, screenX, screenY)
       // The synchronous mirror, not `chartHost.hitTest` — that returns a
       // promise in worker mode, and by the time it resolved the gesture would
@@ -5640,7 +5642,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       if (!landed) return
       emitDrop(ids, target, mode)
     },
-    holdsMenu: () => currentOptions.dragAndDrop === 'modifier',
+    holdToDrag: () => currentOptions.dragAndDrop === 'hold',
     onDragCancel() {
       teardownDrag()
       // Escape means "none of this happened", and a folder that sprang open
@@ -6580,7 +6582,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
      */
     onMove(id, to) {
       if (to === null) return 'cancelled'
-      // Either way of turning it on: `'modifier'` is about the pointer.
+      // Either way of turning it on: `'hold'` is about the pointer.
       if (!currentOptions.dragAndDrop) return 'refused'
       const from = tree.idToIndex.get(id)
       const target = tree.idToIndex.get(to)

@@ -3223,15 +3223,17 @@ describe('drag and drop', () => {
     chart.destroy()
   })
 
-  it("pans on a plain drag with 'modifier', and moves with the key held or a finger", async () => {
-    const { chart, host, local } = await grouped({ dragAndDrop: 'modifier' })
+  it("with 'hold', pans on a drag and moves a node held first, by mouse or finger", async () => {
+    const { chart, host, local } = await grouped({ dragAndDrop: 'hold' })
     const dropped: string[] = []
+    const clicked: string[] = []
     chart.on('nodeDrop', (event) => {
       event.preventDefault()
       dropped.push(event.ids[0]!)
     })
+    chart.on('nodeClick', (event) => clicked.push(event.id))
     const rect = host.getBoundingClientRect()
-    const go = async (init: PointerEventInit) => {
+    const go = async (pointerType: string, hold: number, travel = true) => {
       const [from, to] = [local('x1'), local('y')]
       const at = (p: { x: number; y: number }) => ({
         clientX: rect.left + p.x,
@@ -3239,33 +3241,43 @@ describe('drag and drop', () => {
         pointerId: 1,
         button: 0,
         bubbles: true,
-        ...init,
+        pointerType,
       })
       host.dispatchEvent(new PointerEvent('pointerdown', at(from)))
-      // A Mac opens the context menu on this press, which would end the drag.
-      const menu = new MouseEvent('contextmenu', {
-        bubbles: true,
-        cancelable: true,
-        ctrlKey: init.ctrlKey === true,
-      })
+      // A finger is never quite still: more than a tap's worth of jitter.
+      for (const d of [3, 0, 3])
+        window.dispatchEvent(new PointerEvent('pointermove', at({ ...from, x: from.x + d })))
+      await new Promise((r) => setTimeout(r, hold))
+      const lifted = chartHostEl().classList.contains('klad-dragging')
+      // A phone opens its own menu on a long press, and would end the drag.
+      const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
       host.dispatchEvent(menu)
-      for (let s = 1; s <= 4; s++) {
+      expect(menu.defaultPrevented).toBe(lifted)
+      for (let s = 1; travel && s <= 4; s++) {
         const point = { x: from.x + ((to.x - from.x) * s) / 4, y: from.y + ((to.y - from.y) * s) / 4 }
         window.dispatchEvent(new PointerEvent('pointermove', at(point)))
         await nextFrame()
       }
-      window.dispatchEvent(new PointerEvent('pointerup', at(to)))
+      window.dispatchEvent(new PointerEvent('pointerup', at(travel ? to : { ...from, x: from.x + 3 })))
       await nextFrame()
-      return menu.defaultPrevented
+      return lifted
     }
     const camera = chart.api.getState().camera
-    expect(await go({ ctrlKey: true })).toBe(true)
-    expect(await go({ metaKey: true })).toBe(false)
-    expect(await go({ pointerType: 'touch' })).toBe(false)
-    expect(dropped).toEqual(['x1', 'x1', 'x1'])
+    expect(await go('mouse', 450)).toBe(true)
+    expect(await go('touch', 450)).toBe(true)
+    expect(dropped).toEqual(['x1', 'x1'])
+    // Held and let go in place, and a quick press: both a click, no move.
+    expect(await go('mouse', 450, false)).toBe(true)
+    // Past the double-click window, or the next press is the second half of one.
+    await new Promise((r) => setTimeout(r, 400))
+    expect(clicked).toEqual(['x1'])
+    expect(await go('mouse', 0, false)).toBe(false)
+    await new Promise((r) => setTimeout(r, 100))
+    expect(clicked).toEqual(['x1', 'x1'])
+    expect(dropped.length).toBe(2)
     expect(chart.api.getState().camera).toEqual(camera)
-    await go({})
-    expect(dropped.length).toBe(3)
+    expect(await go('touch', 0)).toBe(false)
+    expect(dropped.length).toBe(2)
     expect(chart.api.getState().camera).not.toEqual(camera)
     chart.destroy()
   })

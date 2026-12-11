@@ -1515,7 +1515,7 @@ export const EXAMPLES: Example[] = [
     id: 'company',
     name: 'A company',
     description:
-      'One org chart with the parts that real ones need: departments boxed and coloured, second reporting lines drawn as links, teams as columns, and people you can drag to another team with ⌘ or Ctrl held. Let go on a manager, or anywhere in a department’s box. Department heads stay put, because `canMove` says so. Move somebody and the count beside Undo is what `api.changes()` would send to your server.',
+      'One org chart with the parts that real ones need: departments boxed and coloured, second reporting lines drawn as links, teams as columns, and people you can move: hold a card until it lifts, then drag it to another team. Let go on a manager, or anywhere in a department’s box. Department heads stay put, because `canMove` says so. Move somebody and the count beside Undo is what `api.changes()` would send to your server.',
     data: COMPANY_DATA,
     options: {
       nodeSize: { w: 164, h: 50 },
@@ -1527,7 +1527,7 @@ export const EXAMPLES: Example[] = [
       group: (item) => companyGroup(String(item.id)),
       links: companyLinks,
       linkHover: true,
-      dragAndDrop: 'modifier',
+      dragAndDrop: 'hold',
       canMove: ({ items, parentId }) =>
         companyCanMove(
           items.map((item) => String(item.id)),
@@ -1585,11 +1585,11 @@ export const EXAMPLES: Example[] = [
     id: 'catalogue',
     name: 'Shop categories',
     description:
-      'A `parent_id` table as an editable list. The page has the first two levels; open Cookware or Bulbs and its subcategories are fetched. With ⌘ or Ctrl held, drag a category onto another to move it, or between two to reorder.',
+      'A `parent_id` table as an editable list. The page has the first two levels; open Cookware or Bulbs and its subcategories are fetched. Hold a category until it lifts, then drag it onto another to move it, or between two to reorder.',
     data: CATEGORY_ROOTS,
     options: {
       layout: 'file',
-      dragAndDrop: 'modifier',
+      dragAndDrop: 'hold',
       selection: true,
       keyboardEditing: true,
       collapsedByDefault: (item) => !['Kitchen', 'Lighting'].includes(String(item.id)),
