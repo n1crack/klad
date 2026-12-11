@@ -1746,6 +1746,13 @@ function syncCentreControl(example: Example, layout: LayoutName): void {
   renderCentreTrail(example, example.options.centre ?? null)
 }
 
+/** "Drag", or the keys that make it one where the example asks for them. */
+const DRAG_WITH_KEY = matchMedia('(pointer: coarse)').matches
+  ? 'Drag'
+  : /Mac/.test(navigator.platform)
+    ? '⌘-drag'
+    : 'Ctrl-drag'
+
 /**
  * What the last drop actually moved. A drag whose result is only visible as
  * "the tree looks different now" is hard to check; an app would be sending
@@ -1766,8 +1773,8 @@ for (const type of ['pointerdown', 'wheel'] as const) {
 function syncDropControl(example: Example): void {
   dropField.remove()
   if (example.dropControl !== true) return
-  dropLog.textContent =
-    example.options.layout === 'file' ? 'Drag a row onto another.' : 'Drag a card onto another.'
+  const drag = example.options.dragAndDrop === 'modifier' ? DRAG_WITH_KEY : 'Drag'
+  dropLog.textContent = `${drag} a ${example.options.layout === 'file' ? 'row' : 'card'} onto another.`
   surface.append(dropField)
 }
 
@@ -2018,6 +2025,7 @@ const companyUndo = sidebarButton('Undo', () => {
   currentApi?.undo()
   syncCompanyEdits()
 })
+const COMPANY_HINT = `${DRAG_WITH_KEY} someone to another team`
 const companyMoves = document.createElement('span')
 companyMoves.className = 'panel-note'
 companyMoves.setAttribute('role', 'status')
@@ -2031,8 +2039,24 @@ function syncCompanyEdits(): void {
   api.refresh()
   const moves = api.changes().length
   companyUndo.disabled = !api.canUndo()
-  companyMoves.textContent =
-    moves === 0 ? 'Drag someone to another team' : `${moves} change${moves === 1 ? '' : 's'} to save`
+  companyMoves.textContent = moves === 0 ? COMPANY_HINT : `${moves} change${moves === 1 ? '' : 's'} to save`
+  clearTimeout(companyReframe)
+  companyReframe = setTimeout(reframeCompany, 650)
+}
+
+let companyReframe: ReturnType<typeof setTimeout> | undefined
+
+/** The chart holds the manager dropped onto still, so a department that grew
+ * can end up past the edge. Once it has settled, bring it back — but only a
+ * chart that fits at this zoom: one zoomed into is where its reader put it. */
+function reframeCompany(): void {
+  const api = currentApi
+  if (api === null || !companyField.isConnected) return
+  const { bounds, camera } = api.getState()
+  const left = bounds.minX * camera.k + camera.x
+  const right = bounds.maxX * camera.k + camera.x
+  const { width } = surface.getBoundingClientRect()
+  if ((left < 0 || right > width) && right - left <= width) api.fit()
 }
 
 const companyField = document.createElement('div')
@@ -2044,7 +2068,7 @@ function syncCompanyControl(example: Example): void {
   if (example.companyControl !== true) return
   companyFind.value = ''
   companyUndo.disabled = true
-  companyMoves.textContent = 'Drag someone to another team'
+  companyMoves.textContent = COMPANY_HINT
   syncCompanyChips()
   surface.append(companyField)
 }

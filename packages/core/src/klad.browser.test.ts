@@ -3135,6 +3135,141 @@ describe('drag and drop', () => {
     chart.destroy()
   })
 
+  const GROUPED = [
+    { id: 'r', name: 'R' },
+    { id: 'x', parentId: 'r', name: 'X' },
+    { id: 'x1', parentId: 'x', name: 'X1' },
+    { id: 'x2', parentId: 'x', name: 'X2' },
+    { id: 'y', parentId: 'r', name: 'Y' },
+    { id: 'y1', parentId: 'y', name: 'Y1' },
+  ]
+  const grouped = async (extra: object = {}) => {
+    const chart = make({
+      data: GROUPED,
+      dragAndDrop: true,
+      group: (item: { id: string }) => (item.id === 'x' || item.id === 'y' ? `Team ${item.id}` : null),
+      renderNode: (el: HTMLElement, ctx: { id: string }) => {
+        el.textContent = ctx.id
+      },
+      ...extra,
+    })
+    await nextFrame()
+    await settle()
+    const host = document.querySelector<HTMLElement>('.klad-overlay-node')!.parentElement!
+    const rect = host.getBoundingClientRect()
+    const local = (id: string) => {
+      const c = centreOfCard(id)!
+      return { x: c.x - rect.left, y: c.y - rect.top }
+    }
+    return { chart, host, local }
+  }
+  /** In the box `id` heads, above its card: the title strip, where no card is. */
+  const strip = (
+    at: { x: number; y: number },
+    chart: { api: { getState(): { camera: { k: number } } } },
+  ) => ({
+    x: at.x,
+    y: at.y - (64 / 2 + 20) * chart.api.getState().camera.k,
+  })
+
+  it('drops into a group anywhere in its box, under the node it starts at', async () => {
+    const { chart, host, local } = await grouped()
+    const dropped: unknown[] = []
+    chart.on('nodeDrop', ({ ids, parentId, mode }) => dropped.push({ ids, parentId, mode }))
+    await drag(host, local('x1'), strip(local('y'), chart))
+    await settleTransition()
+    expect(dropped).toEqual([{ ids: ['x1'], parentId: 'y', mode: 'into' }])
+    expect(chart.api.stats('y')!.directChildren).toBe(2)
+    chart.destroy()
+  })
+
+  it('does nothing when a node is let go inside the box it is already in, or its own', async () => {
+    const { chart, host, local } = await grouped()
+    const dropped: unknown[] = []
+    chart.on('nodeDrop', (event) => dropped.push(event))
+    await drag(host, local('x1'), strip(local('x'), chart))
+    await drag(host, local('x'), strip(local('x'), chart))
+    await settleTransition()
+    expect(dropped).toEqual([])
+    chart.destroy()
+  })
+
+  it('asks canMove about a drop into a box', async () => {
+    const { chart, host, local } = await grouped({ canMove: () => false })
+    const gesture = await dragHold(host, local('x1'), strip(local('y'), chart))
+    expect(chartHostEl().classList.contains('klad-drag-refused')).toBe(true)
+    await gesture.release()
+    expect(chart.api.stats('y')!.directChildren).toBe(1)
+    chart.destroy()
+  })
+
+  it('carries a move on through a refresh, holding the drop target still', async () => {
+    const { chart, host, local } = await grouped()
+    const before = local('y')
+    await drag(host, local('x1'), before)
+    await new Promise((r) => setTimeout(r, 60))
+    const mid = local('x1')
+    chart.api.refresh()
+    await nextFrame()
+    await nextFrame()
+    // Cut short, the card is at its destination on the next frame.
+    const next = local('x1')
+    await settleTransition()
+    await settle()
+    const end = local('x1')
+    expect(Math.abs(end.x - mid.x)).toBeGreaterThan(20)
+    expect(Math.abs(next.x - mid.x)).toBeLessThan(Math.abs(end.x - mid.x) / 2)
+    expect(Math.abs(local('y').x - before.x)).toBeLessThan(1.5)
+    chart.destroy()
+  })
+
+  it("pans on a plain drag with 'modifier', and moves with the key held or a finger", async () => {
+    const { chart, host, local } = await grouped({ dragAndDrop: 'modifier' })
+    const dropped: string[] = []
+    chart.on('nodeDrop', (event) => {
+      event.preventDefault()
+      dropped.push(event.ids[0]!)
+    })
+    const rect = host.getBoundingClientRect()
+    const go = async (init: PointerEventInit) => {
+      const [from, to] = [local('x1'), local('y')]
+      const at = (p: { x: number; y: number }) => ({
+        clientX: rect.left + p.x,
+        clientY: rect.top + p.y,
+        pointerId: 1,
+        button: 0,
+        bubbles: true,
+        ...init,
+      })
+      host.dispatchEvent(new PointerEvent('pointerdown', at(from)))
+      // A Mac opens the context menu on this press, which would end the drag.
+      const menu = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: init.ctrlKey === true,
+      })
+      host.dispatchEvent(menu)
+      for (let s = 1; s <= 4; s++) {
+        const point = { x: from.x + ((to.x - from.x) * s) / 4, y: from.y + ((to.y - from.y) * s) / 4 }
+        window.dispatchEvent(new PointerEvent('pointermove', at(point)))
+        await nextFrame()
+      }
+      window.dispatchEvent(new PointerEvent('pointerup', at(to)))
+      await nextFrame()
+      return menu.defaultPrevented
+    }
+    const camera = chart.api.getState().camera
+    expect(await go({ ctrlKey: true })).toBe(true)
+    expect(await go({ metaKey: true })).toBe(false)
+    expect(await go({ pointerType: 'touch' })).toBe(false)
+    expect(dropped).toEqual(['x1', 'x1', 'x1'])
+    expect(chart.api.getState().camera).toEqual(camera)
+    await go({})
+    expect(dropped.length).toBe(3)
+    expect(chart.api.getState().camera).not.toEqual(camera)
+    chart.destroy()
+  })
+
   it('says with the cursor whether the drop would be taken', async () => {
     const chart = make({
       dragAndDrop: true,

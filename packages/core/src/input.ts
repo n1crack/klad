@@ -57,8 +57,17 @@ export interface InputCallbacks {
    * ORIGINAL press — not where the pointer is now. A drag is about the node
    * you picked up, and after four pixels of travel the pointer may already be
    * over its neighbour.
+   *
+   * `withKey` is whether Ctrl or ⌘ was down at the press — always `true` for
+   * a finger, which has no key to hold.
    */
-  onDragStart(screenX: number, screenY: number, target: EventTarget | null): boolean
+  onDragStart(screenX: number, screenY: number, target: EventTarget | null, withKey: boolean): boolean
+  /**
+   * Whether a press with Ctrl down is the start of a drag here. On a Mac that
+   * press also opens the context menu, which would end the gesture before it
+   * began, so the menu is held back for it.
+   */
+  holdsMenu(): boolean
   /** Host-relative pointer position during a claimed drag. */
   onDragMove(screenX: number, screenY: number): void
   /** The claimed drag was released here, meaning to do whatever it was
@@ -175,6 +184,7 @@ export function attachInput(
   // decided.
   let downAdditive = false
   let downExtend = false
+  let downTouch = false
   const activePointers = new Map<number, { x: number; y: number }>()
   let pinchDistance = 0
   let pinchMid = { x: 0, y: 0 }
@@ -261,6 +271,7 @@ export function attachInput(
     downTarget = event.target
     downAdditive = event.ctrlKey || event.metaKey
     downExtend = event.shiftKey
+    downTouch = event.pointerType === 'touch'
     moveSamples = [{ t: performance.now(), x: event.clientX, y: event.clientY }]
   }
 
@@ -321,7 +332,7 @@ export function attachInput(
     // emits a move or two under the finger, a trackpad always does.
     if (travelled <= DRAG_THRESHOLD_PX) return
     const from = localPoint({ clientX: downX, clientY: downY })
-    if (callbacks.onDragStart(from.x, from.y, downTarget)) {
+    if (callbacks.onDragStart(from.x, from.y, downTarget, downAdditive || downTouch)) {
       claimed = true
       const point = localPoint(event)
       callbacks.onDragMove(point.x, point.y)
@@ -417,6 +428,12 @@ export function attachInput(
     }
   }
 
+  // Only for a primary press that is already down: a right-click never gets
+  // past `onPointerDown`, so its menu is untouched.
+  const onContextMenu = (event: MouseEvent): void => {
+    if (dragging && downAdditive && event.ctrlKey && callbacks.holdsMenu()) event.preventDefault()
+  }
+
   const onWheel = (event: WheelEvent): void => {
     // A pinch on a trackpad arrives as ctrl+wheel; a scrolling chart has a
     // fixed zoom, so that is neither a scroll nor a zoom — but it is still
@@ -479,6 +496,7 @@ export function attachInput(
   // On `window`, so Escape reaches a drag whatever has focus — a drag is a
   // pointer gesture and the viewer has no reason to have focused the chart.
   window.addEventListener('keydown', onKeyDown)
+  host.addEventListener('contextmenu', onContextMenu)
   host.addEventListener('wheel', onWheel, { passive: false })
   host.addEventListener('pointermove', onHoverMove)
   host.addEventListener('pointerleave', onHoverLeave)
@@ -491,6 +509,7 @@ export function attachInput(
     window.removeEventListener('pointerup', onPointerUp)
     window.removeEventListener('pointercancel', onPointerCancel)
     window.removeEventListener('keydown', onKeyDown)
+    host.removeEventListener('contextmenu', onContextMenu)
     host.removeEventListener('wheel', onWheel)
     host.removeEventListener('pointermove', onHoverMove)
     host.removeEventListener('pointerleave', onHoverLeave)

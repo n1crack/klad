@@ -63,7 +63,7 @@ function themeOf(snapshot: ConfigSnapshot): Partial<Theme> {
  */
 /** Whether the snippet should carry a `nodeDrop` handler — see `dropHandler`. */
 function hasDrop(snapshot: ConfigSnapshot): boolean {
-  return optionsForLayout(snapshot.example, snapshot.layout).dragAndDrop === true
+  return Boolean(optionsForLayout(snapshot.example, snapshot.layout).dragAndDrop)
 }
 
 /**

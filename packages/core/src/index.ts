@@ -512,20 +512,6 @@ export interface Options {
    */
   loadChildren?: (item: NodeData) => NodeData[] | Promise<NodeData[]>
   /**
-   * Drag a node — or the whole selection, if the node is in one — onto a new
-   * parent, or between two siblings.
-   *
-   * Off by default: a chart is as often a read-only picture as an editor, and
-   * a drag that silently restructures someone's org is a worse default than
-   * one that pans. When on, dragging a node stops panning the camera; dragging
-   * the background still does.
-   *
-   * The move is reported through `nodeDrop` before it is applied, and refusing
-   * it there is how you veto one. Drops that would make a cycle — onto the
-   * dragged node itself, or anything inside it — are refused by the chart and
-   * never reach the event.
-   */
-  /**
    * How many edits `undo` can walk back. `false` turns history off entirely;
    * omitted, it is `DEFAULT_HISTORY` (100).
    *
@@ -621,7 +607,27 @@ export interface Options {
    * are shown as they are, whatever is under the pointer.
    */
   linkHover?: boolean
-  dragAndDrop?: boolean
+  /**
+   * Drag a node — or the whole selection, if the node is in one — onto a new
+   * parent, between two siblings, or into the room inside a `group`'s box,
+   * which puts it under the node the group starts at.
+   *
+   * Off by default: a chart is as often a read-only picture as an editor, and
+   * a drag that silently restructures someone's org is a worse default than
+   * one that pans. When on, dragging a node stops panning the camera; dragging
+   * the background still does.
+   *
+   * `'modifier'` moves a node only when Ctrl or ⌘ is down as the drag starts,
+   * so a plain drag pans wherever it begins. For a chart that is looked at far
+   * more than it is edited. A finger has no key to hold, so on touch it is the
+   * same as `true`.
+   *
+   * The move is reported through `nodeDrop` before it is applied, and refusing
+   * it there is how you veto one. Drops that would make a cycle — onto the
+   * dragged node itself, or anything inside it — are refused by the chart and
+   * never reach the event.
+   */
+  dragAndDrop?: boolean | 'modifier'
   /**
    * Your rule on whether a move is allowed. `true` to permit it; omitted,
    * everything the chart itself considers legal is permitted.
@@ -2493,6 +2499,54 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     return allowed
   }
 
+  /** The group boxes at rest, for a drag to aim at. Laid out again here, the
+   * way an export does, because a worker's layout does not send them over;
+   * once per layout a drag sees, not once per move. */
+  let dragGroups: { of: Float64Array; groups: ExportData['groups'] } | null = null
+
+  /** The node whose group `source` is in — itself, when it starts one — or -1. */
+  const groupHeadOf = (source: number): number => {
+    let i = source
+    while (i !== -1 && (groupTitles?.[i] ?? null) === null) i = tree.parent[i]!
+    return i
+  }
+
+  /**
+   * The head of the group whose box is under this point, for a drop in the
+   * room between its cards; -1 when there is none to drop into.
+   *
+   * Letting go inside the group a node is already in is not a move. Taking it
+   * as one would send it to the end of the row, or out from under its manager,
+   * for somebody who only put it back down.
+   */
+  const groupDropAt = (worldX: number, worldY: number): number => {
+    // Mid-transition the boxes on screen are not the ones at rest.
+    if (dragMask === null || groupTitles === null || chartHost.transitioning) return -1
+    if (dragGroups === null || dragGroups.of !== boxes) {
+      dragGroups = { of: boxes, groups: buildExportData().groups }
+    }
+    const { groups } = dragGroups
+    if (groups == null) return -1
+    let slot = -1
+    // Slots are in preorder, so the last hit is the innermost box.
+    for (let s = 0; s < groups.count; s++) {
+      const o = s * 4
+      const x = groups.boxes[o]!
+      const y = groups.boxes[o + 1]!
+      if (worldX < x || worldX > x + groups.boxes[o + 2]!) continue
+      if (worldY < y || worldY > y + groups.boxes[o + 3]!) continue
+      slot = s
+    }
+    if (slot === -1) return -1
+    const head = visibleToSource[groups.slotOf.indexOf(slot)] ?? -1
+    if (head === -1 || dragMask[head] === 1) return -1
+    const stays = dragIds.every((id) => {
+      const at = tree.idToIndex.get(id)
+      return at === undefined || groupHeadOf(tree.parent[at]!) === head
+    })
+    return stays ? -1 : head
+  }
+
   const setDragCursor = (cursor: string): void => {
     host.style.cursor = cursor
     canvas.style.cursor = cursor
@@ -2512,6 +2566,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     dragIds = []
     dragMask = null
     dragUnloaded = undefined
+    dragGroups = null
     // Keyed by target index, and the next gesture may well start over the
     // same node with a different selection in hand.
     ruleCache = null
@@ -4220,6 +4275,9 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     screenY: number
     fromCentre: { x: number; y: number }
     opening: boolean
+    /** Re-armed by `refresh()` while its node was already being held: the pin
+     * is the one it had, not wherever the node got to before the promotion. */
+    held?: boolean
   } | null = null
 
   /**
@@ -4491,14 +4549,25 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         // same either way.
         const liveBox = interpolatedBoxOfSource(anchor.source)
         const pin = liveBox === null ? null : boxCentre(liveBox)
+        const startedAt = chartHost.transitionStartedAt ?? now
+        // A node that was held already goes back to the pin it had: it was
+        // moving when `refresh()` re-aimed it, so "where it is" has slipped by
+        // however far it got since. Where the engine started it from is then
+        // read back off the same curve, so the hold is exact from here on.
+        const live = anchor.held === true && pin !== null && toBox !== null ? pin : null
+        let fromCentre = anchor.fromCentre
+        if (live !== null) {
+          const t = transitionAnchorProgress(startedAt, now, anchor.opening)
+          fromCentre = t < 1 ? lerpPoint(boxCentre(toBox!), live, 1 / (1 - t)) : live
+        }
         cameraAnchor =
           toBox === null
             ? null
             : {
                 source: anchor.source,
-                screenX: pin === null ? anchor.screenX : pin.x * camera.k + camera.x,
-                screenY: pin === null ? anchor.screenY : pin.y * camera.k + camera.y,
-                fromCentre: anchor.fromCentre,
+                screenX: pin === null || live !== null ? anchor.screenX : pin.x * camera.k + camera.x,
+                screenY: pin === null || live !== null ? anchor.screenY : pin.y * camera.k + camera.y,
+                fromCentre,
                 toCentre: boxCentre(toBox),
                 opening: anchor.opening,
                 // The ENGINE's own origin for the transition this anchor
@@ -4513,7 +4582,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
                 // engine reports no transition at all (animation disabled, or
                 // it already finished within this same frame), where the
                 // anchor resolves at `t = 1` immediately anyway.
-                startedAt: chartHost.transitionStartedAt ?? now,
+                startedAt,
               }
         // Only the frame that ESTABLISHES an anchor applies it here; every
         // later frame advances it before `render()` instead (see the call at
@@ -5447,8 +5516,9 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     onRelease(vx, vy) {
       startMomentum(vx, vy)
     },
-    onDragStart(screenX, screenY) {
-      if (currentOptions.dragAndDrop !== true) return false
+    onDragStart(screenX, screenY, _target, withKey) {
+      const dnd = currentOptions.dragAndDrop
+      if (dnd !== true && !(dnd === 'modifier' && withKey)) return false
       const world = screenToWorld(camera, screenX, screenY)
       // The synchronous mirror, not `chartHost.hitTest` — that returns a
       // promise in worker mode, and by the time it resolved the gesture would
@@ -5498,7 +5568,11 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       const world = screenToWorld(camera, screenX, screenY)
       const index = hitTestLocal(world.x, world.y)
       if (index === -1 || dragMask === null) {
-        setDropTarget(-1, 'into', true)
+        // No card here, but perhaps the room round them: a box is the group,
+        // so anywhere in it means "into this group". No spring — opening the
+        // box under the pointer would resize the thing being aimed at.
+        const head = groupDropAt(world.x, world.y)
+        setDropTarget(head, 'into', head === -1 || ruleAllows(head, 'into'))
         cancelSpring()
         return
       }
@@ -5554,6 +5628,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       if (!landed) return
       emitDrop(ids, target, mode)
     },
+    holdsMenu: () => currentOptions.dragAndDrop === 'modifier',
     onDragCancel() {
       teardownDrag()
       // Escape means "none of this happened", and a folder that sprang open
@@ -6118,6 +6193,26 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         scheduleFrame()
         return
       }
+      // A refresh in the middle of a move — re-reading `group` right after a
+      // drop, say — aims the move at the new answers instead of cutting it
+      // short: the boxes carry on from where they are drawn, and whatever node
+      // was being held still stays held.
+      const held = pendingAnchor ?? cameraAnchor
+      const moving = chartHost.transitioning || pendingAnchor !== null
+      const opening = held?.opening ?? true
+      if (moving) {
+        if (pendingAnchor !== null) pendingAnchor = { ...pendingAnchor }
+        else if (cameraAnchor !== null) {
+          const { source, screenX, screenY } = cameraAnchor
+          const hold = captureHold(source, { x: screenX, y: screenY })
+          pendingAnchor =
+            hold === null
+              ? null
+              : { source, screenX, screenY, fromCentre: hold.fromCentre, opening, held: true }
+          cameraAnchor = null
+        }
+        chartHost.animateNextLayout(null, opening)
+      }
       applyData(false)
       // `setData` clears highlight — it holds source indices, which a genuine
       // data swap invalidates. A refresh is not a data swap, so what the
@@ -6473,7 +6568,8 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
      */
     onMove(id, to) {
       if (to === null) return 'cancelled'
-      if (currentOptions.dragAndDrop !== true) return 'refused'
+      // Either way of turning it on: `'modifier'` is about the pointer.
+      if (!currentOptions.dragAndDrop) return 'refused'
       const from = tree.idToIndex.get(id)
       const target = tree.idToIndex.get(to)
       if (from === undefined || target === undefined) return 'refused'

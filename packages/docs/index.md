@@ -30,16 +30,16 @@ hero:
 
 ## Theo is moving to Engineering
 
-Drag Theo Park onto Kenji Tanaka. The card changes department, the boxes resize around it, and there is now one change to save. Then try it on Ines, who runs Design: department heads can't be moved here, and the chart says so before you let go.
+Hold ⌘ or Ctrl and drag Theo Park into the Engineering box. The card changes department, both boxes resize around it, and there is now one change to save. Then try it on Ines, who runs Design: department heads can't be moved here.
 
 <Demo example="company" title="An org chart of a thirty-person company with buttons for departments, dotted lines, team columns and direction" :height="620" />
 
-<p class="home-note">Click a card to open its team. ⌘ or Ctrl with the wheel zooms.</p>
+<p class="home-note">Click a card to open its team. A plain drag moves the chart, not the people; on a phone, where there is no key to hold, drag a card directly. ⌘ or Ctrl with the wheel zooms.</p>
 
 ```ts
-dragAndDrop: true,
+dragAndDrop: 'modifier', // ⌘ or Ctrl moves a card, a plain drag pans
 canMove: ({ items, parentId }) => parentId !== 'ceo' && !items.some((person) => person.isHead),
-group: (person) => (person.id === 'ceo' ? null : { title: person.department, fill: tint(person) }),
+group: (person) => (person.isHead ? { title: person.department, fill: tint(person) } : null),
 stack: true, // the "Team columns" button
 ```
 
@@ -120,11 +120,11 @@ pinChildren: (person) =>
 
 ## The shop has a `parent_id` column
 
-Those rows are the input; there is no nested JSON to build. Open _Cookware_ and its subcategories are fetched at that moment. Drag _Knives_ into _Garden_: `nodeDrop` fires before the move, so your server can still say no.
+Those rows are the input; there is no nested JSON to build. Open _Cookware_ and its subcategories are fetched at that moment. Drag _Knives_ into _Garden_ with ⌘ or Ctrl held: `nodeDrop` fires before the move, so your server can still say no.
 
 ```ts
 layout: 'file',
-dragAndDrop: true,
+dragAndDrop: 'modifier',
 mayHaveChildren: (row) => row.has_children,
 loadChildren: (row) =>
   fetch(`/api/categories/${row.id}/children`)

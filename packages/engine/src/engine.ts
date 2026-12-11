@@ -3048,9 +3048,11 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       // one's — tweening against them would blend unrelated nodes' positions
       // together. Drop any in-flight transition immediately (not just skip
       // starting a new one) so nothing keeps drawing a ghost from data that
-      // no longer exists.
+      // no longer exists. A move keeps it: the relayout coming next starts
+      // every node from where this one is drawing it, and without it they
+      // would start from where they were heading instead — a jump.
       pendingTransition = false
-      transition = null
+      if (!armedMove) transition = null
       // ...unless the caller has told us this replacement is a MOVE, in which
       // case the two index spaces DO share meaning, through the remap they
       // handed over — see `animateNextLayout`. Consumed here rather than left
@@ -3060,8 +3062,11 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       // caller that does not use them is unaffected.
       if (keep !== undefined) filterKeep = keep === null ? null : Uint8Array.from(keep)
       if (hide !== undefined) overflowHide = hide === null ? null : Uint8Array.from(hide)
+      // A second move before the first was laid out, in the same index space
+      // (`null`): what is on screen is still the tree before the first one, so
+      // its remap is the one that describes it.
+      pendingRemap = armedRemap ?? (armedMove && pendingMove ? pendingRemap : null)
       pendingMove = armedMove
-      pendingRemap = armedRemap
       if (armedMove) pendingTransitionOpening = armedOpening
       armedMove = false
       armedRemap = null
