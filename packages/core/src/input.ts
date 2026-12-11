@@ -124,7 +124,9 @@ const HOLD_SLOP_PX = 8
  */
 const isSelectable = (target: EventTarget | null): boolean =>
   target instanceof Element &&
-  /^(text|all|contain)$/.test(getComputedStyle(target).getPropertyValue('-webkit-user-select'))
+  // A field's text always is, whatever the browser answers for it.
+  (target.closest('input, textarea, [contenteditable]') !== null ||
+    /^(text|all|contain)$/.test(getComputedStyle(target).getPropertyValue('-webkit-user-select')))
 
 /**
  * Translates pointer, wheel, and pinch gestures into camera changes.
