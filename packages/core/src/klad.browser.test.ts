@@ -3525,9 +3525,37 @@ describe('drag and drop', () => {
 
     // The overlay, minimap and drag ghost are absolutely positioned inside it,
     // so it has to be a containing block one way or another.
-    expect(getComputedStyle(el).position).toBe('relative')
+    expect(document.querySelector<HTMLElement>('.klad-overlay')!.getBoundingClientRect()).toEqual(
+      el.getBoundingClientRect(),
+    )
     chart.destroy()
     el.remove()
+  })
+
+  it('gives way to a stylesheet that arrives after the chart', async () => {
+    // Safari runs a module script before the page's CSS has loaded, so the host
+    // looks unpositioned when the chart is made.
+    const parent = document.createElement('div')
+    parent.style.cssText = 'position: relative; width: 800px; height: 600px'
+    document.body.appendChild(parent)
+    const el = document.createElement('div')
+    el.className = 'fills-parent-late'
+    parent.appendChild(el)
+    const chart = createKlad(el, { data: DATA, nodeSize: { w: 120, h: 48 }, worker: false })
+    await nextFrame()
+
+    const style = document.createElement('style')
+    style.textContent = '.fills-parent-late { position: absolute; inset: 0; }'
+    document.head.appendChild(style)
+    await nextFrame()
+    await settle()
+
+    expect(getComputedStyle(el).position).toBe('absolute')
+    expect(el.getBoundingClientRect().height).toBe(600)
+    expect(el.querySelector('canvas')!.getBoundingClientRect().height).toBe(600)
+    chart.destroy()
+    parent.remove()
+    style.remove()
   })
 
   describe('a rule of your own on a move', () => {

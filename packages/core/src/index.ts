@@ -1639,8 +1639,14 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   // the rule was not overridden, it was silently defeated: the element
   // collapsed to its content height, the canvas sized itself to that, and the
   // minimap anchored to the bottom of a chart that ended halfway up the page.
+  //
+  // And `contain`, not `position`, when there is none, because the stylesheet may
+  // not be here yet: Safari runs a module script before the page's CSS has
+  // loaded. An inline `relative` written then would defeat the rule on arrival,
+  // as above; layout containment makes a containing block just the same and
+  // leaves `position` to whoever sets it later.
   const positioned = host.isConnected ? getComputedStyle(host).position : host.style.position
-  if (positioned === '' || positioned === 'static') host.style.position = 'relative'
+  if (positioned === '' || positioned === 'static') host.style.contain = 'layout'
   host.style.overflow = 'hidden'
 
   const canvas = document.createElement('canvas')
