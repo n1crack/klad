@@ -115,7 +115,7 @@
    page's demo, without the tabs: one page, one example. */
 .vp-doc .demo-frame {
   margin: 1.5rem 0 2rem;
-  height: 460px;
+  height: var(--demo-height, 460px);
   border: 1px solid var(--vp-c-divider);
   border-radius: 14px;
   overflow: hidden;
@@ -131,6 +131,57 @@
   .vp-doc .demo-frame {
     height: 340px;
   }
+}
+
+/* ---------------------------------------------------------------------------
+ * The home page: one large chart under the hero, then a row per situation
+ * with the words and the code on the left and the chart they produce beside
+ * them. Stacked on anything narrower than both columns need.
+ * ------------------------------------------------------------------------ */
+.vp-doc .home-lead {
+  margin-top: 3rem;
+}
+.vp-doc .home-lead .demo-frame {
+  margin: 1rem 0 0.75rem;
+}
+.vp-doc .home-note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--vp-c-text-2);
+}
+.vp-doc .home-lead h2,
+.vp-doc .home-case h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-wrap: balance;
+}
+.vp-doc .home-lead > p {
+  max-width: 68ch;
+}
+.vp-doc .home-case {
+  margin-top: 5rem;
+}
+.vp-doc .home-case .demo-frame {
+  margin: 1rem 0 0;
+}
+/* Grid items are as wide as their longest code line unless told otherwise. */
+.vp-doc .home-case > * {
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .vp-doc .home-case {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    gap: 2.5rem;
+    align-items: center;
+  }
+  .vp-doc .home-case .demo-frame {
+    margin: 0;
+  }
+}
+.vp-doc .home-case div[class*='language-'] {
+  margin-bottom: 0;
 }
 
 /* VitePress hides the footer on any page with a sidebar, which is nearly every

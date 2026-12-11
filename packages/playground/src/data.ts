@@ -1,7 +1,6 @@
 import {
   DEFAULT_THEME,
   type LayoutName,
-  type Link,
   type MinimapPosition,
   type NodePlace,
   type Options,
@@ -9,6 +8,22 @@ import {
 } from '@klad/core'
 import { baseTheme, chartTokens, silhouetteColour, type ThemeMode } from './theme.js'
 import { DATA_STATE, HUGE_ORG, forDataState } from './worst-case.js'
+import {
+  BRACKET_DATA,
+  CATEGORY_ROOTS,
+  COMPANY_DATA,
+  COMPANY_PALETTE,
+  MATRIX_LINKS,
+  SERVICE_DATA,
+  champions,
+  companyCanMove,
+  companyColour,
+  companyDepartment,
+  companyGroup,
+  companyLinks,
+  fetchCategories,
+  isAffected,
+} from './scenarios.js'
 
 export type { LayoutName, MinimapPosition } from '@klad/core'
 
@@ -307,6 +322,9 @@ const SLOT_OPEN_AT_START = new Set(['ceo', 'n0', 'n1', 'n4'])
  * colours. The root itself has no branch and takes `null`.
  */
 export function slotBranchColour(data: NodeItem[], id: string): string | null {
+  // The company's people change department when they are dragged, so theirs is
+  // looked up where that is kept rather than cached off the starting data.
+  if (companyDepartment(id) !== null && data === COMPANY_DATA) return companyColour(id)
   let colours = BRANCH_COLOURS.get(data)
   if (colours === undefined) {
     colours = branchColours(data)
@@ -631,6 +649,8 @@ export type NodeContentKind =
   | 'accordion'
   | 'actions'
   | 'slot'
+  | 'service'
+  | 'match'
   | 'none'
 
 export interface Example {
@@ -707,6 +727,13 @@ export interface Example {
    * a screenshot cannot show.
    */
   editControl?: boolean
+  /**
+   * Shows the company's own switches (departments, dotted lines, columns,
+   * direction), a search box, and what has been moved so far.
+   */
+  companyControl?: boolean
+  /** Shows the buttons that take a service down. */
+  outageControl?: boolean
   /**
    * Lights the path from the root to whatever the pointer is over, using
    * `highlight` + `pathTo` — see each demo's `nodeHover` wiring. Per-example
@@ -827,55 +854,6 @@ export function rememberDepartment(id: string, department: Department): void {
 export function departmentOf(id: string): Department | null {
   return ORG_DEPARTMENT.get(id) ?? null
 }
-
-/**
- * The Dotted lines example's links: the first few people below the department
- * heads, each also answering to the head of the NEXT department along. Worked
- * out from the data rather than written as ids, so it holds whatever size the
- * org is built at — and an id the data does not have is skipped by the chart
- * anyway, which is what keeps the empty data state quiet.
- */
-const LINK_LOOKS: Array<Pick<Link, 'label' | 'arrow' | 'color'>> = [
-  // The theme's own link colour — the Link colour control changes this one.
-  { label: 'Dotted line', arrow: 'end' },
-  // Colours of their own, which the theme leaves alone.
-  { label: 'On loan', color: '#14b8a6' },
-  { label: 'Mentor', arrow: 'both', color: '#ec4899' },
-]
-
-const DOTTED_LINES: Link[] = (() => {
-  const heads = SHARED_DATA.filter((item) => item.parentId === 'ceo')
-  const links: Link[] = []
-  const used = new Set<unknown>()
-  for (const item of SHARED_DATA) {
-    if (links.length === 3) break
-    if (item.parentId === undefined || item.parentId === 'ceo' || used.has(item.department)) continue
-    const own = heads.findIndex((head) => head.department === item.department)
-    const other = heads[(own + 1) % heads.length]
-    if (own === -1 || other === undefined || other.department === item.department) continue
-    used.add(item.department)
-    // One of each look, so the example shows what a link can carry: a label
-    // and an arrow at the manager, a label alone, and both ends pointed.
-    const look = LINK_LOOKS[links.length % LINK_LOOKS.length]!
-    links.push({ from: String(item.id), to: String(other.id), ...look })
-  }
-  // And one across a row: the last of one department's third row and the
-  // first of the next's, neighbours the link bridges through the gap above.
-  const parentOf = new Map<string, string>()
-  for (const item of SHARED_DATA) if (item.parentId != null) parentOf.set(item.id, item.parentId)
-  const depthOf = (id: string): number => {
-    let depth = 0
-    for (let at = parentOf.get(id); at !== undefined; at = parentOf.get(at)) depth++
-    return depth
-  }
-  const third = SHARED_DATA.filter((item) => depthOf(item.id) === 3)
-  const mentor = third.findLast((item) => item.department === heads[0]?.department)
-  const mentee = third.find((item) => item.department === heads[1]?.department)
-  if (mentor !== undefined && mentee !== undefined) {
-    links.push({ from: String(mentor.id), to: String(mentee.id), ...LINK_LOOKS[2]! })
-  }
-  return links
-})()
 
 /** Big enough that finding somebody by eye is not an option, which is the
  * situation a filter is for. */
@@ -1215,7 +1193,7 @@ export function toggleWatching(id: string, next: boolean, keep?: string): void {
 }
 
 function buildWideTree(): NodeItem[] {
-  const rows: NodeItem[] = [{ id: 'org', name: 'Everyone', kind: 'folder' }]
+  const rows: NodeItem[] = [{ id: 'org', name: 'Retail stores', title: '140 regions' }]
   const hash = (s: string): number => {
     let h = 2166136261
     for (let i = 0; i < s.length; i++) {
@@ -1227,7 +1205,7 @@ function buildWideTree(): NodeItem[] {
   // Deterministic per id, so the same node reads the same on every reload —
   // which matters here because the example is about picking specific people
   // out of a crowd, and they have to stay the same people.
-  const name = (id: string): string => `Person ${hash(id) % 9973}`
+  const name = (id: string): string => personName(hash(id) % 9973)
   // Four levels of a hundred-odd, which is the shape this example is about —
   // and about four thousand nodes, which is not. An earlier version fanned out
   // to fifty-seven thousand and made the page crawl: the cap draws almost
@@ -1235,18 +1213,18 @@ function buildWideTree(): NodeItem[] {
   // whole array, so the size that matters here is the data's, not the chart's.
   for (let a = 0; a < 140; a++) {
     const l1 = `l1-${a}`
-    rows.push({ id: l1, parentId: 'org', name: name(l1), role: 'Director' })
+    rows.push({ id: l1, parentId: 'org', name: name(l1), title: 'Regional manager' })
     if (a >= 24) continue
     for (let b = 0; b < 110; b++) {
       const l2 = `l2-${a}-${b}`
-      rows.push({ id: l2, parentId: l1, name: name(l2), role: 'Lead' })
+      rows.push({ id: l2, parentId: l1, name: name(l2), title: 'Store manager' })
       if (a >= 6 || b >= 10) continue
       for (let c = 0; c < 100; c++) {
         rows.push({
           id: `l3-${a}-${b}-${c}`,
           parentId: l2,
           name: name(`l3-${a}-${b}-${c}`),
-          role: 'Engineer',
+          title: 'Sales assistant',
         })
       }
     }
@@ -1437,6 +1415,15 @@ export function rowFields(item: NodeItem, open: boolean): RowFields {
       secondary: kb <= 0 ? '' : kb < 1024 ? `${kb} KB` : `${(kb / 1024).toFixed(1)} MB`,
     }
   }
+  // A shop's categories: a name and how many products are under it.
+  if (item.products !== undefined) {
+    return {
+      icon: '',
+      iconColour: '',
+      primary: String(item.name ?? item.id),
+      secondary: formatCount(Number(item.products)),
+    }
+  }
   const department = (item.department as Department | undefined) ?? 'Executive'
   return {
     icon: initials(String(item.name ?? '')),
@@ -1507,6 +1494,116 @@ export function centreControlFor(layout: LayoutName): boolean {
 }
 
 export const EXAMPLES: Example[] = [
+  {
+    id: 'company',
+    name: 'A company',
+    description:
+      'One org chart with the parts that real ones need: departments boxed and coloured, second reporting lines drawn as links, teams as columns, and people you can drag to another team. Department heads stay put, because `canMove` says so. Move somebody and the count beside Undo is what `api.changes()` would send to your server.',
+    data: COMPANY_DATA,
+    options: {
+      nodeSize: { w: 164, h: 50 },
+      colourBranches: true,
+      toggleOnNodeClick: true,
+      spacing: { x: 18, y: 46 },
+      collapsedByDefault: (item) => !['ceo', 'eng', 'design'].includes(String(item.id)),
+      lodThresholds: { text: 0.12, overlay: 0.34 },
+      group: (item) => companyGroup(String(item.id)),
+      links: companyLinks,
+      linkHover: true,
+      dragAndDrop: true,
+      canMove: ({ items, parentId }) =>
+        companyCanMove(
+          items.map((item) => String(item.id)),
+          parentId,
+        ),
+      theme: {
+        palette: [...COMPANY_PALETTE],
+        gridDot: 'rgba(128, 132, 148, 0.22)',
+        gridSpacing: 26,
+        gridDotSize: 1,
+        edgeBranchColours: true,
+        nodeBranchColours: false,
+        edgeWidth: 1.5,
+        edgeCornerRadius: 14,
+        edgeHighlightWidth: 2.5,
+        edgeHighlightGlow: 2,
+        edgeHighlightRecolours: false,
+        hiddenMark: false,
+        cornerRadius: 25,
+        nodeStroke: 'transparent',
+        highlightFill: 'transparent',
+        highlightStroke: 'transparent',
+      },
+    },
+    source: {
+      collapsedByDefault: '(item, at) => at.depth > 1',
+      group:
+        '(item, at) =>\n    at.depth === 0 ? null : { title: item.department, fill: `${colours[item.department]}14` }',
+      canMove:
+        "({ items, parentId }) =>\n    // Heads keep their department; nobody lands beside them.\n    parentId !== 'ceo' && items.every((item) => item.parentId !== 'ceo')",
+    },
+    modeTheme: { light: { nodeFill: '#ffffff' }, dark: { nodeFill: '#26272c' } },
+    content: 'slot',
+    hoverTrail: true,
+    companyControl: true,
+  },
+  {
+    id: 'services',
+    name: 'Service map',
+    description:
+      'What a checkout page calls, and what those call in turn. Take one service down and the moving line is the way its errors reach the customer. The chart redraws every frame only while something is flowing.',
+    data: SERVICE_DATA,
+    options: {
+      orientation: 'lr',
+      nodeSize: { w: 172, h: 46 },
+      spacing: { x: 44, y: 14 },
+      edgeFlow: (_parent, child) => isAffected(String(child.id)),
+      theme: { edgeFlowStroke: '#dc2626', edgeCornerRadius: 8, cornerRadius: 8 },
+    },
+    source: { edgeFlow: '(parent, child) => failing.has(child.id) // your own Set' },
+    content: 'service',
+    outageControl: true,
+  },
+  {
+    id: 'catalogue',
+    name: 'Shop categories',
+    description:
+      'A `parent_id` table as an editable list. The page has the first two levels; open Cookware or Bulbs and its subcategories are fetched. Drag a category onto another to move it, or between two to reorder.',
+    data: CATEGORY_ROOTS,
+    options: {
+      layout: 'file',
+      dragAndDrop: true,
+      selection: true,
+      keyboardEditing: true,
+      collapsedByDefault: (item) => !['Kitchen', 'Lighting'].includes(String(item.id)),
+      mayHaveChildren: (item) => item.more === true,
+      loadChildren: (item) => fetchCategories(item),
+    },
+    source: {
+      mayHaveChildren: '(item) => item.has_children',
+      loadChildren: '(item) => fetch(`/api/categories/${item.id}/children`).then((r) => r.json())',
+    },
+    content: 'row',
+    dropControl: true,
+  },
+  {
+    id: 'bracket',
+    name: 'Knockout bracket',
+    description:
+      'The 2022 World Cup from the round of sixteen. A bracket is a tree read backwards: the final is the root, every match’s parent is the one its winner played next, and `orientation: "rl"` puts the final on the right. The moving line is Argentina’s.',
+    data: BRACKET_DATA,
+    options: {
+      orientation: 'rl',
+      nodeSize: { w: 164, h: 58 },
+      spacing: { x: 40, y: 12 },
+      edgeFlow: (_parent, child) => champions(child),
+      theme: { edgeFlowStroke: '#3b9ad9', cornerRadius: 8 },
+    },
+    source: {
+      edgeFlow: "(parent, child) => child.home === 'Argentina' || child.away === 'Argentina'",
+    },
+    content: 'match',
+  },
   {
     id: 'basic',
     name: 'Basic',
@@ -1841,9 +1938,15 @@ export const EXAMPLES: Example[] = [
     id: 'links',
     name: 'Dotted lines',
     description:
-      'The dashed lines are links \u2014 a second line between two people that the tree itself does not draw: here, people who also answer to the head of another division. Each can carry a label on its middle, an arrow at either end and a colour of its own. They take no part in the layout; every card still sits under its one manager. Point at a card and its own links stand out while the rest fade. Collapse a department and its links are drawn to the department instead, so the relationship stays on screen whatever is open; several that land on the same two cards are drawn as one, with every label on it.',
-    data: SHARED_DATA,
-    options: { nodeSize: { w: 200, h: 72 }, links: DOTTED_LINES, linkHover: true },
+      'The dashed lines are links \u2014 a second line between two people that the tree itself does not draw: here, a sales engineer who also answers to the platform team, a designer working with Apps, and a mentor in another department. Each can carry a label on its middle, an arrow at either end and a colour of its own. They take no part in the layout; every card still sits under its one manager. Point at a card and its own links stand out while the rest fade. Collapse a department and its links are drawn to the department instead, so the relationship stays on screen whatever is open; several that land on the same two cards are drawn as one, with every label on it.',
+    data: COMPANY_DATA,
+    options: {
+      nodeSize: { w: 158, h: 56 },
+      links: MATRIX_LINKS,
+      linkHover: true,
+      // Open along the branches the links reach into; the rest a click away.
+      collapsedByDefault: (item) => !['ceo', 'eng', 'apps', 'sales', 'emea'].includes(String(item.id)),
+    },
     content: 'card',
   },
   {

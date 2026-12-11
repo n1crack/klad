@@ -3,90 +3,111 @@ title: Nested category tree for Vue, React and JavaScript
 description: 'Render and edit nested categories, such as product categories, menus and taxonomies, straight from a parent_id table. Drag and drop to reorder, lazy-load subcategories, and filter, in Vue, React or plain JavaScript.'
 ---
 
-<script setup>
-import { withBase } from 'vitepress'
-// Busts the frame's cached playground HTML on every playground build: see
-// `playgroundBuild` in .vitepress/config.ts.
-const playgroundBuild = __PLAYGROUND_BUILD__
-</script>
-
 # Nested category tree
 
-Product categories, a menu, a taxonomy, a chart of accounts: these are usually
-stored as a table with a `parent_id` column, an _adjacency list_. Klad takes
-those rows as they are and draws a category tree. People can browse it, search
-it and reorganize it with drag and drop, and you do not need to build a
-recursive component or a nested JSON structure.
+Product categories usually live in a table with a `parent_id` column. So do
+menus, help-centre topics and charts of accounts. Klad takes those rows as they
+are and gives the person who maintains them a list they can open, search and
+rearrange.
 
-<div class="demo-frame">
-  <iframe :src="withBase(`/playground/?example=drag-drop&embed=1&v=${playgroundBuild}`)" title="A tree whose nodes can be dragged to a new parent" loading="lazy" />
-</div>
+<Demo example="catalogue" title="Shop categories as an indented list with product counts" :height="480" />
 
-## From a `parent_id` table
+Only the first two levels were on the page when it loaded. Open _Cookware_ or
+_Bulbs_ and the rest is fetched.
+
+## From the table to the tree
 
 ```sql
-SELECT id, parent_id, name FROM categories;
+SELECT c.id, c.parent_id, c.name,
+       EXISTS (SELECT 1 FROM categories s WHERE s.parent_id = c.id) AS has_children
+FROM categories c;
 ```
 
 ```ts
 import { createKlad } from '@klad/core'
 
-const rows = await fetch('/api/categories').then((r) => r.json())
+const toNode = (row: CategoryRow) => ({
+  ...row,
+  id: String(row.id),
+  parentId: row.parent_id == null ? null : String(row.parent_id),
+})
 
 const chart = createKlad(document.getElementById('categories')!, {
-  data: rows.map((row) => ({
-    id: String(row.id),
-    parentId: row.parent_id == null ? null : String(row.parent_id),
-    name: row.name,
-  })),
-  layout: 'file', // an indented category list; 'tidy' for a top-down chart
+  data: rows.map(toNode),
+  layout: 'file',
   nodeSize: { w: 320, h: 30 },
   toggleOnNodeClick: true,
+  scroll: true,
   dragAndDrop: true,
-  label: (item) => String(item.name ?? ''),
 })
 ```
 
-Every category with no parent becomes a root, so a forest of top-level
-categories works as it is. The order inside each parent is the order of the
-rows.
+A category with no parent is a root, and there can be as many as you have
+departments in the shop. Siblings keep the order of the rows, so sort them in
+SQL.
 
-## Moving a category
+## Moving _Knives_ into _Garden_
 
-With `dragAndDrop: true`, dropping a category on another makes it a
-subcategory. Dropping it before or after another moves it among its siblings.
-The event fires **before** anything moves, so your server can still refuse:
+Drop a category on another to put it inside, or between two to change the
+order. `nodeDrop` fires before anything moves, which leaves time to ask the
+server:
 
 ```ts
 chart.on('nodeDrop', async (event) => {
   event.preventDefault()
-  const ok = await fetch('/api/categories/move', {
+  const response = await fetch('/api/categories/move', {
     method: 'POST',
     body: JSON.stringify({ ids: event.ids, parentId: event.parentId, index: event.index }),
-  }).then((r) => r.ok)
-  if (ok) chart.api.update(applyMove(rows, event)) // your own data update
+  })
+  if (response.ok) chart.api.move(event.ids, event.parentId, event.index)
 })
 ```
 
-A category can never be dropped into its own subcategories, so a move cannot
-create a cycle. See [Drag and drop](/guide/drag-and-drop) for drop modes,
-keyboard moves and multi-select.
+_Garden_ can't be dropped into _Garden / Tools_: the chart refuses a move that
+would make a category its own ancestor. Modes, keyboard moves and moving
+several at once are in [Drag and drop](/guide/drag-and-drop).
 
-## Large catalogues
+## Fetching a branch when it is opened
 
-- **Load subcategories on demand.** Send only the top level and fetch each
-  branch when it is opened. See [Children on demand](/guide/children-on-demand).
-- **Filter** to the matching categories and the parents above them.
-  See [Filtering](/guide/filtering).
-- **Cap categories with thousands of children.** See [Very wide levels](/guide/wide-levels).
-- **Subtree queries.** `chart.api.stats(id)` returns nested-set `lft` and `rgt`
-  bounds, so "is this category under that one" is a comparison rather than a
-  walk up the tree. See the [Chart API](/api/chart).
+```ts
+mayHaveChildren: (row) => row.has_children,
+loadChildren: (row) =>
+  fetch(`/api/categories/${row.id}/children`)
+    .then((r) => r.json())
+    .then((children) => children.map(toNode)),
+```
 
-## Your own row
+The arrow shows on every category that says it has children. The first click
+fetches them; after that they are kept. See
+[Children on demand](/guide/children-on-demand).
 
-Each category is your own Vue, React or DOM component, with a product count, a
-visibility toggle, an edit button or whatever you need. See [Node content](/guide/node-content).
-The same data also draws as a [tree view](/tree-view), an [org chart](/org-chart),
-or a [sunburst](/guide/layouts#sunburst) that sizes each category by its number
-of products.
+## Is this product under _Kitchen_?
+
+With a parent column that question is a walk up the tree. The chart numbers
+every node on the way in and again on the way out, so a category contains
+another when its pair of numbers surrounds the other's. The pairs are printed on
+these cards:
+
+<Demo example="bounds" title="A tree whose cards show their nested set bounds" :height="440" />
+
+```ts
+const kitchen = chart.api.stats('kitchen')!
+const pans = chart.api.stats('frying-pans')!
+
+kitchen.lft < pans.lft && pans.rgt < kitchen.rgt // true
+```
+
+If your database uses nested sets, these are the `lft` and `rgt` columns.
+
+## Where the products are
+
+The same rows drawn as a wheel show which categories carry the shop and which
+hold four products. Set `layout: 'sunburst'` and say what a category weighs:
+
+```ts
+layout: 'sunburst',
+weight: (category) => category.products,
+```
+
+There is a live wheel, with folder sizes instead of products, under
+[Sunburst](/guide/layouts#sunburst).

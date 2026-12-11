@@ -2820,6 +2820,118 @@ button.overflow-panel-row {
   max-width: 15rem;
 }
 
+/* A row of on/off switches for what one chart can show. */
+.surface-panel-bar {
+  max-width: calc(100% - 1.2rem);
+}
+
+.surface-panel-bar .select {
+  min-width: 0;
+  width: 9rem;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: color-mix(in srgb, var(--accent) 80%, canvastext);
+}
+
+/* The service map's card. State is said in words on the right as well as in
+   the dot, so it does not rest on telling red from green. */
+.service-card {
+  --state: #16a34a;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.7rem;
+  border: 1px solid var(--node-border);
+  border-radius: 8px;
+  background: var(--node-bg);
+  font-size: 0.75rem;
+}
+
+.service-card.is-degraded {
+  --state: #ea580c;
+  border-color: color-mix(in srgb, var(--state) 55%, var(--node-border));
+}
+
+.service-card.is-down {
+  --state: #dc2626;
+  border-color: var(--state);
+  background: color-mix(in srgb, var(--state) 10%, var(--node-bg));
+}
+
+.service-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--state);
+}
+
+.service-card > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.service-card strong,
+.service-card small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+
+.service-card small,
+.service-reading {
+  color: var(--text-muted);
+  font-size: 0.66rem;
+}
+
+.service-card:not(.is-ok) .service-reading {
+  color: light-dark(color-mix(in srgb, var(--state) 85%, black), color-mix(in srgb, var(--state) 65%, white));
+  font-weight: 600;
+}
+
+/* A match: two teams, two scores, the winner in full ink. */
+.match-card {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--node-border);
+  border-radius: 8px;
+  background: var(--node-bg);
+  font-size: 0.76rem;
+}
+
+.match-card > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.match-card > div + div {
+  border-top: 1px solid var(--node-border);
+}
+
+.match-card > .is-winner {
+  color: canvastext;
+  font-weight: 650;
+}
+
+.match-card span:last-child {
+  font-variant-numeric: tabular-nums;
+}
+
 /* The branch-and-view panel stacks instead of running along one line: it holds
    a picker and two buttons, and a single row of that is wider than the chart
    it floats over on anything but a desktop. */
@@ -3229,6 +3341,20 @@ html:has(#app[data-embed]) body {
      moved by half of an odd width lands between pixels and draws soft. */
   width: min(100%, 30rem);
   margin-inline: auto;
+}
+
+/* The pan lock shares a corner with the breadcrumb, which is the one a reader
+   of the page needs. */
+#app[data-embed] .surface-panel-corner {
+  display: none;
+}
+
+/* A strip of controls along the top gets a strip of its own, rather than
+   sitting on the root of the chart below it. */
+#app[data-embed]
+  .surface:has(> .surface-panel:not(.surface-panel-corner, .surface-panel-read, .surface-panel-stacked))
+  .surface-chart {
+  top: 3.4rem;
 }
 
 /* The way out of the frame and into the playground proper. Bottom-right,

@@ -25,6 +25,7 @@ import {
   type MinimapPosition,
   type NodeContentKind,
 } from './data.js'
+import { COMPANY_DATA, companyDepartment, matchSides, serviceFields } from './scenarios.js'
 import { createAccordionSlide, createDrill, createHoverTrail, goTo } from './demo-behaviour.js'
 import type { ThemeMode } from './theme.js'
 
@@ -239,7 +240,9 @@ function renderSlot(element: HTMLElement, context: NodeContext): void {
   }
   const item = context.item
   const department = (item.department as Department | undefined) ?? 'Executive'
-  const accent = slotBranchColour(SHARED_DATA, String(item.id))
+  const id = String(item.id)
+  const employer = companyDepartment(id)
+  const accent = slotBranchColour(employer === null ? SHARED_DATA : COMPANY_DATA, id)
   // Called on every frame the chart draws, for every card on screen, and on
   // almost every one of them nothing has changed. So nothing is written that
   // is already there: setting a custom property or a text node — even to
@@ -259,7 +262,7 @@ function renderSlot(element: HTMLElement, context: NodeContext): void {
   card.classList.toggle('is-root', context.depth === 0)
   setText(card.querySelector('.slot-more')!, formatCount(Number(item.headcount ?? 0)))
   setText(card.querySelector('.slot-icon')!, initials(String(item.name ?? '')))
-  setText(card.querySelector('.slot-kind')!, department)
+  setText(card.querySelector('.slot-kind')!, employer ?? department)
   setText(card.querySelector('.slot-role')!, String(item.title ?? ''))
   setText(card.querySelector('.slot-name')!, String(item.name ?? ''))
 }
@@ -267,6 +270,50 @@ function renderSlot(element: HTMLElement, context: NodeContext): void {
 /** Sets an element's text only when it differs — see `renderSlot`. */
 function setText(element: Element, text: string): void {
   if (element.textContent !== text) element.textContent = text
+}
+
+/** One service: its name, what it is, and how it is doing. */
+function renderService(element: HTMLElement, context: NodeContext): void {
+  let card = element.firstElementChild as HTMLDivElement | null
+  if (card === null) {
+    card = document.createElement('div')
+    card.className = 'service-card'
+    const text = document.createElement('div')
+    text.append(document.createElement('strong'), document.createElement('small'))
+    card.append(
+      Object.assign(document.createElement('span'), { className: 'service-dot' }),
+      text,
+      Object.assign(document.createElement('span'), { className: 'service-reading' }),
+    )
+    element.append(card)
+  }
+  const { state, reading } = serviceFields(context.item)
+  card.className = `service-card is-${state}`
+  setText(card.querySelector('strong')!, String(context.item.name))
+  setText(card.querySelector('small')!, String(context.item.kind))
+  setText(card.querySelector('.service-reading')!, reading)
+}
+
+/** One match: both teams, the score, the winner in bold. */
+function renderMatch(element: HTMLElement, context: NodeContext): void {
+  let card = element.firstElementChild as HTMLDivElement | null
+  if (card === null) {
+    card = document.createElement('div')
+    card.className = 'match-card'
+    for (let i = 0; i < 2; i++) {
+      const row = document.createElement('div')
+      row.append(document.createElement('span'), document.createElement('span'))
+      card.append(row)
+    }
+    element.append(card)
+  }
+  card.title = String(context.item.round)
+  matchSides(context.item).forEach((side, i) => {
+    const row = card.children[i]!
+    row.classList.toggle('is-winner', side.won)
+    setText(row.children[0]!, side.team)
+    setText(row.children[1]!, side.score)
+  })
 }
 
 /** Department-coloured accent + department and headcount badges. */
@@ -618,9 +665,14 @@ const RENDERERS: Record<NodeContentKind, RenderNode | null> = {
   monogram: renderMonogram,
   status: renderStatus,
   slot: renderSlot,
+  service: renderService,
+  match: renderMatch,
   photo: renderPhoto,
   none: null,
 }
+
+/** The furthest out a framed chart opens: below this the cards stop being text. */
+const EMBED_MIN_ZOOM = 0.66
 
 /** Imperative handle main.ts uses to drive the mounted vanilla chart's live controls. */
 export interface VanillaDemoHandle {
@@ -735,12 +787,18 @@ export function mountVanilla(
    *
    * It re-centres whenever the box changes, until the viewer touches the
    * chart. After that the camera is theirs and nothing here moves it.
+   *
+   * A frame on the documentation site is the same problem at a desktop width:
+   * 1:1 on the root cuts every card at both edges. There the chart is also
+   * zoomed out to fit, down to the size a card can still be read at, and
+   * centred on what is drawn when all of it fits.
    */
   let ownsCamera = true
   const releaseCamera = (): void => {
     ownsCamera = false
   }
-  if (window.innerWidth < 640) {
+  const embedded = new URLSearchParams(window.location.search).get('embed') === '1'
+  if (window.innerWidth < 640 || (embedded && layout === 'tidy')) {
     for (const type of ['pointerdown', 'wheel', 'keydown'] as const) {
       host.addEventListener(type, releaseCamera, { once: true, passive: true })
     }
@@ -775,6 +833,31 @@ export function mountVanilla(
               ? { x: 0.5, y: far }
               : { x: 0.5, y: near }
       const view = chart.api.getView()
+      if (embedded && layout === 'tidy') {
+        const { minX, minY, maxX, maxY } = state.bounds
+        const { k: was, x, y } = view.camera
+        const root = { x: (state.rootScreenCentre.x - x) / was, y: (state.rootScreenCentre.y - y) / was }
+        const pad = 28
+        const fits = Math.min((box.width - pad * 2) / (maxX - minX), (box.height - pad * 2) / (maxY - minY))
+        const k = Math.max(EMBED_MIN_ZOOM, Math.min(1, fits))
+        // Along each axis: the middle of the drawing if it fits there, else
+        // the root where the rule above puts it.
+        const place = (size: number, lo: number, hi: number, rootAt: number, share: number): number =>
+          (hi - lo) * k <= size - pad ? size / 2 - ((lo + hi) / 2) * k : size * share - rootAt * k
+        chart.api.setView({
+          ...view,
+          camera: {
+            k,
+            x: place(box.width, minX, maxX, root.x, at.x),
+            // Higher than the middle when it grows down, to leave room for
+            // the branches a viewer is about to open.
+            y:
+              place(box.height, minY, maxY, root.y, at.y) -
+              (orientation === 'tb' ? Math.max(0, (box.height - (maxY - minY) * k) / 4) : 0),
+          },
+        })
+        return
+      }
       chart.api.setView({
         ...view,
         camera: {

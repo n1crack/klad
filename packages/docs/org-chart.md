@@ -1,79 +1,122 @@
 ---
 title: Org chart library for Vue, React and JavaScript
-description: 'An interactive org chart (organizational chart) component for Vue 3, React and plain JavaScript. Renders thousands of employees on a canvas, with your own cards, search, drag-and-drop reparenting and export.'
+description: 'An interactive org chart (organizational chart) component for Vue 3, React and plain JavaScript: department boxes, dotted-line reports, drag-and-drop reorganizations with undo, and levels of hundreds of people.'
 ---
-
-<script setup>
-import { withBase } from 'vitepress'
-// Busts the frame's cached playground HTML on every playground build: see
-// `playgroundBuild` in .vitepress/config.ts.
-const playgroundBuild = __PLAYGROUND_BUILD__
-</script>
 
 # Org chart library for Vue, React and JavaScript
 
-Klad draws an organizational chart from the flat list of people you already
-have: every row has an `id` and the `id` of the person it reports to. It works
-in Vue 3, in React and with no framework at all. The same chart holds up at a
-team of twelve and at a company of twenty thousand.
+Drawing boxes with lines between them is the easy part of an org chart. The
+trouble starts with the person who has two managers, the store network with 110
+people on one level, and the reorganization that has to be tried out before
+anyone hears about it. This page is about those.
 
-<div class="demo-frame">
-  <iframe :src="withBase(`/playground/?example=slots&embed=1&v=${playgroundBuild}`)" title="An org chart of coloured cards you can pan, zoom and expand" loading="lazy" />
-</div>
+<Demo example="company" title="An org chart of a thirty-person company with buttons for departments, dotted lines, team columns and direction" :height="560" />
 
-## From an employee list to an org chart
+It runs on the list you already have. Each row is a person, with the `id` of
+whoever they report to:
 
 ```ts
 import { createKlad } from '@klad/core'
 
-createKlad(document.getElementById('chart')!, {
+const chart = createKlad(document.getElementById('chart')!, {
   data: [
-    { id: 'ceo', name: 'Jamie Fox', title: 'CEO' },
-    { id: 'cto', parentId: 'ceo', name: 'Amy Chen', title: 'CTO' },
-    { id: 'cfo', parentId: 'ceo', name: 'Priya Rao', title: 'CFO' },
-    { id: 'eng', parentId: 'cto', name: 'Lena Ortiz', title: 'Head of Engineering' },
+    { id: 'maya', name: 'Maya Okafor', title: 'Chief Executive' },
+    { id: 'kenji', parentId: 'maya', name: 'Kenji Tanaka', title: 'VP Engineering' },
+    { id: 'lena', parentId: 'kenji', name: 'Lena Novak', title: 'Platform Lead' },
   ],
   nodeSize: { w: 180, h: 64 },
-  label: (item) => String(item.name ?? ''),
 })
 ```
 
-You do not need to build a nested JSON tree first. The `{ id, parentId }` rows
-from your HR system, directory or database already have the right shape. For
-Vue and React the options are the same, passed to a `<Klad>` component. See
-[Getting started](/guide/getting-started).
+In Vue and React the same options go to a `<Klad>` component, and the card is a
+slot or a render prop. [Getting started](/guide/getting-started) has all three.
 
-## What an org chart needs
+## Trying out a reorganization
 
-- **Your own employee cards.** A photo, name, title, team or status, built as a
-  Vue slot, a React render prop or plain DOM. See [Node content](/guide/node-content).
-- **Very large organizations.** The chart is laid out and drawn on a canvas in
-  a Web Worker. Real DOM cards are created only for the people on screen, so a
-  big company does not slow the page down.
-- **Finding a person.** Search, `focus` the result, and highlight the
-  reporting line from the CEO down to that person. See [Navigating](/guide/navigating).
-- **Showing one department.** Filter to the matches and their managers, or
-  isolate a single branch. See [Filtering](/guide/filtering).
-- **Restructuring.** Turn on drag and drop to move a person or a whole team
-  under a new manager, and save each move to your server.
-  See [Drag and drop](/guide/drag-and-drop).
-- **Teams as columns.** List each team in a column or two under its manager,
-  the way a printed org chart does, instead of one long row of cards.
-  See [Teams as columns](/guide/layouts#teams-as-columns).
-- **Managers with hundreds of reports.** Cap a wide level and keep it readable.
-  See [Very wide levels](/guide/wide-levels).
-- **Loading on demand.** Fetch a department the first time someone opens it.
-  See [Children on demand](/guide/children-on-demand).
-- **Any direction.** Top-down, bottom-up or left-to-right, or a
-  [sunburst](/guide/layouts#sunburst) view of the whole company.
-- **Export.** Save the chart, or one branch of it, as SVG or PNG.
-  See [Export](/api/chart#export).
+Drag somebody onto a new manager and their whole team goes along. The rule
+about who may move where is yours, and it is asked while the card is still in
+the air, so a forbidden target turns red before the drop.
 
-## Try it
+In this chart people can only move within their own department. Drag someone
+across and watch it refuse; then make a few legal moves and press **Send**.
 
-The [playground](https://klad.ozdemir.be/playground/) has the org chart with several card styles
-(avatars, photos, status badges, counts), plus drag and drop, filtering and a
-20,000-node chart, with the Vue, React or plain-JavaScript code next to each.
+<Demo example="editing" title="An org chart with buttons to add, remove, undo and send changes" :height="520" />
 
-Klad is also a [tree view](/tree-view) and a [nested category tree](/category-tree).
-Both use the same data as the org chart.
+```ts
+createKlad(el, {
+  data,
+  dragAndDrop: true,
+  keyboardEditing: true,
+  canMove: ({ items, parentId }) => items.every((person) => person.department === departmentOf(parentId)),
+})
+
+chart.api.undo()
+chart.api.changes() // what to save
+```
+
+`keyboardEditing` does the same from the keyboard: Alt with the arrow keys moves
+the focused person. When someone else's edit arrives from the server,
+`reconcile(data)` takes it in without folding up what you had open.
+More in [Drag and drop](/guide/drag-and-drop) and [Editing](/api/chart).
+
+## People with two managers
+
+Everyone sits under one manager, because that decides where the card goes. Any
+other relationship is a link: a dotted-line report, a loan to another team, a
+mentor. Point at Jonas to pick his out.
+
+<Demo example="links" title="An org chart with labelled dotted lines between people in different departments" :height="480" />
+
+```ts
+links: [
+  { from: 'jonas', to: 'lena', label: 'Dotted line', arrow: 'end' },
+  { from: 'hana', to: 'lucas', label: 'Mentor', arrow: 'both' },
+],
+linkHover: true,
+```
+
+Close Jonas's team and his line moves to his manager, so the connection between
+the two departments stays visible. See
+[Links across the tree](/api/options#links-across-the-tree).
+
+## A manager with 110 reports
+
+`maxChildren` draws a few and folds the rest into one card. Open it and you get
+a searchable list; whoever you tick stays on the chart, along with the way to
+them.
+
+<Demo example="wide" title="A level of 110 people showing three and a node that stands for the rest" :height="460" />
+
+```ts
+maxChildren: 3,
+pinChildren: (person) => following.has(person.id),
+```
+
+If the whole team has to be visible, `stack: true` lists it in short columns
+under the manager, the way a printed chart does. See
+[Very wide levels](/guide/wide-levels) and
+[Teams as columns](/guide/layouts#teams-as-columns).
+
+## Where is Rossi?
+
+There are two answers, and this chart of 600 people has both. **Filter** leaves
+only the matches and the managers above them. **Find** removes nobody and takes
+you from one match to the next, opening branches on the way.
+
+<Demo example="filter" title="A 600-person org chart with a filter box and a find box" :height="480" />
+
+```ts
+chart.api.filter('rossi')
+chart.api.filter(null) // everyone again, open and closed as before
+
+chart.api.findNext('rossi')
+chart.api.findNext()
+```
+
+See [Filtering](/guide/filtering) and [Navigating](/guide/navigating).
+
+## Printing it
+
+`chart.api.toSVG()` returns the chart as SVG, and there is a PNG version for
+slides. Both can take the whole company or one branch. See
+[Export](/api/chart#export).
