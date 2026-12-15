@@ -1,5 +1,11 @@
 # @klad/engine
 
+## 1.22.2
+
+### Patch Changes
+
+- No behaviour change. The packages are rebuilt with refreshed build tooling (tsdown 0.23.10); what they export and how they run is the same as 1.22.1, only the engine's internal chunk file names differ.
+
 ## 1.22.1
 
 No changes in this release.
