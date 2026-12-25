@@ -74,7 +74,8 @@ other item becomes a root and fires a `warning` event.
 - **Links** between any two nodes, outside the tree: dotted-line reports,
   dependencies.
 - **Editing:** `dragAndDrop` moves a node, or the selection, to a new parent
-  or between siblings, by mouse or keyboard. `add`, `remove`, `move`, with
+  or between siblings, by mouse, finger or keyboard, from anywhere on the card
+  or by a `dragHandle`. `add`, `remove`, `move`, with
   undo and redo.
 - **Finding things:** `search`, `filter`, `highlight`, `pathTo`, `reveal`.
 - **Getting around:** a minimap, keyboard navigation, and an arrow at the edge

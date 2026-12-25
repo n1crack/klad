@@ -31,6 +31,76 @@ the pointer, mouse or finger alike. A drag that starts sooner pans, wherever it
 begins. Letting go without moving is an ordinary click, and holding a button or
 a field inside a card leaves the node alone.
 
+### By a handle
+
+`dragHandle` names the part of your card that picks the node up, as a CSS
+selector:
+
+::: tabs key:stack
+
+== Vanilla
+
+```ts
+createKlad(host, {
+  data,
+  dragAndDrop: true,
+  dragHandle: '.grip',
+  renderNode(element, { item }) {
+    if (element.firstElementChild === null) {
+      element.innerHTML = '<div class="card"><span class="grip">⠿</span><strong></strong></div>'
+    }
+    element.querySelector('strong')!.textContent = String(item.name)
+  },
+})
+```
+
+== Vue
+
+```vue
+<Klad :options="{ data, dragAndDrop: true, dragHandle: '.grip' }">
+  <template #node="{ item }">
+    <div class="card">
+      <span class="grip">⠿</span>
+      <strong>{{ item.name }}</strong>
+    </div>
+  </template>
+</Klad>
+```
+
+== React
+
+```tsx
+<Klad options={{ data, dragAndDrop: true, dragHandle: '.grip' }}>
+  {({ item }) => (
+    <div className="card">
+      <span className="grip">⠿</span>
+      <strong>{String(item.name)}</strong>
+    </div>
+  )}
+</Klad>
+```
+
+:::
+
+```css
+.grip {
+  cursor: grab;
+  padding: 0.5rem; /* room for a finger */
+}
+```
+
+<Demo example="drag-handle" title="An org chart whose cards are moved by the dots at their left" :height="460" />
+
+A drag that starts on it moves the node at once, by mouse or finger. One that
+starts anywhere else on the card pans. The handle can be any element, a button
+included. With `'hold'`, the handle is where the press has to be held.
+
+Zoomed out far enough that the cards are drawn as plain shapes there is no
+handle, so nothing can be dragged there. The [keyboard](#from-the-keyboard)
+does not need one.
+
+### With a finger
+
 With a finger, the card you carry does the aiming: it rises clear of the finger
 as you move, see-through and at its size on the chart, and the drop goes where
 the middle of the card is. A mouse or a pen aims with its own tip.

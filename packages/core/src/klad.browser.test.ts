@@ -3282,6 +3282,57 @@ describe('drag and drop', () => {
     chart.destroy()
   })
 
+  it.each(['mouse', 'touch'])(
+    'with dragHandle, only the handle picks a node up (%s)',
+    async (pointerType) => {
+      const { chart, host, local } = await grouped({
+        dragHandle: '.grip',
+        renderNode: (el: HTMLElement, ctx: { id: string }) => {
+          // A button, as a handle often is, with an icon inside it.
+          el.innerHTML = `<b>${ctx.id}</b><button class="grip"><i>::</i></button>`
+        },
+      })
+      const dropped: string[] = []
+      chart.on('nodeDrop', (event) => {
+        event.preventDefault()
+        dropped.push(event.ids[0]!)
+      })
+      const rect = host.getBoundingClientRect()
+      const go = async (part: string) => {
+        const [from, to] = [local('x1'), local('y')]
+        const at = (p: { x: number; y: number }) => ({
+          clientX: rect.left + p.x,
+          clientY: rect.top + p.y,
+          pointerId: 1,
+          button: 0,
+          bubbles: true,
+          pointerType,
+        })
+        const card = document.querySelector('.klad-overlay-node[data-klad-id="x1"]')!
+        card.querySelector(part)!.dispatchEvent(new PointerEvent('pointerdown', at(from)))
+        // The card is redrawn under the press, as a `renderNode` that rebuilds it does.
+        card.replaceChildren(...card.cloneNode(true).childNodes)
+        for (let s = 1; s <= 4; s++) {
+          const point = { x: from.x + ((to.x - from.x) * s) / 4, y: from.y + ((to.y - from.y) * s) / 4 }
+          window.dispatchEvent(new PointerEvent('pointermove', at(point)))
+          await nextFrame()
+        }
+        const lifted = chartHostEl().classList.contains('klad-dragging')
+        window.dispatchEvent(new PointerEvent('pointerup', at(to)))
+        await nextFrame()
+        return lifted
+      }
+      const camera = chart.api.getState().camera
+      expect(await go('i')).toBe(true)
+      expect(dropped).toEqual(['x1'])
+      expect(chart.api.getState().camera).toEqual(camera)
+      expect(await go('b')).toBe(false)
+      expect(dropped).toEqual(['x1'])
+      expect(chart.api.getState().camera).not.toEqual(camera)
+      chart.destroy()
+    },
+  )
+
   it('aims a finger drag with the card it carries, clear of the finger, and a mouse with the pointer', async () => {
     const { chart, host, local } = await grouped({ group: undefined })
     const dropped: unknown[] = []

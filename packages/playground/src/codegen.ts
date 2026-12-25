@@ -122,6 +122,7 @@ function optionsOf(snapshot: ConfigSnapshot): [key: string, value: unknown][] {
     // would paste into a chart that pans when you drag a card, and leave the
     // reader with no way to find out why.
     'dragAndDrop',
+    'dragHandle',
     'selection',
     // Both default to absent, and a snippet without them reproduces a chart
     // that has its whole tree already — which is the opposite of the example
