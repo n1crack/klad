@@ -1,5 +1,13 @@
 # @klad/vue
 
+## 1.24.0
+
+### Patch Changes
+
+- Updated dependencies [4ef7267]
+  - @klad/core@1.24.0
+  - @klad/engine@1.24.0
+
 ## 1.23.0
 
 ### Patch Changes
