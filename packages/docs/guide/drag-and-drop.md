@@ -31,6 +31,10 @@ the pointer, mouse or finger alike. A drag that starts sooner pans, wherever it
 begins. Letting go without moving is an ordinary click, and holding a button or
 a field inside a card leaves the node alone.
 
+With a finger, the card you carry does the aiming: it rises clear of the finger
+as you move, see-through and at its size on the chart, and the drop goes where
+the middle of the card is. A mouse or a pen aims with its own tip.
+
 ## Where a node can land
 
 Aim at the middle of a node to drop **into** it, making it the new parent. Aim

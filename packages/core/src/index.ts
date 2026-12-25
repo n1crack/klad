@@ -7,7 +7,7 @@ import {
   isDropAllowed,
   resolveDropMode,
   subtreeMask,
-  edgeStyleForLayout,
+  resolveEdgeStyle,
   type EdgeStyle,
   isPolarLayout,
   isInStack,
@@ -526,6 +526,11 @@ export interface Options {
    * it holds the subtree it took out until that record falls off the end.
    */
   history?: number | false
+  /**
+   * What a screen reader calls the chart: "Company org chart". Say what it is
+   * a chart of, in your page's language. Defaults to `'Tree'`.
+   */
+  ariaLabel?: string
   /**
    * Structural edits from the keyboard, on the focused node:
    *
@@ -2335,6 +2340,8 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       filterKeep,
       overflowHide,
     )
+    a11y?.setSelection(selectedIds, currentOptions.selection === true)
+    syncKeyboardFocus()
   }
 
   /** `options.centre` as a source index, or -1 for "the default centre" —
@@ -3964,10 +3971,11 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       labels,
       bounds: exportBounds,
       horizontal,
+      reversed: tidyLayout && (orientation === 'bt' || orientation === 'rl'),
       rtl,
       // The same override the engine applies, or an SVG of a chart drawn
       // with straight lines would come back with elbows.
-      edgeStyle: currentOptions.edgeStyle ?? edgeStyleForLayout(layoutName),
+      edgeStyle: resolveEdgeStyle(currentOptions.edgeStyle, layoutName, orientation),
       stack:
         result.stacked === undefined
           ? null
@@ -4403,6 +4411,18 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    */
   let pendingFocus: { source: number; ring: boolean } | null = null
 
+  /** The node whose row has the keyboard's focus, by id: an index does not
+   * outlive the data it came from. */
+  let keyboardId: string | null = null
+  let keyboardSent = -1
+  const syncKeyboardFocus = (): void => {
+    const index = keyboardId === null ? -1 : (tree.idToIndex.get(keyboardId) ?? -1)
+    if (index === keyboardSent) return
+    keyboardSent = index
+    chartHost.setKeyboardFocus(index)
+    scheduleFrame()
+  }
+
   const refreshA11y = (): void => {
     if (!a11yDirty) return
     a11yDirty = false
@@ -4415,6 +4435,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       filterKeep,
       overflowHide,
     )
+    syncKeyboardFocus()
   }
 
   const scheduleFrame = (): void => {
@@ -5312,6 +5333,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
 
     selectedIds = kept
     chartHost.setSelection(indices.length === 0 ? null : Uint32Array.from(indices))
+    a11y?.setSelection(selectedIds, currentOptions.selection === true)
     scheduleFrame()
     emit('selectionChange', {
       ids: [...kept],
@@ -5534,7 +5556,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     onRelease(vx, vy) {
       startMomentum(vx, vy)
     },
-    onDragStart(screenX, screenY, target, held) {
+    onDragStart(screenX, screenY, target, held, touch) {
       const dnd = currentOptions.dragAndDrop
       if (dnd !== (held ? 'hold' : true)) return false
       // Holding a field or a button is that control's own business.
@@ -5574,7 +5596,12 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       chartHost.setDrag(index)
       // The card the pointer picked up, if the chart is drawing cards at this
       // zoom — see `createDragGhost` for the fallback when it is not.
-      dragGhost.show(overlayElementOf(index), labelOf(itemFor(index), index), dragIds.length)
+      dragGhost.show(
+        overlayElementOf(index),
+        labelOf(itemFor(index), index),
+        dragIds.length,
+        touch ? { x: screenX, y: screenY, scale: camera.k } : null,
+      )
       dragGhost.move(screenX, screenY)
       host.classList.add('klad-dragging')
       setDragCursor('grabbing')
@@ -5583,9 +5610,12 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     },
 
     onDragMove(screenX, screenY) {
-      dragGhost.move(screenX, screenY)
+      // With a finger, the card it carries does the aiming — see `DragGhost`.
+      const aim = dragGhost.move(screenX, screenY)
+      // The edge is the finger's all the same: it cannot go past the bottom of a
+      // phone to bring the card there.
       updateEdgePan(screenX, screenY)
-      const world = screenToWorld(camera, screenX, screenY)
+      const world = screenToWorld(camera, aim.x, aim.y)
       const index = hitTestLocal(world.x, world.y)
       if (index === -1 || dragMask === null) {
         // No card here, but perhaps the room round them: a box is the group,
@@ -5618,6 +5648,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         box,
         world.x,
         world.y,
+        currentOptions.rtl === true,
       )
       // `dragMask` is over SOURCE indices, which is what `hitTestLocal`
       // answers in — the pruned space changes as branches open and this
@@ -6325,6 +6356,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         branchDepth: data.branchDepth,
         branchShift: data.branchShift ?? null,
         horizontal: data.horizontal,
+        reversed: data.reversed ?? false,
         rtl: data.rtl,
         // Neither highlight nor selection: an export is a picture of the
         // CHART, and both of those are states of the person looking at it.
@@ -6577,7 +6609,25 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       else requestOpen(index)
     },
     onFocus(id) {
+      keyboardId = id
+      syncKeyboardFocus()
       api.focus(id)
+    },
+    onBlur() {
+      keyboardId = null
+      syncKeyboardFocus()
+    },
+    name: () => currentOptions.ariaLabel ?? 'Tree',
+    // Either way of turning it on: `'hold'` is about the pointer.
+    movable: () => Boolean(currentOptions.dragAndDrop),
+    editable: () => currentOptions.keyboardEditing === true,
+    onSelect(id) {
+      const index = tree.idToIndex.get(id)
+      // Not the node a cap invented: there is no row behind it to select.
+      if (index === undefined || overflowInfo(itemFor(index)) !== null) return
+      applySelection(
+        selectedIds.includes(id) ? selectedIds.filter((each) => each !== id) : [...selectedIds, id],
+      )
     },
     /**
      * The keyboard's whole drag-and-drop: `m` to pick up, `m` again over a

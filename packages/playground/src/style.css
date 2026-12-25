@@ -1666,6 +1666,32 @@ button.overflow-panel-row {
   transition: transform 160ms var(--ease-out);
 }
 
+/* On a chart that grows sideways the toggle sits where the branch leaves the
+   card: the middle of that side, not a corner below the line. Auto margins
+   rather than a transform, which the press feedback uses. */
+.surface:is([data-grows='lr'], [data-grows='rl']) .card > .toggle-btn {
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
+}
+
+.surface[data-grows='rl'] .card > .toggle-btn {
+  right: auto;
+  left: 0.35rem;
+}
+
+.surface[data-grows='lr'] .card:has(> .toggle-btn) {
+  padding-right: 2.1rem;
+}
+
+.surface[data-grows='rl'] .card:has(> .toggle-btn) {
+  padding-left: 2.1rem;
+}
+
+.surface:is([data-grows='lr'], [data-grows='rl']) .card:has(> .toggle-btn) > small {
+  margin-right: 0;
+}
+
 /* Avatar card: circular initials monogram + name + role. */
 .avatar-card {
   box-sizing: border-box;

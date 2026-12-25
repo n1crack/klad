@@ -24,7 +24,7 @@ import type { ExportData } from './render/svg.js'
 import type { EngineOptions, WireTree } from './worker/protocol.js'
 import { wireTreeToTree } from './worker/protocol.js'
 import { pruneToVisible, resolveLinkSet, type LinkStyle } from './visible.js'
-import { edgeStyleForLayout, isPolarLayout, resolveLayout } from './layout/index.js'
+import { isPolarLayout, resolveEdgeStyle, resolveLayout } from './layout/index.js'
 import { hitTestSector } from './layout/sunburst.js'
 import { stackColumnsFor, stackGeometry } from './layout/stack.js'
 import { applyOrientation } from './layout/orientation.js'
@@ -177,6 +177,8 @@ export interface ChartEngine {
    * `-1` for none. A repaint, not a relayout.
    */
   setLinkFocus(sourceIndex: number): void
+  /** The node the keyboard is on, as a SOURCE index, or `-1`. A repaint. */
+  setKeyboardFocus(sourceIndex: number): void
   /**
    * Removes the nodes in `hide` — 1 to go, SOURCE-indexed — or `null` for
    * none. See the field of the same name: the tree still contains them, only
@@ -605,6 +607,7 @@ function boxAt(boxes: Float64Array, i: number): Box {
 function revealOrigin(
   box: Box,
   horizontal: boolean,
+  reversed: boolean,
   style: EdgeStyle,
   rtl: boolean,
   k: number,
@@ -616,8 +619,13 @@ function revealOrigin(
     const reach = (markLength(stub.room, k) + HIDDEN_DOT_PX * 2) / k
     return { x: stub.x, y: stub.y + reach, w: 0, h: 0 }
   }
-  const exit = exitBox(box, horizontal, style, rtl)
-  const stub = hiddenStub(style, horizontal, rtl, box.x, box.y, box.w, box.h)
+  const stub = hiddenStub(style, horizontal, rtl, box.x, box.y, box.w, box.h, reversed)
+  // An elbow or a curve leaves from where the mark hangs; the rest have an exit
+  // of their own.
+  const exit =
+    stub === null || style === 'spoke' || style === 'none'
+      ? exitBox(box, horizontal, style, rtl)
+      : { x: stub.x, y: stub.y, w: 0, h: 0 }
   if (stub === null || k <= 0) return exit
   // Past the dot, not merely to it: the dot has a radius, and starting inside
   // it reads as the card emerging from behind the mark.
@@ -1631,6 +1639,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   let linkFoldedPruned: Uint8Array | null = null
   let linkColorsPruned: (string | null)[] | null = null
   let linkFocusSource = -1
+  let keyboardFocusSource = -1
   let linksPrunedFor: Int32Array | null = null
   /**
    * SOURCE-indexed: 1 for a node a capped level has pushed out of view.
@@ -2194,7 +2203,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       hasHidden = any ? marks : null
     }
 
-    edgeStyle = options.edgeStyle ?? edgeStyleForLayout(options.layout)
+    edgeStyle = resolveEdgeStyle(options.edgeStyle, options.layout, options.orientation)
     const edgeIndex = buildEdgeIndex(
       boxes,
       prunedParent,
@@ -2298,6 +2307,8 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     // axes, recomputed here rather than stored, since it's O(1) and `render`
     // has no other reason to keep its own copy in step with `options`.
     const horizontal = options.orientation === 'lr' || options.orientation === 'rl'
+    const reversed =
+      options.layout === 'tidy' && (options.orientation === 'bt' || options.orientation === 'rl')
 
     // Resolve whether this transition has actually finished as of `now`
     // BEFORE culling: culling needs to know whether to query the
@@ -2545,6 +2556,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
           from = revealOrigin(
             anchorBoxFor(entry.anchor),
             horizontal,
+            reversed,
             exitShapeFor(edgeStyle, frameStack, entry.anchor),
             options.rtl,
             camera.k,
@@ -2646,6 +2658,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
             to = revealOrigin(
               anchorBoxFor(ghost.anchor),
               horizontal,
+              reversed,
               exitShapeFor(edgeStyle, frameStack, ghost.anchor),
               options.rtl,
               camera.k,
@@ -2716,6 +2729,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
               to = revealOrigin(
                 anchorBoxFor(ghost.anchor),
                 horizontal,
+                reversed,
                 exitShapeFor(edgeStyle, frameStack, ghost.anchor),
                 options.rtl,
                 camera.k,
@@ -2895,6 +2909,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       // list under `orientation: 'lr'` is still a vertical list of rows, and
       // telling the renderer otherwise would elbow its connectors sideways.
       horizontal: options.layout === 'tidy' && (options.orientation === 'lr' || options.orientation === 'rl'),
+      reversed,
       rtl: options.rtl,
       highlight: highlightBuffer,
       highlightAlpha,
@@ -2924,6 +2939,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       linkLabels: linkLabelsPruned,
       linkFolded: linkFoldedPruned,
       linkColors: linkColorsPruned,
+      keyboardFocus: keyboardFocusSource < 0 ? -1 : (prunedFromSource[keyboardFocusSource] ?? -1),
       linkFocus: linkFocusSource < 0 ? -1 : (prunedFromSource[linkFocusSource] ?? -1),
     })
 
@@ -3176,6 +3192,9 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     setLinkFocus(sourceIndex) {
       linkFocusSource = sourceIndex
     },
+    setKeyboardFocus(sourceIndex) {
+      keyboardFocusSource = sourceIndex
+    },
     setFilter(keep) {
       // Copied rather than aliased, like every other caller-owned buffer here:
       // the main-thread path hands over a live array, and a later host-side
@@ -3324,6 +3343,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
         rtl: options.rtl,
         horizontal:
           options.layout === 'tidy' && (options.orientation === 'lr' || options.orientation === 'rl'),
+        reversed: options.layout === 'tidy' && (options.orientation === 'bt' || options.orientation === 'rl'),
       }
     },
   }

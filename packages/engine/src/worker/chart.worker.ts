@@ -84,6 +84,9 @@ self.onmessage = (event: MessageEvent<MainToWorker>): void => {
       case 'links':
         engine?.setLinks(message.links, message.style)
         break
+      case 'keyboardFocus':
+        engine?.setKeyboardFocus(message.index)
+        break
       case 'linkFocus':
         engine?.setLinkFocus(message.index)
         break

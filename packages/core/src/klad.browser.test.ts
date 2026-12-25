@@ -3282,6 +3282,61 @@ describe('drag and drop', () => {
     chart.destroy()
   })
 
+  it('aims a finger drag with the card it carries, clear of the finger, and a mouse with the pointer', async () => {
+    const { chart, host, local } = await grouped({ group: undefined })
+    const dropped: unknown[] = []
+    chart.on('nodeDrop', (event) => {
+      event.preventDefault()
+      dropped.push([event.ids[0], event.parentId, event.mode])
+    })
+    const rect = host.getBoundingClientRect()
+    const ghostEl = () => document.querySelector<HTMLElement>('.klad-drag-ghost')!
+    const go = async (pointerType: string, to: { x: number; y: number }) => {
+      const from = local('x1')
+      const at = (p: { x: number; y: number }) => ({
+        clientX: rect.left + p.x,
+        clientY: rect.top + p.y,
+        pointerId: 1,
+        button: 0,
+        bubbles: true,
+        pointerType,
+      })
+      host.dispatchEvent(new PointerEvent('pointerdown', at(from)))
+      for (let s = 1; s <= 4; s++) {
+        const point = { x: from.x + ((to.x - from.x) * s) / 4, y: from.y + ((to.y - from.y) * s) / 4 }
+        window.dispatchEvent(new PointerEvent('pointermove', at(point)))
+        await nextFrame()
+      }
+      const box = ghostEl().getBoundingClientRect()
+      window.dispatchEvent(new PointerEvent('pointerup', at(to)))
+      await nextFrame()
+      return { x: box.x + box.width / 2 - rect.left, y: box.y + box.height / 2 - rect.top, h: box.height }
+    }
+    const y = local('y')
+    const k = chart.api.getState().camera.k
+    const lift = Math.min((48 * k) / 2 + 24, 72)
+
+    // The finger is below `y`; the card is over it, at its size on screen.
+    const card = await go('touch', { x: y.x, y: y.y + lift })
+    expect(card.x).toBeCloseTo(y.x, 0)
+    expect(card.y).toBeCloseTo(y.y, 0)
+    expect(card.h).toBeCloseTo(48 * k, 0)
+    expect(dropped).toEqual([['x1', 'y', 'into']])
+
+    // Barely moved: still aimed at itself, so nothing happens.
+    const x1 = local('x1')
+    await go('touch', { x: x1.x, y: x1.y - 6 })
+    expect(dropped.length).toBe(1)
+
+    await go('mouse', y)
+    expect(dropped).toEqual([
+      ['x1', 'y', 'into'],
+      ['x1', 'y', 'into'],
+    ])
+    expect(ghostEl().style.opacity).toBe('')
+    chart.destroy()
+  })
+
   it('leaves a drag on text its author made selectable to the browser', async () => {
     const { chart, host, local } = await grouped({
       dragAndDrop: 'hold',
@@ -5427,6 +5482,20 @@ describe('the connector style, chosen on its own', () => {
     expect(svg).toContain('class="hd"')
     chart.destroy()
   })
+
+  it.each(['lr', 'rl'] as const)(
+    'joins cards at their sides in %s, with a folder line too',
+    async (orientation) => {
+      const svgOf = async (edgeStyle: 'folder' | 'tiered') => {
+        const chart = make({ orientation, edgeStyle })
+        await nextFrame()
+        const svg = chart.api.toSVG()
+        chart.destroy()
+        return svg
+      }
+      expect(await svgOf('folder')).toBe(await svgOf('tiered'))
+    },
+  )
 
   it('still lets the file layout drop that mark, which is a judgement not a bug', async () => {
     const chart = make({ layout: 'file', collapsedByDefault: true })

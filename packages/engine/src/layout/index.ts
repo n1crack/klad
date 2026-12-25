@@ -1,4 +1,5 @@
 import type { LayoutFn } from './types.js'
+import type { Orientation } from './orientation.js'
 import type { EdgeStyle } from '../render/renderer.js'
 import { layout as tidy } from './tidy.js'
 import { file } from './file.js'
@@ -59,4 +60,22 @@ export function edgeStyleForLayout(layout: LayoutName | undefined): EdgeStyle {
     default:
       return 'tiered'
   }
+}
+
+/**
+ * The connector style a chart is drawn with: the one asked for, or its
+ * layout's own.
+ *
+ * Except `'folder'` on a tree that grows sideways. That line drops out of the
+ * bottom of a card to rows listed below it, and there the children are beside
+ * the card, so it is joined at its sides by an elbow like any other.
+ */
+export function resolveEdgeStyle(
+  style: EdgeStyle | undefined,
+  layout: LayoutName | undefined,
+  orientation: Orientation | undefined,
+): EdgeStyle {
+  const resolved = style ?? edgeStyleForLayout(layout)
+  const sideways = layout !== 'file' && (orientation === 'lr' || orientation === 'rl')
+  return resolved === 'folder' && sideways ? 'tiered' : resolved
 }

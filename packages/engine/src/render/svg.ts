@@ -71,6 +71,8 @@ export interface ExportData {
    * was already transformed for — this module does not re-derive it.
    */
   horizontal: boolean
+  /** Mirrors `Frame.reversed`. */
+  reversed?: boolean
   /**
    * Mirrors `Frame.rtl`. Only the `folder` connector style reads it — see
    * `render/edge-geometry.ts`.
@@ -812,6 +814,7 @@ export function toSVG(data: ExportData, opts: SvgExportOptions = {}): string {
             boxes[o + 1]!,
             boxes[o + 2]!,
             boxes[o + 3]!,
+            data.reversed,
           )
       if (stub === null) continue
       const sx = stub.x + offsetX

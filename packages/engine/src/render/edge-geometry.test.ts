@@ -8,6 +8,7 @@ import {
   FOLDER_SPINE_FRAC,
   HIDDEN_DOT_PX,
   HIDDEN_STUB_PX,
+  hiddenStub,
 } from './edge-geometry.js'
 import { stackGeometry } from '../layout/stack.js'
 
@@ -75,13 +76,18 @@ describe('edgeAnchors', () => {
     expect(horizontal.cy).toBe(CHILD.y + CHILD.h / 2)
   })
 
-  it('joins a child behind its parent (bt, rl) by the far edges, as it always has', () => {
-    // A chart without groups draws exactly as before — the spec's own words.
-    const up = edgeAnchors('tiered', false, false, 0, 100, 120, 40, 0, 0, 120, 40)
-    expect(up).toEqual({ px: 60, py: 140, cx: 60, cy: 0 })
-    const left = edgeAnchors('tiered', true, false, 200, 0, 120, 40, 0, 0, 120, 40)
-    expect(left).toEqual({ px: 320, py: 20, cx: 0, cy: 20 })
-  })
+  it.each(['tiered', 'bezier'] as const)(
+    'joins a child behind its parent (bt, rl) by the facing edges: %s',
+    (style) => {
+      const up = edgeAnchors(style, false, false, 0, 100, 120, 40, 0, 0, 120, 40)
+      expect(up).toEqual({ px: 60, py: 100, cx: 60, cy: 40 })
+      const left = edgeAnchors(style, true, false, 200, 0, 120, 40, 0, 0, 120, 40)
+      expect(left).toEqual({ px: 200, py: 20, cx: 120, cy: 20 })
+      // Touching cards (`spacing: 0`) still meet at the shared edge.
+      const touching = edgeAnchors(style, true, false, 120, 0, 120, 40, 0, 0, 120, 40)
+      expect(touching).toEqual({ px: 120, py: 20, cx: 120, cy: 20 })
+    },
+  )
 
   it('joins a group box behind its parent by the facing edges', () => {
     const up = edgeAnchors('tiered', false, false, 0, 100, 120, 40, 0, 0, 120, 60, true)
@@ -95,6 +101,17 @@ describe('edgeAnchors', () => {
     expect(a.px).toBe(a.cx)
     expect(a.py).toBe(a.cy)
     expect(Number.isFinite(a.px)).toBe(true)
+  })
+})
+
+describe('hiddenStub', () => {
+  it.each([
+    ['tb', false, false, { x: 70, y: 60, dx: 0, dy: 1 }],
+    ['bt', false, true, { x: 70, y: 20, dx: 0, dy: -1 }],
+    ['lr', true, false, { x: 130, y: 40, dx: 1, dy: 0 }],
+    ['rl', true, true, { x: 10, y: 40, dx: -1, dy: 0 }],
+  ] as const)('points the way the branch opens in %s', (_name, horizontal, reversed, want) => {
+    expect(hiddenStub('bezier', horizontal, false, 10, 20, 120, 40, reversed)).toEqual(want)
   })
 })
 

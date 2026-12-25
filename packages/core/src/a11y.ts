@@ -48,6 +48,9 @@ export interface A11yTree {
     hide?: Uint8Array | null,
   ): void
   focusNode(id: string): void
+  /** Which nodes are selected, by id. `selectable` is whether a viewer can
+   * change that, which is what makes an unselected row say so. */
+  setSelection(ids: readonly string[], selectable: boolean): void
   destroy(): void
 }
 
@@ -66,6 +69,16 @@ export interface A11yCallbacks {
   onActivate(id: string): void
   /** The row gained focus; the camera should follow. */
   onFocus(id: string): void
+  /** Focus has left the rows. */
+  onBlur?(): void
+  /** What the tree is called. Read on every `update`. */
+  name?(): string
+  /** Whether `m` does anything here. Omitted, it does. */
+  movable?(): boolean
+  /** Whether the structural keys do. Omitted, they do. */
+  editable?(): boolean
+  /** Shift+Space on a row: select it, or stop. */
+  onSelect?(id: string): void
   /**
    * The keyboard equivalent of a drag: `m` picks a node up ("move"), arrows
    * carry the focus somewhere else, and `m` again drops it INTO whatever is
@@ -196,6 +209,7 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
     tabIndex: 0 | -1
     posinset: string | undefined
     setsize: string | undefined
+    selected: string | undefined
   }
   const slotState: (SlotState | undefined)[] = []
 
@@ -235,6 +249,15 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
   // The slice of `visibleSeq` currently materialised in the DOM: [windowStart, windowEnd).
   let windowStart = 0
   let windowEnd = 0
+  /** Per node: its place among the siblings that are showing, and how many
+   * showing children it has (one past the end: how many showing roots). */
+  let siblingPos = new Int32Array(0)
+  let siblingCount = new Int32Array(0)
+  let name: string | undefined
+  let selected: ReadonlySet<string> = new Set()
+  let selectable = false
+  const selectedOf = (id: string): string | undefined =>
+    selected.has(id) ? 'true' : selectable ? 'false' : undefined
 
   /**
    * `isNew` tells the caller whether the row was just created. A brand new
@@ -265,15 +288,20 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
     return { row, isNew: true }
   }
 
+  const writeSelected = (row: HTMLElement, value: string | undefined): void => {
+    if (value !== undefined) row.setAttribute('aria-selected', value)
+    else row.removeAttribute('aria-selected')
+  }
+
   /**
    * Renders exactly visibleSeq[start..end) into pooled rows, diff-writing each
    * row's attributes, shrinking any surplus, and recording [windowStart,
    * windowEnd). `windowed` gates aria-setsize/aria-posinset: written when the
-   * tree is windowed (so a screen reader learns the full size and this row's
-   * position), removed when it is not. Does NOT touch browser focus — callers
+   * tree is windowed (so a screen reader learns this row's place among ALL its
+   * siblings, most of which may not be in the DOM to count), removed when it is not. Does NOT touch browser focus — callers
    * (`update`, `focusSeqPos`) handle focus after.
    */
-  const materialiseWindow = (start: number, end: number, total: number, windowed: boolean): void => {
+  const materialiseWindow = (start: number, end: number, windowed: boolean): void => {
     activeCount = 0
     ordered = []
     rowsById.clear()
@@ -286,10 +314,16 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
         (currentUnloaded !== null && currentUnloaded[index] === 1)
       const level = String(currentTree!.depth[index]! + 1)
       const label = currentLabelOf!(index) || id
-      const expanded = hasChildren ? (currentOpen![index] === 1 ? 'true' : 'false') : undefined
+      // Under a filter the mask decides what shows, not the open flag.
+      const isOpen = currentKeep !== null ? siblingCount[index]! > 0 : currentOpen![index] === 1
+      const expanded = hasChildren ? (isOpen ? 'true' : 'false') : undefined
+      const selectedValue = selectedOf(id)
       const tabIndexValue: 0 | -1 = id === tabbableId ? 0 : -1
-      const posinset = windowed ? String(pos + 1) : undefined
-      const setsize = windowed ? String(total) : undefined
+      const parent = currentTree!.parent[index]!
+      const group =
+        parent === -1 || !seqPosById.has(currentTree!.indexToId[parent]!) ? currentTree!.count : parent
+      const posinset = windowed ? String(siblingPos[index]!) : undefined
+      const setsize = windowed ? String(siblingCount[group]!) : undefined
 
       const slotIndex = activeCount
       const { row, isNew } = acquire()
@@ -301,6 +335,7 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
         if (expanded !== undefined) row.setAttribute('aria-expanded', expanded)
         if (setsize !== undefined) row.setAttribute('aria-setsize', setsize)
         if (posinset !== undefined) row.setAttribute('aria-posinset', posinset)
+        if (selectedValue !== undefined) row.setAttribute('aria-selected', selectedValue)
         row.textContent = label
         row.tabIndex = tabIndexValue
       } else {
@@ -318,11 +353,21 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
           if (posinset !== undefined) row.setAttribute('aria-posinset', posinset)
           else row.removeAttribute('aria-posinset')
         }
+        if (prev.selected !== selectedValue) writeSelected(row, selectedValue)
         if (prev.label !== label) row.textContent = label
         if (prev.tabIndex !== tabIndexValue) row.tabIndex = tabIndexValue
       }
 
-      slotState[slotIndex] = { id, level, expanded, label, tabIndex: tabIndexValue, posinset, setsize }
+      slotState[slotIndex] = {
+        id,
+        level,
+        expanded,
+        label,
+        tabIndex: tabIndexValue,
+        posinset,
+        setsize,
+        selected: selectedValue,
+      }
       rowsById.set(id, row)
       ordered.push(row)
       activeCount++
@@ -356,7 +401,7 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
     const p = clamp(pos, 0, total - 1)
     if (p < windowStart || p >= windowEnd) {
       const w = windowFor(p, total)
-      materialiseWindow(w.start, w.end, total, w.windowed)
+      materialiseWindow(w.start, w.end, w.windowed)
     }
     const id = currentTree.indexToId[visibleSeq[p]!]!
     rowsById.get(id)?.focus()
@@ -369,9 +414,13 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
     const target = event.target as HTMLElement
     const id = target.dataset.orgchartId
     if (id === undefined) return
+    // The browser's, the system's or a screen reader's own: Cmd+M minimises
+    // the window, and must not pick a node up on the way.
+    if (event.ctrlKey || event.metaKey) return
     const pos = seqPosById.get(id)
 
     if (event.key === 'm' || event.key === 'M') {
+      if (callbacks.movable?.() === false) return
       event.preventDefault()
       if (grabbed === null) {
         grabbed = id
@@ -401,7 +450,10 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
 
     // Alt carries the node instead of the focus. Checked before the plain
     // arrow cases below, which move focus and would otherwise swallow these.
+    const editable = callbacks.editable?.() !== false
     if (event.altKey) {
+      // Not ours, then: Alt+Left is the browser's way back.
+      if (!editable) return
       const action =
         event.key === 'ArrowUp'
           ? 'up'
@@ -423,7 +475,7 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
         return
       }
     }
-    if (event.key === 'Delete' || event.key === 'Backspace') {
+    if (editable && (event.key === 'Delete' || event.key === 'Backspace')) {
       event.preventDefault()
       const label = labelFor(id)
       announce(
@@ -435,9 +487,15 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
     }
     // Shift+Enter rather than a key of its own: Insert is missing from most
     // laptop keyboards, and plain Enter is already how a row is opened.
-    if (event.key === 'Enter' && event.shiftKey) {
+    if (editable && event.key === 'Enter' && event.shiftKey) {
       event.preventDefault()
       callbacks.onEditKey(id, 'add')
+      return
+    }
+
+    if (selectable && event.key === ' ' && event.shiftKey) {
+      event.preventDefault()
+      callbacks.onSelect?.(id)
       return
     }
 
@@ -535,7 +593,8 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
     const index = currentTree.idToIndex.get(id)
     if (index === undefined) return
     const hasChildren = currentTree.childStart[index + 1]! > currentTree.childStart[index]!
-    const expanded = hasChildren && currentOpen[index] === 1
+    // Under a filter the open flag decides nothing, so there is nothing to close.
+    const expanded = hasChildren && currentKeep === null && currentOpen[index] === 1
     if (expanded) {
       // Same reasoning as the mirror-image branch above: only reached when
       // the node is known to be expanded, so the toggle can only collapse it.
@@ -547,6 +606,14 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
     const parentId = currentTree.indexToId[parentIndex]!
     const parentPos = seqPosById.get(parentId)
     if (parentPos !== undefined) focusSeqPos(parentPos)
+  }
+
+  /** Along with the slot's record of it, or the next `update` that hands the
+   * slot to another node would leave a second row in the tab order. */
+  const writeTabIndex = (row: HTMLElement, value: 0 | -1): void => {
+    row.tabIndex = value
+    const state = slotState[pool.indexOf(row)]
+    if (state !== undefined) state.tabIndex = value
   }
 
   const onFocusIn = (event: FocusEvent): void => {
@@ -561,15 +628,21 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
     // needs to enforce it.
     if (tabbableId !== id) {
       const previous = tabbableId === undefined ? undefined : rowsById.get(tabbableId)
-      if (previous !== undefined) previous.tabIndex = -1
-      row.tabIndex = 0
+      if (previous !== undefined) writeTabIndex(previous, -1)
+      writeTabIndex(row, 0)
       tabbableId = id
     }
     callbacks.onFocus(id)
   }
 
+  const onFocusOut = (event: FocusEvent): void => {
+    if (event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) return
+    callbacks.onBlur?.()
+  }
+
   root.addEventListener('keydown', onKeyDown)
   root.addEventListener('focusin', onFocusIn)
+  root.addEventListener('focusout', onFocusOut)
 
   return {
     update(tree, open, labelOf, isolate = -1, unloaded = null, keep = null, hide = null) {
@@ -581,30 +654,27 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
       // announcing someone else's name. The fix is that focus follows the
       // node, not the slot: capture which node (if any) is focused before the
       // diff, then after the diff either re-point focus at that node's new
-      // row (if it moved slots) or drop focus (if the node is gone).
+      // row (if it moved slots), or at its nearest ancestor still showing (if
+      // the node is gone or hidden), or drop focus (if there is none).
       const activeElement = document.activeElement
       const focusedId =
         activeElement instanceof HTMLElement && activeElement.parentNode === root
           ? activeElement.dataset.orgchartId
           : undefined
 
+      const before = currentTree
       currentTree = tree
       currentOpen = open
       currentLabelOf = labelOf
       currentUnloaded = unloaded
       currentKeep = keep
 
-      // Roving tabindex target for this render: keep whatever node last held
-      // the tab stop, provided it still exists in this tree — otherwise fall
-      // back to the first row, the same default the ARIA tree pattern uses
-      // for a tree nobody has focused yet.
-      const effectiveTabbableId =
-        tabbableId !== undefined && tree.idToIndex.has(tabbableId)
-          ? tabbableId
-          : tree.count > 0
-            ? tree.indexToId[tree.order[0]!]!
-            : undefined
-      tabbableId = effectiveTabbableId
+      const nextName = callbacks.name?.()
+      if (nextName !== name) {
+        name = nextName
+        if (name === undefined) root.removeAttribute('aria-label')
+        else root.setAttribute('aria-label', name)
+      }
 
       // Cheap pass: visibility + the visible preorder sequence, no DOM. A
       // collapsed node's descendants must not appear in the mirror at all —
@@ -617,6 +687,8 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
       visibleSeq = []
       seqPosById.clear()
       const visible = new Uint8Array(tree.count)
+      siblingPos = new Int32Array(tree.count)
+      siblingCount = new Int32Array(tree.count + 1)
       for (let k = 0; k < tree.count; k++) {
         const index = tree.order[k]!
         const parent = tree.parent[index]!
@@ -636,17 +708,35 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
         if (!isVisible) continue
         seqPosById.set(tree.indexToId[index]!, visibleSeq.length)
         visibleSeq.push(index)
+        const group = parent === -1 || visible[parent] !== 1 ? tree.count : parent
+        siblingPos[index] = ++siblingCount[group]!
       }
 
+      // Roving tabindex target for this render: whatever node last held the tab
+      // stop, or its nearest ancestor that still shows — by the tree it was in,
+      // since a removed node has no place in this one. Failing both, the first
+      // row showing. Never a node that is not showing: no row would then be a
+      // tab stop, and the whole tree would drop out of the tab order.
+      let stop = tabbableId
+      while (stop !== undefined && !seqPosById.has(stop)) {
+        const at = before?.idToIndex.get(stop)
+        const parent = at === undefined ? -1 : before!.parent[at]!
+        stop = parent === -1 ? undefined : before!.indexToId[parent]!
+      }
+      const survived = stop !== undefined
+      tabbableId = stop ?? (visibleSeq.length > 0 ? tree.indexToId[visibleSeq[0]!]! : undefined)
+
       const total = visibleSeq.length
-      const anchorPos = effectiveTabbableId !== undefined ? (seqPosById.get(effectiveTabbableId) ?? 0) : 0
+      const anchorPos = tabbableId !== undefined ? (seqPosById.get(tabbableId) ?? 0) : 0
       const w = windowFor(anchorPos, total)
-      materialiseWindow(w.start, w.end, total, w.windowed)
+      materialiseWindow(w.start, w.end, w.windowed)
 
       if (focusedId !== undefined) {
-        const nextRow = rowsById.get(focusedId)
+        // The focused row is always the tab stop, so where that went is where
+        // focus goes.
+        const nextRow = survived ? rowsById.get(tabbableId!) : undefined
         if (nextRow === undefined) {
-          // The focused node no longer exists. The row that used to show it
+          // Neither the focused node nor anything above it is left. The row that used to show it
           // may still be attached — just repurposed for whatever node landed
           // in that slot — so leaving focus on it would strand a keyboard
           // user on the wrong node with no signal anything changed. Blur it;
@@ -665,8 +755,25 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
       if (pos !== undefined) focusSeqPos(pos)
     },
 
+    setSelection(ids, canSelect) {
+      selected = new Set(ids)
+      if (selectable !== canSelect) {
+        selectable = canSelect
+        if (selectable) root.setAttribute('aria-multiselectable', 'true')
+        else root.removeAttribute('aria-multiselectable')
+      }
+      for (let slot = 0; slot < activeCount; slot++) {
+        const state = slotState[slot]!
+        const value = selectedOf(state.id)
+        if (state.selected === value) continue
+        writeSelected(pool[slot]!, value)
+        state.selected = value
+      }
+    },
+
     destroy() {
       root.removeEventListener('keydown', onKeyDown)
+      root.removeEventListener('focusout', onFocusOut)
       live.remove()
       root.removeEventListener('focusin', onFocusIn)
       root.remove()
