@@ -1692,6 +1692,35 @@ button.overflow-panel-row {
   margin-right: 0;
 }
 
+/* The dots a card is picked up by, on the example that sets `dragHandle`. Wider
+   than they look, for a finger. */
+.grip {
+  display: none;
+}
+
+.surface.has-grips .grip {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2rem;
+  display: grid;
+  place-items: center;
+}
+
+.grip::before {
+  content: '';
+  width: 12px;
+  height: 18px;
+  background: radial-gradient(circle, var(--text-muted) 1.2px, transparent 1.7px) 0 0 / 6px 6px;
+}
+
+.surface.has-grips .card {
+  padding-left: 2.1rem;
+}
+
+.surface.has-grips :is(.grip, .file-icon) {
+  cursor: grab;
+}
+
 /* Avatar card: circular initials monogram + name + role. */
 .avatar-card {
   box-sizing: border-box;
@@ -2033,9 +2062,26 @@ button.overflow-panel-row {
   text-overflow: ellipsis;
 }
 
-/* The ports: where a connector arrives (top) and leaves (bottom) — a solid
-   bead in the branch's colour with a collar of paper, so the line visibly
-   plugs INTO the card rather than stopping at its edge. */
+/* The ports: where a connector arrives and where it leaves — a solid bead in
+   the branch's colour with a collar of paper, so the line visibly plugs INTO
+   the card rather than stopping at its edge. Top and bottom on a chart that
+   grows down, the two sides on one that grows sideways; a card in a team
+   column is joined at its side too (`syncCompanyColumns` in main.ts). Each
+   point is on the card's outer edge, 1px out for the border. */
+.surface[data-grows='lr'] {
+  --in-x: -1px;
+  --in-y: 50%;
+  --out-x: calc(100% + 1px);
+  --out-y: 50%;
+}
+
+.surface[data-grows='rl'] {
+  --in-x: calc(100% + 1px);
+  --in-y: 50%;
+  --out-x: -1px;
+  --out-y: 50%;
+}
+
 .slot-card::before,
 .slot-card::after {
   content: '';
@@ -2044,11 +2090,10 @@ button.overflow-panel-row {
      the negative margin that centres it then lands it a border to the right
      of the connector it is supposed to cap. */
   box-sizing: border-box;
-  left: 50%;
   z-index: 2;
   width: 0.42rem;
   height: 0.42rem;
-  margin-left: -0.21rem;
+  margin: -0.21rem 0 0 -0.21rem;
   border-radius: 999px;
   background: var(--accent);
   border: 1.5px solid var(--slot-paper);
@@ -2057,7 +2102,8 @@ button.overflow-panel-row {
 }
 
 .slot-card::before {
-  top: calc(-0.21rem - 1px);
+  left: var(--in-x, 50%);
+  top: var(--in-y, -1px);
 }
 
 /* The root has no connector arriving, so no inbound port. */
@@ -2068,7 +2114,8 @@ button.overflow-panel-row {
 /* The outbound port, drawn only when something hangs off it. */
 .slot-card::after {
   display: none;
-  bottom: calc(-0.21rem - 1px);
+  left: var(--out-x, 50%);
+  top: var(--out-y, calc(100% + 1px));
 }
 
 .slot-card.has-children.is-open::after {

@@ -1977,6 +1977,22 @@ export const EXAMPLES: Example[] = [
     dropControl: true,
   },
   {
+    id: 'drag-handle',
+    name: 'Drag by a handle',
+    description:
+      'Take a card by the dots at its left to move it. A drag from anywhere else on the card pans the chart, so nobody moves a person by accident, and on a phone there is nothing to hold and wait for. `dragHandle` is a CSS selector, so the handle is any element you put in your own card.',
+    data: SHARED_DATA,
+    options: {
+      dragAndDrop: true,
+      // The icon is what a row has to hold when this is shown as a file list.
+      dragHandle: '.grip, .file-icon',
+      nodeSize: { w: 210, h: 72 },
+    },
+    source: { dragHandle: "'.grip'" },
+    content: 'card',
+    dropControl: true,
+  },
+  {
     id: 'editing',
     name: 'Editing',
     description:

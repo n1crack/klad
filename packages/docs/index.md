@@ -34,7 +34,7 @@ Press and hold Theo Park until the card lifts, then drag it into the Engineering
 
 <Demo example="company" title="An org chart of a thirty-person company with buttons for departments, dotted lines, team columns and direction" :height="620" />
 
-<p class="home-note">Click a card to open its team. A drag without the hold moves the chart, not the people. The + and − buttons zoom, and so does the wheel with ⌘ or Ctrl.</p>
+<p class="home-note">Click a card to open its team. A drag without the hold moves the chart, not the people. The + and − buttons zoom, and so does the wheel with ⌘ or Ctrl. Type a name or a job in the filter to see only those people and their managers.</p>
 
 ```ts
 dragAndDrop: 'hold', // hold a card to pick it up, a plain drag pans
@@ -43,7 +43,7 @@ group: (person) => (person.isHead ? { title: person.department, fill: tint(perso
 stack: true, // the "Team columns" button
 ```
 
-`chart.api.changes()` is the list to send to your server, and `undo()` walks it back. See [Drag and drop](/guide/drag-and-drop), [Group boxes](/guide/layouts#group-boxes) and [Teams as columns](/guide/layouts#teams-as-columns).
+`chart.api.changes()` is the list to send to your server, and `undo()` walks it back. To move people by a handle on the card instead of a hold, set [`dragHandle`](/guide/drag-and-drop#by-a-handle). See [Drag and drop](/guide/drag-and-drop), [Filtering](/guide/filtering), [Group boxes](/guide/layouts#group-boxes) and [Teams as columns](/guide/layouts#teams-as-columns).
 
 </section>
 

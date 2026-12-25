@@ -634,6 +634,19 @@ export interface Options {
    */
   dragAndDrop?: boolean | 'hold'
   /**
+   * Which part of a card picks the node up, as a CSS selector: `'.grip'`. With
+   * it set, `dragAndDrop` starts only from an element in the card that matches,
+   * or anything inside one; a drag from the rest of the card pans, as it does
+   * from the background. Omitted, the whole card picks the node up.
+   *
+   * Needs `renderNode`, or a framework's node slot, since that is where the
+   * element comes from. Zoomed out so far that the cards are plain shapes there
+   * is no handle to take hold of, and every drag pans.
+   *
+   * The keyboard's move (`m`) does not go through it.
+   */
+  dragHandle?: string
+  /**
    * Your rule on whether a move is allowed. `true` to permit it; omitted,
    * everything the chart itself considers legal is permitted.
    *
@@ -5559,8 +5572,16 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     onDragStart(screenX, screenY, target, held, touch) {
       const dnd = currentOptions.dragAndDrop
       if (dnd !== (held ? 'hold' : true)) return false
-      // Holding a field or a button is that control's own business.
-      if (held && isInteractiveTarget(target)) return false
+      const handle = currentOptions.dragHandle
+      if (handle !== undefined) {
+        const grip = target instanceof Element ? target.closest(handle) : null
+        // Not "is it in the chart": a card redrawn since the press has left the
+        // pressed element behind. Only a match on the page round the chart is out.
+        if (grip === null || grip.contains(host)) return false
+      } else if (held && isInteractiveTarget(target)) {
+        // Holding a field or a button is that control's own business.
+        return false
+      }
       const world = screenToWorld(camera, screenX, screenY)
       // The synchronous mirror, not `chartHost.hitTest` — that returns a
       // promise in worker mode, and by the time it resolved the gesture would

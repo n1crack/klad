@@ -570,6 +570,7 @@ function handleNodeClick({ id }: { id: string }): void {
       </div>
 
       <div v-else class="card" :class="{ 'is-loading': loading }">
+        <span class="grip" />
         <strong>{{ String(item.name ?? '') }}</strong>
         <small>{{ String(item.title ?? '') }}</small>
         <button v-if="hasChildren" type="button" class="toggle-btn" @click="toggle">

@@ -57,6 +57,8 @@ chart.api.changes() // what to save
 `keyboardEditing` does the same from the keyboard: Alt with the arrow keys moves
 the focused person. When someone else's edit arrives from the server,
 `reconcile(data)` takes it in without folding up what you had open.
+To let a card be picked up only by a handle on it, set
+[`dragHandle`](/guide/drag-and-drop#by-a-handle).
 More in [Drag and drop](/guide/drag-and-drop) and [Editing](/api/chart).
 
 ## People with two managers

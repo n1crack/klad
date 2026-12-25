@@ -67,7 +67,8 @@ function renderCard(element: HTMLElement, context: NodeContext): void {
   if (card === null) {
     card = document.createElement('div')
     card.className = 'card'
-    card.append(document.createElement('strong'), document.createElement('small'))
+    const grip = Object.assign(document.createElement('span'), { className: 'grip' })
+    card.append(grip, document.createElement('strong'), document.createElement('small'))
     element.append(card)
   }
   const item = context.item

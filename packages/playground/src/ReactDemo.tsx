@@ -95,6 +95,7 @@ function renderCard(context: NodeContext): ReactNode {
   }
   return (
     <div className={`card${context.loading ? ' is-loading' : ''}`}>
+      <span className="grip" />
       <strong>{String(item.name ?? '')}</strong>
       <small>{String(item.title ?? '')}</small>
       <ToggleButton {...context} />

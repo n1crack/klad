@@ -28,9 +28,12 @@ import {
   type MinimapPosition,
   type NodeItem,
   setWorkingSetHook,
+  slotBranchColour,
 } from './data.js'
 import {
   applyCompanyLinks,
+  COMPANY_DATA,
+  COMPANY_PALETTE,
   companyView,
   currentOutage,
   OUTAGES,
@@ -1771,7 +1774,9 @@ function syncDropControl(example: Example): void {
   dropLog.textContent =
     example.options.dragAndDrop === 'hold'
       ? `Hold a ${row}, then drag it onto another.`
-      : `Drag a ${row} onto another.`
+      : example.options.dragHandle !== undefined
+        ? `Drag a ${row} by its ${row === 'row' ? 'icon' : 'dots'} onto another.`
+        : `Drag a ${row} onto another.`
   surface.append(dropField)
 }
 
@@ -1971,6 +1976,8 @@ const COMPANY_SWITCHES: { key: keyof typeof companyView; label: string }[] = [
   { key: 'sideways', label: 'Left to right' },
 ]
 
+const COLUMN_SPACING = { x: 18, y: 46 }
+
 const companyChips = COMPANY_SWITCHES.map(({ key, label }) =>
   chip(label, () => {
     companyView[key] = !companyView[key]
@@ -1985,15 +1992,44 @@ const companyChips = COMPANY_SWITCHES.map(({ key, label }) =>
         {
           stack: companyView.stack,
           orientation: companyView.sideways ? 'lr' : 'tb',
-          spacing: companyView.sideways ? { x: 46, y: 14 } : { x: 18, y: 46 },
+          spacing: companyView.sideways ? { x: 46, y: 14 } : COLUMN_SPACING,
         },
         { fit: true },
       )
     }
     surface.dataset.grows = companyView.sideways ? 'lr' : 'tb'
+    syncCompanyColumns()
     syncCompanyChips()
   }),
 )
+
+/**
+ * Tells the cards standing in a team column that their line comes in at the
+ * side, for where `.slot-card` puts its ports. The rule is the chart's own
+ * (see `stack` in the options): a manager most of whose reports have nobody
+ * under them lists them in columns, and everyone below is in one too. Keyed by
+ * id in a stylesheet for the reason `markRoute` gives: card elements are pooled.
+ */
+const columnStyle = document.head.appendChild(document.createElement('style'))
+function syncCompanyColumns(): void {
+  const data = companyView.stack ? (currentApi?.getData() ?? []) : []
+  const under = (id: unknown) => data.filter((item) => item.parentId === id)
+  const inColumn = (parentId: unknown): boolean => {
+    if (parentId == null) return false
+    const team = under(parentId)
+    if (team.filter((item) => under(item.id).length === 0).length * 2 > team.length) return true
+    return inColumn(data.find((item) => item.id === parentId)?.parentId)
+  }
+  const cards = data
+    .filter((item) => inColumn(item.parentId))
+    .map((item) => `.klad-overlay-node[data-klad-id="${CSS.escape(String(item.id))}"]`)
+  // Half of the 1.5 x `spacing.x` a nested team steps in by is where its line
+  // leaves the card above it.
+  columnStyle.textContent =
+    cards.length === 0
+      ? ''
+      : `${cards.join(',')}{--in-x:-1px;--in-y:50%;--out-x:${COLUMN_SPACING.x * 0.75}px}`
+}
 
 function syncCompanyChips(): void {
   companyChips.forEach((button, i) =>
@@ -2001,22 +2037,51 @@ function syncCompanyChips(): void {
   )
 }
 
-const companyFind = document.createElement('input')
-companyFind.type = 'search'
-companyFind.className = 'select'
-companyFind.placeholder = 'Find someone…'
-companyFind.setAttribute('aria-label', 'Find someone in the company')
-companyFind.oninput = () => {
-  const api = currentApi
-  if (api === null) return
-  const query = companyFind.value.trim()
-  const hit = query === '' ? undefined : api.search(query)[0]
-  if (hit === undefined) {
-    api.highlight(null)
-    return
-  }
-  api.highlight(api.pathTo(hit.id))
-  api.focus(hit.id, { ring: true })
+const companyFilter = document.createElement('input')
+companyFilter.type = 'search'
+companyFilter.className = 'select'
+companyFilter.placeholder = 'Filter people…'
+companyFilter.setAttribute('aria-label', 'Filter the company by name or job')
+const matchStyle = document.head.appendChild(document.createElement('style'))
+companyFilter.oninput = () => {
+  const query = companyFilter.value.trim().toLowerCase()
+  const matched = currentApi?.filter(
+    query === ''
+      ? null
+      : (item) => `${String(item.name)}\n${String(item.title)}`.toLowerCase().includes(query),
+  )
+  companyMatches = query === '' ? null : (matched?.length ?? 0)
+  // The people who match take the look of a lit card, since the managers over
+  // them are on the chart too. By id in a stylesheet, as in `markRoute`.
+  matchStyle.textContent =
+    query === '' || !matched?.length
+      ? ''
+      : `${matched.map((id) => `.klad-overlay-node[data-klad-id="${CSS.escape(id)}"]`).join(',')}{--klad-route:1}`
+  // Lines take the palette in the order the departments on the chart come, so
+  // with one of them filtered out the rest would each take the next one's.
+  const heads = new Set((matched ?? []).map((id) => currentApi?.pathTo(id)?.[1]))
+  const shown = COMPANY_PALETTE.filter((colour) =>
+    [...heads].some((id) => id !== undefined && slotBranchColour(COMPANY_DATA, id) === colour),
+  )
+  currentSetTheme?.({ palette: shown.length === 0 ? [...COMPANY_PALETTE] : shown })
+  syncCompanyNote()
+}
+
+/** How many the filter found; `null` while there is no filter. */
+let companyMatches: number | null = null
+
+/** The line at the end of the bar: what the filter found while there is one,
+ * else what there is to save. */
+function syncCompanyNote(): void {
+  const moves = currentApi?.changes().length ?? 0
+  companyMoves.textContent =
+    companyMatches !== null
+      ? companyMatches === 0
+        ? 'Nobody matches'
+        : `${companyMatches} found, shown with their managers`
+      : moves === 0
+        ? COMPANY_HINT
+        : `${moves} change${moves === 1 ? '' : 's'} to save`
 }
 
 const companyUndo = sidebarButton('Undo', () => {
@@ -2034,10 +2099,10 @@ function syncCompanyEdits(): void {
   const api = currentApi
   if (api === null || !companyField.isConnected) return
   syncCompanyDepartments((id) => api.pathTo(id))
+  syncCompanyColumns()
   api.refresh()
-  const moves = api.changes().length
   companyUndo.disabled = !api.canUndo()
-  companyMoves.textContent = moves === 0 ? COMPANY_HINT : `${moves} change${moves === 1 ? '' : 's'} to save`
+  syncCompanyNote()
   clearTimeout(companyReframe)
   companyReframe = setTimeout(reframeCompany, 650)
 }
@@ -2059,7 +2124,7 @@ function reframeCompany(): void {
 
 const companyField = document.createElement('div')
 companyField.className = 'surface-panel surface-panel-bar'
-companyField.append(...companyChips, companyFind, companyUndo, companyMoves)
+companyField.append(...companyChips, companyFilter, companyUndo, companyMoves)
 
 const companyZoom = document.createElement('div')
 companyZoom.className = 'surface-panel surface-panel-zoom'
@@ -2076,8 +2141,11 @@ for (const [sign, label, zoom] of [
 function syncCompanyControl(example: Example): void {
   companyField.remove()
   companyZoom.remove()
+  syncCompanyColumns()
   if (example.companyControl !== true) return
-  companyFind.value = ''
+  companyFilter.value = ''
+  companyMatches = null
+  matchStyle.textContent = ''
   companyUndo.disabled = true
   companyMoves.textContent = COMPANY_HINT
   syncCompanyChips()
@@ -3251,6 +3319,7 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
   // others.
   surface.classList.toggle('is-file', layout === 'file')
   surface.classList.toggle('is-wheel', layout === 'sunburst')
+  surface.classList.toggle('has-grips', example.options.dragHandle !== undefined)
   // Which side a card's branch opens on, for where its toggle goes.
   surface.dataset.grows = layout === 'tidy' ? (optionsForLayout(example, layout).orientation ?? 'tb') : 'tb'
   descriptionText.textContent = example.description
