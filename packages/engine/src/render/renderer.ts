@@ -244,6 +244,12 @@ export interface Frame {
    */
   horizontal: boolean
   /**
+   * True for `bt`/`rl`: the tree grows up or to the left, so the "more inside"
+   * mark hangs off the opposite side. Connectors need no telling — they read it
+   * off the boxes.
+   */
+  reversed?: boolean
+  /**
    * True when the chart reads right-to-left. Only the `folder` connector style
    * consults it — its spine drops under the row's leading edge, and which edge
    * that is flips with the reading direction. Every other style is already
@@ -395,6 +401,9 @@ export interface Frame {
   /** The drawn node whose links stand out, the rest faded; `-1` or omitted
    * for none. Ignored when none of the links touches it. */
   linkFocus?: number
+  /** The drawn node the keyboard is on, ringed for as long as it is; `-1` or
+   * omitted for none. */
+  keyboardFocus?: number
 }
 
 export interface DrawCallStats {

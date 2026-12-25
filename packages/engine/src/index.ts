@@ -18,7 +18,13 @@ export { normalize, subtreeOf, wouldCreateCycle, computeSubtreeStats, branchStru
 export type { LayoutFn, LayoutOptions, LayoutResult } from './layout/types.js'
 export { layout } from './layout/tidy.js'
 export type { LayoutName } from './layout/index.js'
-export { LAYOUTS, edgeStyleForLayout, isPolarLayout, resolveLayout } from './layout/index.js'
+export {
+  LAYOUTS,
+  edgeStyleForLayout,
+  isPolarLayout,
+  resolveEdgeStyle,
+  resolveLayout,
+} from './layout/index.js'
 export { file } from './layout/file.js'
 export { hitTestSector, sunburst } from './layout/sunburst.js'
 export type { StackGeometry, StackLayout } from './layout/stack.js'

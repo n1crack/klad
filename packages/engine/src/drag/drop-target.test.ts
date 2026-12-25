@@ -47,6 +47,14 @@ describe('resolveDropMode', () => {
     expect(resolveDropMode('tidy', true, ROW, 50, 38)).toBe('after')
   })
 
+  it('follows the siblings when rtl runs them the other way, and not down a list', () => {
+    expect(resolveDropMode('tidy', false, ROW, 2, 20, true)).toBe('after')
+    expect(resolveDropMode('tidy', false, ROW, 50, 20, true)).toBe('into')
+    expect(resolveDropMode('tidy', false, ROW, 98, 20, true)).toBe('before')
+    expect(resolveDropMode('tidy', true, ROW, 50, 2, true)).toBe('after')
+    expect(resolveDropMode('file', false, ROW, 50, 2, true)).toBe('before')
+  })
+
   it('offers only "into" on a wheel', () => {
     // Sibling segments are arranged by ANGLE, and "the segment three degrees
     // anticlockwise" is not a position anyone is trying to express with a

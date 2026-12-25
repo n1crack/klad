@@ -439,6 +439,7 @@ layoutKnobFields.className = 'sidebar-subgroup-body'
 
 function applyLayoutSettings(partial: LayoutSettings, fit = false): void {
   Object.assign(layoutState, partial)
+  if (partial.orientation !== undefined) surface.dataset.grows = partial.orientation
   currentSetLayoutOptions?.(partial, fit)
   refreshCode()
 }
@@ -1989,6 +1990,7 @@ const companyChips = COMPANY_SWITCHES.map(({ key, label }) =>
         { fit: true },
       )
     }
+    surface.dataset.grows = companyView.sideways ? 'lr' : 'tb'
     syncCompanyChips()
   }),
 )
@@ -3249,6 +3251,8 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
   // others.
   surface.classList.toggle('is-file', layout === 'file')
   surface.classList.toggle('is-wheel', layout === 'sunburst')
+  // Which side a card's branch opens on, for where its toggle goes.
+  surface.dataset.grows = layout === 'tidy' ? (optionsForLayout(example, layout).orientation ?? 'tb') : 'tb'
   descriptionText.textContent = example.description
   description.classList.remove('is-expanded')
 

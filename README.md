@@ -111,10 +111,14 @@ too, and use `content-visibility: auto` to stay cheap on a large tree.
 | `→`               | Opens a closed node; on an open one, moves to its first child.                                            |
 | `←`               | Closes an open node; on a closed one or a leaf, moves to its parent.                                      |
 | `Enter` / `Space` | Opens or closes the focused node.                                                                         |
+| `Shift` + `Space` | Selects the focused node, or stops. Needs `selection`.                                                    |
 | `Home` / `End`    | First / last row.                                                                                         |
 | `m`               | Picks the focused node up; `m` again drops it where focus is. `Escape` puts it back. Needs `dragAndDrop`. |
 
-Moving focus pans the camera to the focused node.
+Moving focus pans the camera to the focused node and rings it for as long as it
+has focus. When that node is closed away or removed, focus goes to the nearest
+one above it. Say what the chart is with `ariaLabel: 'Company org chart'`; a
+screen reader calls it "Tree" otherwise.
 
 ## Browser support
 

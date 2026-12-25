@@ -73,6 +73,10 @@ function siblingAxis(layout: LayoutName, horizontal: boolean): 'x' | 'y' | null 
  * `box` is the target's own `[x, y, w, h]` in world units — the caller has it
  * to hand from the same array it hit-tested against, and passing it beats
  * passing the whole layout for one lookup.
+ *
+ * `rtl` runs a tidy chart's siblings the other way — see `applyOrientation` —
+ * so the edge that faces the previous one is the far edge. A list reads
+ * downward either way.
  */
 export function resolveDropMode(
   layout: LayoutName,
@@ -80,6 +84,7 @@ export function resolveDropMode(
   box: { x: number; y: number; w: number; h: number },
   worldX: number,
   worldY: number,
+  rtl = false,
 ): DropMode {
   const axis = siblingAxis(layout, horizontal)
   if (axis === null) return 'into'
@@ -92,8 +97,9 @@ export function resolveDropMode(
   if (extent <= 0) return 'into'
 
   const t = ((axis === 'x' ? worldX : worldY) - start) / extent
-  if (t < EDGE_BAND) return 'before'
-  if (t > 1 - EDGE_BAND) return 'after'
+  const mirrored = rtl && layout === 'tidy'
+  if (t < EDGE_BAND) return mirrored ? 'after' : 'before'
+  if (t > 1 - EDGE_BAND) return mirrored ? 'before' : 'after'
   return 'into'
 }
 

@@ -60,8 +60,16 @@ export interface InputCallbacks {
    *
    * `held` is `true` when the press was held in place instead — see
    * `holdToDrag` — and then this fires from the hold, before any travel.
+   *
+   * `touch` is `true` for a finger, which hides what is under it.
    */
-  onDragStart(screenX: number, screenY: number, target: EventTarget | null, held: boolean): boolean
+  onDragStart(
+    screenX: number,
+    screenY: number,
+    target: EventTarget | null,
+    held: boolean,
+    touch: boolean,
+  ): boolean
   /**
    * Whether a press held still for `HOLD_MS` is offered to `onDragStart`.
    * Moving off before then is a pan, as ever.
@@ -306,7 +314,7 @@ export function attachInput(
           return
         }
         const from = localPoint({ clientX: downX, clientY: downY })
-        if (!callbacks.onDragStart(from.x, from.y, downTarget, true)) return
+        if (!callbacks.onDragStart(from.x, from.y, downTarget, true, event.pointerType === 'touch')) return
         claimed = true
         // Counted from here, so a release without moving reads as a tap.
         travelled = 0
@@ -380,7 +388,7 @@ export function attachInput(
       return
     }
     const from = localPoint({ clientX: downX, clientY: downY })
-    if (!panning && callbacks.onDragStart(from.x, from.y, downTarget, false)) {
+    if (!panning && callbacks.onDragStart(from.x, from.y, downTarget, false, event.pointerType === 'touch')) {
       claimed = true
       const point = localPoint(event)
       callbacks.onDragMove(point.x, point.y)

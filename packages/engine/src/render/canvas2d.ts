@@ -1740,6 +1740,7 @@ export function createCanvas2DRenderer(
                 boxes[i * 4 + 1]!,
                 boxes[i * 4 + 2]!,
                 boxes[i * 4 + 3]!,
+                frame.reversed,
               )
           if (stub === null) continue
           // A group head's mark stays inside its box: cut to the room between
@@ -1901,8 +1902,10 @@ export function createCanvas2DRenderer(
         // A card in a stacked column has its siblings above and below it, like
         // a row in a file list.
         const inStack = frame.stack != null && (frame.stack.kinds[i] ?? 0) !== 0
-        const along = frame.edgeStyle === 'folder' || frame.horizontal || inStack ? 'y' : 'x'
-        const after = frame.dropMode === 'after'
+        const list = frame.edgeStyle === 'folder' || inStack
+        const along = list || frame.horizontal ? 'y' : 'x'
+        // `rtl` runs siblings the other way, except down a list.
+        const after = (frame.dropMode === 'after') !== (frame.rtl && !list)
         ctx.beginPath()
         if (along === 'y') {
           const lineY = after ? y + h : y
@@ -1913,6 +1916,35 @@ export function createCanvas2DRenderer(
           ctx.moveTo(lineX, y)
           ctx.lineTo(lineX, y + h)
         }
+        ctx.stroke()
+      }
+    }
+
+    // Where the keyboard is. The row that has focus is in the hidden tree, so
+    // this is all a sighted keyboard user has to go by: no animation, nothing
+    // that fades. Clear of the card, so HTML over the canvas does not cover it
+    // and a selected card shows both; on `surface`, so it reads on any fill.
+    const at = frame.keyboardFocus ?? -1
+    if (at !== -1) {
+      ctx.beginPath()
+      let traced = true
+      if (sectors !== null) traced = traceNode(at)
+      else {
+        const o = at * 4
+        const gap = 4
+        const x = boxes[o]! * k + camera.x - gap
+        const y = boxes[o + 1]! * k + camera.y - gap
+        const w = boxes[o + 2]! * k + gap * 2
+        const h = boxes[o + 3]! * k + gap * 2
+        if (radius > 0) ctx.roundRect(x, y, w, h, radius + gap)
+        else ctx.rect(x, y, w, h)
+      }
+      if (traced) {
+        ctx.strokeStyle = theme.surface
+        ctx.lineWidth = 5
+        ctx.stroke()
+        ctx.strokeStyle = theme.selectionStroke
+        ctx.lineWidth = 2
         ctx.stroke()
       }
     }

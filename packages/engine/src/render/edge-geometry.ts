@@ -187,11 +187,12 @@ export function edgeAnchors(
     // agree and only the middle differs.
     case 'bezier':
     default:
-      // A child behind its parent (`bt`, `rl`) is joined by the far edges,
-      // through both cards, which the opaque cards hide. A group's box is not
-      // opaque: a line into one behind its parent joins the two edges that
-      // face each other instead, so it stops at the box.
-      if (toBox && (horizontal ? cx0 + cw < px0 : cy0 + ch < py0)) {
+      // The two edges that face each other, so a child behind its parent
+      // (`bt`, `rl`) is joined the other way round. By the far edges instead,
+      // the middle of the line — where a curve bends and an elbow turns — would
+      // depend on the cards' sizes and not only on the gap between them. By
+      // centres, so cards that touch (`spacing: 0`) count too.
+      if (horizontal ? cx0 + cw / 2 < px0 + pw / 2 : cy0 + ch / 2 < py0 + ph / 2) {
         return horizontal
           ? { px: px0, py: py0 + ph / 2, cx: cx0 + cw, cy: cy0 + ch / 2 }
           : { px: px0 + pw / 2, py: py0, cx: cx0 + cw / 2, cy: cy0 + ch }
@@ -257,6 +258,9 @@ export const HIDDEN_DOT_PX = 2.5
  * line is drawn to it. Returning `null` there would delete the only thing
  * saying so at a zoom where the cards and their toggles are gone.
  *
+ * `reversed` is `Frame.reversed`: the branch opens up (`bt`) or to the left
+ * (`rl`), so the mark hangs off that side.
+ *
  * World units and a unit direction; the caller scales the length, so the mark
  * keeps the same size on screen at any zoom.
  */
@@ -268,6 +272,7 @@ export function hiddenStub(
   y: number,
   w: number,
   h: number,
+  reversed = false,
 ): { x: number; y: number; dx: number; dy: number } | null {
   switch (style) {
     case 'folder':
@@ -281,6 +286,9 @@ export function hiddenStub(
     case 'spoke':
     case 'none':
     default:
+      if (reversed) {
+        return horizontal ? { x, y: y + h / 2, dx: -1, dy: 0 } : { x: x + w / 2, y, dx: 0, dy: -1 }
+      }
       return horizontal ? { x: x + w, y: y + h / 2, dx: 1, dy: 0 } : { x: x + w / 2, y: y + h, dx: 0, dy: 1 }
   }
 }

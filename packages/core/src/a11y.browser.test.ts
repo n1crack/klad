@@ -247,6 +247,146 @@ describe('accessibility tree', () => {
   })
 })
 
+describe('what a keyboard or screen-reader user is left with', () => {
+  const mount = (extra: object = {}) => {
+    const el = document.createElement('div')
+    el.style.cssText = 'width:800px;height:600px'
+    document.body.appendChild(el)
+    const chart = createKlad(el, {
+      data: DATA,
+      nodeSize: { w: 120, h: 48 },
+      label: (item) => String(item.name ?? ''),
+      worker: false,
+      ...extra,
+    })
+    const tree = el.querySelector<HTMLElement>('[role="tree"]')!
+    const row = (id: string) => tree.querySelector<HTMLElement>(`[data-orgchart-id="${id}"]`)!
+    const stops = () =>
+      [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')]
+        .filter((r) => r.tabIndex === 0)
+        .map((r) => r.dataset.orgchartId)
+    const press = (id: string, key: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+      row(id).dispatchEvent(event)
+      return event
+    }
+    return { el, chart, tree, row, stops, press }
+  }
+
+  it('keeps the tree in the tab order when the tab stop is hidden', async () => {
+    const { chart, row, stops } = mount()
+    await nextFrame()
+    row('d').focus()
+    row('d').blur()
+    chart.api.collapse('b')
+    await nextFrame()
+    expect(stops()).toEqual(['b'])
+    // Isolated: the first root, the old fallback, is not showing.
+    chart.api.isolate('c')
+    await nextFrame()
+    expect(stops()).toEqual(['c'])
+    chart.destroy()
+  })
+
+  it('moves focus to the nearest node above when the focused one is hidden or removed', async () => {
+    const { chart, row } = mount()
+    await nextFrame()
+    row('d').focus()
+    chart.api.collapse('b')
+    await nextFrame()
+    expect(document.activeElement).toBe(row('b'))
+    chart.api.remove('b')
+    await nextFrame()
+    expect(document.activeElement).toBe(row('a'))
+    chart.destroy()
+  })
+
+  it('names the tree', async () => {
+    const plain = mount()
+    expect(plain.tree.getAttribute('aria-label')).toBe('Tree')
+    plain.chart.destroy()
+    const named = mount({ ariaLabel: 'Şirket şeması' })
+    expect(named.tree.getAttribute('aria-label')).toBe('Şirket şeması')
+    named.chart.destroy()
+  })
+
+  it('selects with Shift+Space and says what is selected', async () => {
+    const { chart, tree, row, press } = mount({ selection: true })
+    await nextFrame()
+    expect(tree.getAttribute('aria-multiselectable')).toBe('true')
+    expect(row('b').getAttribute('aria-selected')).toBe('false')
+    press('b', ' ', { shiftKey: true })
+    press('c', ' ', { shiftKey: true })
+    expect(chart.api.getSelection()).toEqual(['b', 'c'])
+    expect(row('b').getAttribute('aria-selected')).toBe('true')
+    press('b', ' ', { shiftKey: true })
+    expect(chart.api.getSelection()).toEqual(['c'])
+    expect(row('b').getAttribute('aria-selected')).toBe('false')
+    // Plain Space still opens and closes.
+    press('b', ' ')
+    await nextFrame()
+    expect(row('b').getAttribute('aria-expanded')).toBe('false')
+    chart.destroy()
+  })
+
+  it('says nothing about selection on a chart without it', async () => {
+    const { chart, tree } = mount()
+    await nextFrame()
+    expect(tree.hasAttribute('aria-multiselectable')).toBe(false)
+    expect(tree.querySelector('[aria-selected]')).toBeNull()
+    chart.destroy()
+  })
+
+  it('leaves alone the keys that do nothing here', async () => {
+    const { el, chart, press } = mount()
+    await nextFrame()
+    for (const event of [
+      press('b', 'm'),
+      press('b', 'Delete'),
+      press('b', 'ArrowLeft', { altKey: true }),
+      press('b', 'm', { metaKey: true }),
+    ])
+      expect(event.defaultPrevented).toBe(false)
+    expect(el.querySelector('[role="status"]')!.textContent).toBe('')
+    chart.destroy()
+  })
+
+  it('reads a branch a filter shows as open, and leaves it with the left arrow', async () => {
+    const { chart, row, press } = mount()
+    await nextFrame()
+    chart.api.collapse('b')
+    chart.api.filter((item: { id: string }) => item.id === 'd')
+    await nextFrame()
+    expect(row('b').getAttribute('aria-expanded')).toBe('true')
+    row('b').focus()
+    press('b', 'ArrowLeft')
+    expect(document.activeElement).toBe(row('a'))
+    chart.destroy()
+  })
+
+  it('rings the focused node on the canvas for as long as it has focus', async () => {
+    // No animation, as under `prefers-reduced-motion`: the flash is not drawn.
+    const { el, chart, row } = mount({ animate: false, theme: { selectionStroke: '#ff0000' } })
+    const red = () => {
+      const canvas = el.querySelector('canvas')!
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+      let n = 0
+      for (let i = 0; i < data.length; i += 4)
+        if (data[i]! > 200 && data[i + 1]! < 60 && data[i + 2]! < 60 && data[i + 3]! > 200) n++
+      return n
+    }
+    await settle()
+    expect(red()).toBe(0)
+    row('b').focus()
+    await settle()
+    expect(red()).toBeGreaterThan(200)
+    row('b').blur()
+    await settle()
+    expect(red()).toBe(0)
+    chart.destroy()
+  })
+})
+
 describe('ArrowLeft/ArrowRight structural navigation', () => {
   const rowFor = (name: string): HTMLElement =>
     Array.from(document.querySelectorAll('[role="treeitem"]')).find((el) =>
@@ -659,8 +799,10 @@ describe('accessibility tree windowing', () => {
     const { container, a11y } = mountA11y(wideTree(500))
     const attached = rows(container).filter((r) => r.isConnected)
     expect(attached.length).toBe(WINDOW)
-    expect(attached[0]!.getAttribute('aria-setsize')).toBe('500')
-    expect(attached[0]!.hasAttribute('aria-posinset')).toBe(true)
+    // Among its siblings, most of which are not in the DOM to be counted.
+    const place = (r: HTMLElement) => [r.getAttribute('aria-posinset'), r.getAttribute('aria-setsize')]
+    expect(place(attached[0]!)).toEqual(['1', '1'])
+    expect(place(attached[2]!)).toEqual(['1', '6'])
     a11y.destroy()
   })
 

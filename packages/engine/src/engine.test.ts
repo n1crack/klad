@@ -1177,6 +1177,31 @@ describe('ChartEngine expand/collapse transition', () => {
     expect(frame.boxes[qIdx * 4 + 3]).toBeCloseTo(0, 6)
   })
 
+  it.each(['bt', 'rl'] as const)(
+    'grows a revealed child out of the side its branch opens on (%s)',
+    (orientation) => {
+      const renderer = fakeRenderer()
+      const engine = createChartEngine(renderer)
+      const tree = normalize([{ id: 'a' }, { id: 'q', parentId: 'a' }])
+      engine.setAnimate(true)
+      engine.setOptions({ orientation })
+      engine.setViewport(800, 600, 1)
+      engine.setCamera({ x: 0, y: 0, k: 1 })
+      engine.setData(toWireTree(tree), sizesFor(tree.count), ['a', 'q'], new Uint8Array(tree.count))
+      engine.render(1000)
+      const [x, y, w, h] = Array.from(engine.boxes.subarray(0, 4)) as [number, number, number, number]
+      expect(renderer.frames.at(-1)!.reversed).toBe(true)
+      expect(engine.getExportData().reversed).toBe(true)
+
+      engine.setOpen(tree.idToIndex.get('a')!, true)
+      engine.render(2000)
+      const boxes = renderer.frames.at(-1)!.boxes
+      const q = Array.from(engine.visibleToSource).indexOf(tree.idToIndex.get('q')!)
+      expect(boxes[q * 4]).toBeCloseTo(orientation === 'rl' ? x - REVEAL_REACH : x + w / 2, 6)
+      expect(boxes[q * 4 + 1]).toBeCloseTo(orientation === 'rl' ? y + h / 2 : y - REVEAL_REACH, 6)
+    },
+  )
+
   it('a second toggle mid-transition retargets from the current position instead of snapping', () => {
     const renderer = fakeRenderer()
     const { engine, tree } = seed(renderer)

@@ -217,6 +217,8 @@ export type MainToWorkerMessage =
   | { t: 'links'; links: Int32Array | null; style: LinkStyle | null }
   /** See `ChartEngine.setLinkFocus`. */
   | { t: 'linkFocus'; index: number }
+  /** See `ChartEngine.setKeyboardFocus`. */
+  | { t: 'keyboardFocus'; index: number }
   /** Removes the nodes a capped level pushed out of view — see
    * `ChartEngine.setOverflow`. */
   | { t: 'overflow'; hide: Uint8Array | null }
