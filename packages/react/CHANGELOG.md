@@ -1,5 +1,18 @@
 # @klad/react
 
+## 1.25.0
+
+### Minor Changes
+
+- 90810eb: `nodeClick` carries `target`, the element that was pressed. A button inside a card fires the event too, and `target?.closest('button')` tells the two apart.
+
+### Patch Changes
+
+- Updated dependencies [90810eb]
+- Updated dependencies [90810eb]
+- Updated dependencies [90810eb]
+  - @klad/core@1.25.0
+
 ## 1.24.0
 
 ### Patch Changes

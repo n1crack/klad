@@ -1,5 +1,18 @@
 # @klad/core
 
+## 1.25.0
+
+### Minor Changes
+
+- 90810eb: `nodeClick` carries `target`, the element that was pressed. A button inside a card fires the event too, and `target?.closest('button')` tells the two apart.
+
+### Patch Changes
+
+- 90810eb: `ready` fires when the first layout is there, as documented, instead of right after creation. `getState().bounds` is filled in by then, and a camera set in the handler is where the chart opens. `setView` called before the first layout keeps its camera; the opening one used to replace it.
+- 90810eb: The worker starts when Klad's scripts come from another origin than the page, such as a Vite dev server beside an app server, or a CDN. Before, `createKlad` threw there. A worker that a CSP blocks, or whose script does not load, now falls back to the main thread; the chart used to stay blank.
+- Updated dependencies [90810eb]
+  - @klad/engine@1.25.0
+
 ## 1.24.0
 
 ### Minor Changes
