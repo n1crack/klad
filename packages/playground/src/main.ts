@@ -2327,6 +2327,31 @@ filterInput.oninput = () => {
   )
 }
 
+/** The fade box: the same question as the filter, with nobody taken away. */
+const fadeInput = document.createElement('input')
+fadeInput.type = 'search'
+fadeInput.className = 'select'
+fadeInput.placeholder = 'Fade the rest…'
+fadeInput.setAttribute('aria-label', 'Fade everybody who does not match')
+fadeInput.oninput = () => {
+  const query = fadeInput.value.trim().toLocaleLowerCase()
+  currentApi?.dim(query === '' ? null : (item) => !String(item.name).toLocaleLowerCase().includes(query))
+}
+
+const fadeField = document.createElement('div')
+fadeField.className = 'surface-panel'
+fadeField.append(Object.assign(document.createElement('label'), { textContent: 'Fade' }), fadeInput)
+for (const type of ['pointerdown', 'wheel'] as const) {
+  fadeField.addEventListener(type, (event) => event.stopPropagation())
+}
+
+function syncFadeControl(example: Example): void {
+  fadeField.remove()
+  if (example.fadeControl !== true) return
+  fadeInput.value = ''
+  surface.append(fadeField)
+}
+
 /** Shows the filter box for the example that asked for it. */
 function syncFilterControl(example: Example): void {
   filterField.remove()
@@ -3452,6 +3477,7 @@ function show(stack: Stack, exampleId: string, layout: LayoutName): void {
   syncCentreControl(example, layout)
   syncDropControl(example)
   syncFilterControl(example)
+  syncFadeControl(example)
   syncEditControl(example)
   syncCompanyControl(example)
   syncOutageControl(example)

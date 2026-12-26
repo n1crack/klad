@@ -366,6 +366,7 @@ through the same door.
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `search(query)`          | Substring on the label, or your own `(item) => boolean`. Returns `{ id, item, path }[]`. Scans the whole tree; changes nothing.       |
 | `filter(query \| null)`  | Reduce the chart to the matches and the ancestors that lead to them. Returns the ids that matched. See [Filtering](/guide/filtering). |
+| `dim(ids \| fn \| null)` | Fade those nodes, or the ones your `(item) => boolean` picks, at every zoom. See [Fading instead](/guide/filtering#fading-instead).   |
 | `highlight(ids \| null)` | Light those nodes, and the connectors between any two of them that are parent and child.                                              |
 
 ### Searching and filtering are different things

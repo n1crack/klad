@@ -122,6 +122,12 @@ export interface ChartEngine {
   setViewport(width: number, height: number, dpr: number): void
   setHighlight(sourceIds: Uint32Array | null): void
   /**
+   * The nodes to draw faded, by source index: their shape, their label and,
+   * through `lastDrawnAlpha`, the host's own cards. Paint-only; connectors
+   * keep their strength, so a faded node still holds its branch together.
+   */
+  setDim(sourceIds: Uint32Array | null): void
+  /**
    * The SELECTED nodes, by source index — what the viewer picked, as opposed
    * to what `setHighlight` says the chart is pointing at. Paint-only, like
    * highlighting: nothing about the layout depends on it.
@@ -1056,6 +1062,9 @@ export function transitionAnchorProgress(startedAt: number, now: number, opening
  */
 const HIGHLIGHT_FADE_MS = 260
 
+/** How strongly a dimmed node is drawn — see `ChartEngine.setDim`. */
+const DIM_ALPHA = 0.35
+
 const POLAR_DURATION_MS = 620
 
 /** One node's polar geometry, as captured at the instant a focus change
@@ -1744,6 +1753,8 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
   let isolateSource = -1
   let selectionSource: Uint32Array | null = null
   let selectionBuffer: Uint8Array | null = null
+  let dimSource: Uint32Array | null = null
+  let dimBuffer: Uint8Array | null = null
   let dragSource = -1
   /** SOURCE index a drop would land on, and what it would mean — see
    * `Frame.dropIndex`. `-1` whenever nothing is being dragged over anything. */
@@ -2841,6 +2852,18 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
     const highlightAlpha = fadingOut ? 1 - fade : fade
     highlightBuffer = markSource(fadingOut ? highlightPrev : highlightSource, highlightBuffer)
     selectionBuffer = markSource(selectionSource, selectionBuffer)
+    // Folded into the reveal alpha, which shapes, labels and the host's cards
+    // already honour, so the three cannot disagree about who is faded.
+    if (dimSource !== null && nodeCount > 0) {
+      dimBuffer = markSource(dimSource, dimBuffer)
+      if (revealAlpha === null) {
+        if (revealAlphaBuffer.length < nodeCount) revealAlphaBuffer = new Float32Array(nodeCount)
+        revealAlpha = revealAlphaBuffer.fill(1)
+      }
+      for (let s = 0; s < nodeCount; s++) {
+        if (dimBuffer![cullBuffer[s]!] === 1) revealAlpha[s]! *= DIM_ALPHA
+      }
+    }
 
     let dragPruned = -1
     if (dragSource !== -1) {
@@ -3059,6 +3082,7 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       // re-issue setHighlight against the new indices.
       highlightSource = null
       highlightBuffer = null
+      dimSource = null
       dragSource = -1
       // A brand-new dataset's source indices share no meaning with the old
       // one's — tweening against them would blend unrelated nodes' positions
@@ -3233,6 +3257,9 @@ export function createChartEngine(renderer: Renderer): ChartEngine {
       highlightPrev = highlightSource
       highlightSource = ids
       highlightPending = true
+    },
+    setDim(ids) {
+      dimSource = ids
     },
     setDrag(index) {
       dragSource = index

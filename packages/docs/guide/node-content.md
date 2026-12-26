@@ -139,6 +139,53 @@ renderNode(element, context) {
 }
 ```
 
+## A card when zoomed out
+
+Zoomed out past `lodThresholds.overlay` the chart draws names, then plain
+shapes, and your cards are gone. `cardPreview` brings one back at a time, at
+full size, over the node it belongs to:
+
+::: code-group
+
+```ts [Vanilla]
+createKlad(el, { data, renderNode, cardPreview: 'both' })
+```
+
+```vue [Vue]
+<Klad :options="{ data, cardPreview: 'both' }">
+  <template #node="{ item }">…</template>
+</Klad>
+```
+
+```tsx [React]
+<Klad options={{ data, cardPreview: 'both' }}>{({ item }) => …}</Klad>
+```
+
+:::
+
+| Value     | Opens                                              |
+| --------- | -------------------------------------------------- |
+| `'hover'` | When the pointer rests on a node for a moment.     |
+| `'click'` | On a click, and stays.                             |
+| `'both'`  | On either. A click keeps open what a hover opened. |
+
+A finger's tap is a click, so `'hover'` never opens by touch: use it where a tap
+already opens something of yours. Moving the keyboard's focus to a node opens it
+in every mode.
+
+It closes on `Escape`, a click elsewhere on the chart, a pan, a zoom or a drag,
+and when its node goes. A click outside the chart leaves it, so a menu your card
+opens elsewhere on the page keeps working.
+
+**A click still does what it did.** `nodeClick` fires, `selection` selects and
+`toggleOnNodeClick` toggles, the first time too. A press on the open card is a
+press on its node, so `nodeClick`, `target` and dragging work as they do on any
+card.
+
+It is your same card, drawn by the same `renderNode`, slot or render prop, in an
+element that also has the class `klad-card-preview`. A sunburst has no cards, so
+it has no preview.
+
 ## While the layout moves
 
 A toggle slides every card under a pointer that has not gone anywhere, so the

@@ -55,6 +55,25 @@ predicate to `filter`. "Is there a Rossi anywhere in this company" is not a
 question about the current view, and a search that could only find what was
 already on screen would be no use for getting to what is not.
 
+## Fading instead
+
+`dim` leaves every node where it is and draws the ones you name faded: the
+shape and the name on the canvas, and your own card once you zoom in.
+
+```ts
+chart.api.dim((item) => !matches(item)) // or a list of ids
+chart.api.dim(null)
+```
+
+A function is asked again whenever the data changes, so nodes that
+`loadChildren` brings in later are judged too. When what it reads changes on
+your side, call `dim` again. Lines keep their strength, so a faded manager still
+joins the people below. `getView()` and the exports leave it out.
+
+Zoomed out to where the names go too, the default theme draws only the lines,
+so there is no shape to fade. Give the shapes a colour with the theme's
+[`blockFill`](/api/theme).
+
 ## What it costs
 
 Like [`isolate`](/api/chart#camera), a filter prunes and lays the tree out

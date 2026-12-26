@@ -39,6 +39,9 @@ export function applyMessage(engine: ChartEngine, message: MainToWorkerMessage):
     case 'highlight':
       engine.setHighlight(message.ids)
       break
+    case 'dim':
+      engine.setDim(message.ids)
+      break
     case 'isolate':
       engine.setIsolate(message.index)
       break

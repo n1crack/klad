@@ -721,6 +721,8 @@ export interface Example {
    * the others: a search field on a chart of eight nodes teaches nothing.
    */
   filterControl?: boolean
+  /** Shows the box that dims whoever does not match, through `api.dim`. */
+  fadeControl?: boolean
   /**
    * Shows the editing panel — add, remove, and a button that pretends a poll
    * came back. The three things `move`/`add`/`remove` and `reconcile` do that
@@ -2028,6 +2030,22 @@ export const EXAMPLES: Example[] = [
         '({ items, parentId }) =>\n    // A reorder keeps the same parent, and is not a reassignment.\n    items.every((item) => item.parentId === parentId) ||\n    items.every((item) => item.department === departmentOf(parentId))',
     },
     editControl: true,
+  },
+  {
+    id: 'card-preview',
+    name: 'Cards when zoomed out',
+    description:
+      'Zoom out until the cards turn into names, then further until the names go. Rest the pointer on a node, or click it, and its whole card opens over it at full size, with its buttons working. A click keeps it open; Escape, a click elsewhere, a pan or a zoom closes it. On a phone a tap opens it. FADE leaves everybody where they are and dims whoever does not match, at every zoom.',
+    data: FILTER_DATA,
+    options: {
+      cardPreview: 'both',
+      collapsedByDefault: (_item, at) => at.depth > 2,
+      nodeSize: { w: 190, h: 56 },
+      // Dark enough to see on either ground, faded or not.
+      theme: { blockFill: '#7c8aa5' },
+    },
+    content: 'card',
+    fadeControl: true,
   },
   {
     id: 'filter',

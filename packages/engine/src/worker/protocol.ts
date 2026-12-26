@@ -206,6 +206,8 @@ export type MainToWorkerMessage =
   | { t: 'ring'; index: number }
   | { t: 'resize'; width: number; height: number; dpr: number }
   | { t: 'highlight'; ids: Uint32Array | null }
+  /** The nodes drawn faded — see `ChartEngine.setDim`. */
+  | { t: 'dim'; ids: Uint32Array | null }
   | { t: 'isolate'; index: number }
   /** Reduces the visible tree to the nodes in `keep` — see
    * `ChartEngine.setFilter`. `null` for no filter. */

@@ -38,6 +38,8 @@ export interface ChartHost {
   setCamera(camera: Camera): void
   setViewport(width: number, height: number, dpr: number): void
   setHighlight(ids: Uint32Array | null): void
+  /** The nodes drawn faded — see `ChartEngine.setDim`. */
+  setDim(ids: Uint32Array | null): void
   setIsolate(index: number): void
   /** Reduces the visible tree to the nodes in `keep` — see
    * `ChartEngine.setFilter`. */
@@ -568,6 +570,10 @@ export function createChartHost(canvas: HTMLCanvasElement, theme: Theme, preferW
     setHighlight(ids) {
       engine?.setHighlight(ids)
       post({ t: 'highlight', ids })
+    },
+    setDim(ids) {
+      engine?.setDim(ids)
+      post({ t: 'dim', ids })
     },
     setSelection(ids) {
       engine?.setSelection(ids)

@@ -70,7 +70,7 @@ export interface A11yCallbacks {
   /** The row gained focus; the camera should follow. */
   onFocus(id: string): void
   /** Focus has left the rows. */
-  onBlur?(): void
+  onBlur?(to: EventTarget | null): void
   /** What the tree is called. Read on every `update`. */
   name?(): string
   /** Whether `m` does anything here. Omitted, it does. */
@@ -637,7 +637,7 @@ export function createA11yTree(container: HTMLElement, callbacks: A11yCallbacks)
 
   const onFocusOut = (event: FocusEvent): void => {
     if (event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) return
-    callbacks.onBlur?.()
+    callbacks.onBlur?.(event.relatedTarget)
   }
 
   root.addEventListener('keydown', onKeyDown)
