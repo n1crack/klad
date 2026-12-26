@@ -963,7 +963,13 @@ export interface NodeDropEvent {
 }
 
 export interface KladEvents {
-  nodeClick: (event: { id: string; item: NodeData }) => void
+  /**
+   * A node was clicked or tapped, wherever on its card: a button of the card's
+   * own fires it too. `target` is the element that was pressed, which is how to
+   * tell those apart — `target?.closest('button')`. On a card drawn by the
+   * canvas it is the canvas.
+   */
+  nodeClick: (event: { id: string; item: NodeData; target: Element | null }) => void
   /**
    * The selection changed — by a click, a region drag, or `select()`. Carries
    * the whole selection rather than a delta: every consumer of this so far
@@ -1072,6 +1078,13 @@ export interface KladEvents {
   toggle: (event: { id: string; open: boolean }) => void
   viewportChange: (event: { camera: Camera }) => void
   warning: (warning: Warning) => void
+  /**
+   * The first layout is there: `getState().bounds` is the size of the chart,
+   * and the camera is where it opens. Fires once, before that frame is
+   * finished, so a camera set here with `setView` is the first one the cards
+   * are shown with. Without data there is no layout to wait for, and it fires
+   * on the first frame.
+   */
   ready: () => void
 }
 
@@ -4240,6 +4253,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    * reports real bounds, then re-render once so the user never sees the wrong view.
    */
   let needsInitialFit = true
+  let readyEmitted = false
 
   /** Screen-space centre of `box`, in this element's own coordinate space —
    * `camera.x/y` units, not CSS pixels of the page. */
@@ -4451,6 +4465,22 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     syncKeyboardFocus()
   }
 
+  /** Takes in what the render just awaited produced. */
+  const readLayout = (): void => {
+    // Layout output only changes on relayout, but reading it every frame is a
+    // property access, and it keeps the overlay from ever using stale boxes.
+    boxes = chartHost.boxes
+    bounds = chartHost.bounds
+    refreshRenderBoxBySource()
+    recomputeLimits()
+    // Identity changes only on relayout, which is exactly when the reverse
+    // map is stale.
+    if (chartHost.visibleToSource !== visibleToSource) {
+      visibleToSource = chartHost.visibleToSource
+      rebuildPrunedIndex()
+    }
+  }
+
   const scheduleFrame = (): void => {
     if (frameRequested || destroyed) return
     frameRequested = true
@@ -4506,29 +4536,35 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // The engine's expand/collapse transition is a pure function of time and
       // takes its clock from here, the same discipline `viewport.ts` follows.
       drawn = await chartHost.render(now)
-      // Layout output only changes on relayout, but reading it every frame is a
-      // property access, and it keeps the overlay from ever using stale boxes.
-      boxes = chartHost.boxes
-      bounds = chartHost.bounds
-      refreshRenderBoxBySource()
-      recomputeLimits()
-      // Identity changes only on relayout, which is exactly when the reverse
-      // map is stale.
-      if (chartHost.visibleToSource !== visibleToSource) {
-        visibleToSource = chartHost.visibleToSource
-        rebuildPrunedIndex()
-      }
-      if (needsInitialFit && bounds.maxX > bounds.minX && bounds.maxY > bounds.minY) {
+      readLayout()
+      const opening = needsInitialFit && bounds.maxX > bounds.minX && bounds.maxY > bounds.minY
+      if (opening) {
         needsInitialFit = false
         // Deliberately NOT `animateTo`: the opening camera must appear already
         // positioned. Tweening in from an arbitrary starting camera on load
         // would read as a glitch, not a courtesy.
         camera = constrainCamera(openingCamera())
         chartHost.setCamera(camera)
+      }
+      // Between placing the camera and drawing with it, so a listener that
+      // places it elsewhere is not a frame late.
+      if (!readyEmitted) {
+        readyEmitted = true
+        // A listener that throws is reported, and does not cost the chart its
+        // first frame.
+        try {
+          emit('ready')
+        } catch (error) {
+          reportError(error)
+        }
+        if (destroyed) return
+      }
+      if (opening) {
         drawnCamera = camera
         drawn = await chartHost.render(now)
-        boxes = chartHost.boxes
-        refreshRenderBoxBySource()
+        // All of it, not only the boxes: a listener above may have opened or
+        // filtered something, and that render laid it out.
+        readLayout()
       }
       // A lock is a promise about where the diagram is, not about what the
       // pointer may do, so it has to survive the diagram CHANGING size: a
@@ -5530,7 +5566,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
           // `toggleOnNodeClick`'s docblock for why the toggle is an
           // unsuppressable side effect of this event rather than a
           // competing one.
-          emit('nodeClick', { id, item })
+          emit('nodeClick', { id, item, target: target instanceof Element ? target : null })
           if (currentOptions.toggleOnNodeClick === true && !isInteractiveTarget(target)) {
             const hasChildren = canHaveChildren(index)
             // A leaf has nothing to toggle — do nothing rather than emit a
@@ -6580,6 +6616,9 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
         chartHost.setOpen(i, next === 1, false)
       }
       a11yDirty = true
+      // The camera is being placed here. Before the first layout, the opening
+      // one would otherwise still come and replace it.
+      needsInitialFit = false
 
       // Ids that have since left the tree are dropped rather than throwing —
       // see `ChartView`. `highlight` already ignores unknown ids, so this only
@@ -6749,7 +6788,6 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
   setupMinimap()
   setupScroll()
   resize()
-  queueMicrotask(() => emit('ready'))
 
   return {
     api,

@@ -4,6 +4,7 @@ import { createCanvas2DRenderer } from '../render/canvas2d.js'
 import { createTextMeasurer } from '../text/measure.js'
 import type { Renderer, RenderSurface } from '../render/renderer.js'
 import type { Theme } from '../render/theme.js'
+import { applyMessage } from './apply.js'
 import type { MainToWorker, WorkerToMain } from './protocol.js'
 
 let engine: ChartEngine | null = null
@@ -44,80 +45,8 @@ self.onmessage = (event: MessageEvent<MainToWorker>): void => {
       case 'theme':
         renderer?.setTheme(message.theme as Theme)
         break
-      case 'data':
-        engine?.setData(
-          message.tree,
-          message.sizes,
-          message.labels,
-          message.open,
-          message.unloaded,
-          message.keep,
-          message.hide,
-          message.weights,
-          message.groupTitles,
-        )
-        break
-      case 'options':
-        engine?.setOptions(message.options)
-        break
-      case 'camera':
-        engine?.setCamera(message.camera)
-        break
-      case 'open':
-        engine?.setOpen(message.index, message.open, message.ring)
-        break
-      case 'resize':
-        engine?.setViewport(message.width, message.height, message.dpr)
-        break
-      case 'highlight':
-        engine?.setHighlight(message.ids)
-        break
-      case 'isolate':
-        engine?.setIsolate(message.index)
-        break
-      case 'filter':
-        engine?.setFilter(message.keep)
-        break
-      case 'edgeFlow':
-        engine?.setEdgeFlow(message.flow)
-        break
-      case 'links':
-        engine?.setLinks(message.links, message.style)
-        break
-      case 'keyboardFocus':
-        engine?.setKeyboardFocus(message.index)
-        break
-      case 'linkFocus':
-        engine?.setLinkFocus(message.index)
-        break
-      case 'overflow':
-        engine?.setOverflow(message.hide)
-        break
-      case 'focus':
-        engine?.setFocus(message.index)
-        break
-      case 'move':
-        engine?.animateNextLayout(message.sourceRemap, message.opening)
-        break
-      case 'selection':
-        engine?.setSelection(message.ids)
-        break
-      case 'drag':
-        engine?.setDrag(message.index)
-        break
-      case 'drop':
-        engine?.setDropTarget(message.index, message.mode, message.valid)
-        break
-      case 'animate':
-        engine?.setAnimate(message.enabled)
-        break
-      case 'ring':
-        engine?.flashRing(message.index)
-        break
-      case 'render':
-        // Nothing to apply — a bare "draw now" trigger, and the `now` every
-        // message carries is consumed by the render below.
-        break
+      default:
+        if (engine !== null) applyMessage(engine, message)
     }
 
     if (engine === null) return

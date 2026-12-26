@@ -31,22 +31,58 @@ off()
 
 :::
 
-| Event             | Payload                                      | When                                                                                                                                                       |
-| ----------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ready`           | —                                            | The first frame has been drawn.                                                                                                                            |
-| `nodeClick`       | `{ id, item }`                               | A tap on a node. Not fired for a tap that lands on a card's own button or input.                                                                           |
-| `nodeDblClick`    | `{ id, item }`                               | Two taps on the same node inside 300ms. The second does not also emit `nodeClick`.                                                                         |
-| `nodeHover`       | `{ id, item }` or `{ id: null, item: null }` | Enter and leave. Not re-fired for repeated moves within the same node.                                                                                     |
-| `toggle`          | `{ id, open }`                               | A node was expanded or collapsed, however it happened.                                                                                                     |
-| `selectionChange` | `{ ids, items }`                             | The selection changed. Carries the whole selection, not a delta.                                                                                           |
-| `nodeDrop`        | `NodeDropEvent`                              | A node was dropped somewhere new. Fires BEFORE anything moves.                                                                                             |
-| `addRequested`    | `{ afterId, parentId, index }`               | The viewer pressed `Shift+Enter` on a node and wants a sibling after it. A request, not an action — see [Without a pointer](/api/chart#without-a-pointer). |
-| `viewChange`      | `ChartView`                                  | Camera, open branches, selection, highlight, isolation, filter or lifted caps changed. The whole view, exactly what `getView()` returns.                   |
-| `filterChange`    | `{ query, matched }`                         | The filter changed. `matched` is what `filter()` returns; `query` is `null` for none and for a predicate, which cannot be written down.                    |
-| `layoutChange`    | `{ settings }`                               | The layout or one of its knobs changed. Carries the settings as they now stand, not the delta — so a sidebar mirroring the chart reads what IS.            |
-| `childrenLoaded`  | `{ id, item, items }`                        | `loadChildren` returned and the chart took the children in. Informational — it holds them either way.                                                      |
-| `viewportChange`  | `{ camera }`                                 | Any camera change — pan, zoom, ease, kinetic coast. Fires per frame while one is running.                                                                  |
-| `warning`         | `Warning`                                    | Something in the data could not be honoured.                                                                                                               |
+| Event             | Payload                                      | When                                                                                                                                                                      |
+| ----------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ready`           | —                                            | The first layout is there: `getState().bounds` is known and the camera is where the chart opens. See [Placing the camera at the start](#placing-the-camera-at-the-start). |
+| `nodeClick`       | `{ id, item, target }`                       | A tap on a node, on a card's own button or input too. `target` is the element pressed — see [Buttons inside a card](#buttons-inside-a-card).                              |
+| `nodeDblClick`    | `{ id, item }`                               | Two taps on the same node inside 300ms. The second does not also emit `nodeClick`.                                                                                        |
+| `nodeHover`       | `{ id, item }` or `{ id: null, item: null }` | Enter and leave. Not re-fired for repeated moves within the same node.                                                                                                    |
+| `toggle`          | `{ id, open }`                               | A node was expanded or collapsed, however it happened.                                                                                                                    |
+| `selectionChange` | `{ ids, items }`                             | The selection changed. Carries the whole selection, not a delta.                                                                                                          |
+| `nodeDrop`        | `NodeDropEvent`                              | A node was dropped somewhere new. Fires BEFORE anything moves.                                                                                                            |
+| `addRequested`    | `{ afterId, parentId, index }`               | The viewer pressed `Shift+Enter` on a node and wants a sibling after it. A request, not an action — see [Without a pointer](/api/chart#without-a-pointer).                |
+| `viewChange`      | `ChartView`                                  | Camera, open branches, selection, highlight, isolation, filter or lifted caps changed. The whole view, exactly what `getView()` returns.                                  |
+| `filterChange`    | `{ query, matched }`                         | The filter changed. `matched` is what `filter()` returns; `query` is `null` for none and for a predicate, which cannot be written down.                                   |
+| `layoutChange`    | `{ settings }`                               | The layout or one of its knobs changed. Carries the settings as they now stand, not the delta — so a sidebar mirroring the chart reads what IS.                           |
+| `childrenLoaded`  | `{ id, item, items }`                        | `loadChildren` returned and the chart took the children in. Informational — it holds them either way.                                                                     |
+| `viewportChange`  | `{ camera }`                                 | Any camera change — pan, zoom, ease, kinetic coast. Fires per frame while one is running.                                                                                 |
+| `warning`         | `Warning`                                    | Something in the data could not be honoured.                                                                                                                              |
+
+## Buttons inside a card
+
+`nodeClick` fires wherever the card is pressed. `target` says where, so a
+handler can leave the card's own controls alone:
+
+```ts
+chart.on('nodeClick', ({ item, target }) => {
+  if (target?.closest('button, a')) return
+  openDetails(item)
+})
+```
+
+It is the element as it was when the press began, and the canvas for a node
+without a card.
+
+## Placing the camera at the start
+
+`ready` comes once the first layout is known and before the cards are shown, so
+a camera set there is where the chart opens. This starts a left-to-right chart
+at its left edge, with the room beyond it free:
+
+```ts
+chart.on('ready', () => {
+  const { bounds, camera } = chart.api.getState()
+  const middle = (bounds.minY + bounds.maxY) / 2
+  chart.api.setView({
+    ...chart.api.getView(),
+    camera: { x: 24 - bounds.minX * camera.k, y: host.clientHeight / 2 - middle * camera.k, k: camera.k },
+  })
+})
+```
+
+A view you already have, from `getView()`, needs no waiting: `setView` right
+after `createKlad` holds as well. With empty `data`, `ready` fires on the first
+frame, and there are no bounds yet.
 
 ## Refusing a move
 
