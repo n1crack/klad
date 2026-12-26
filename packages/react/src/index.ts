@@ -28,6 +28,7 @@ export type { KladContextValue } from './useKlad.js'
 export type {
   Bounds,
   Camera,
+  CardPreview,
   Change,
   ChartState,
   ChartView,
