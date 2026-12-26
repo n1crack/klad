@@ -266,3 +266,73 @@ describe('createChartHost with a worker', () => {
     host.destroy()
   })
 })
+
+/** Runs `body` with `Worker` replaced, as a browser that refuses or fails one behaves. */
+async function withWorker(stub: (native: typeof Worker) => typeof Worker, body: () => Promise<void>) {
+  const native = globalThis.Worker
+  globalThis.Worker = stub(native)
+  try {
+    await body()
+  } finally {
+    globalThis.Worker = native
+  }
+}
+
+/** Whether anything has been drawn on `canvas`. */
+function hasInk(canvas: HTMLCanvasElement): boolean {
+  const copy = document.createElement('canvas')
+  copy.width = canvas.width
+  copy.height = canvas.height
+  const context = copy.getContext('2d')!
+  context.drawImage(canvas, 0, 0)
+  return context.getImageData(0, 0, copy.width, copy.height).data.some((value) => value !== 0)
+}
+
+async function draws(canvas: HTMLCanvasElement) {
+  const host = createChartHost(canvas, DEFAULT_THEME, true)
+  const tree = normalize(DATA)
+  host.setViewport(400, 300, 1)
+  host.setData(toWireTree(tree), sizes(tree.count), ['a', 'b', 'c'], new Uint8Array(tree.count).fill(1))
+  host.animateNextLayout(new Int32Array([0, 1, 2]))
+  host.setCamera({ x: 0, y: 0, k: 1 })
+  // Two at once: both have to be answered, whoever draws them.
+  const [first, second] = await Promise.all([host.render(), host.render()])
+  expect(first.length).toBe(3)
+  expect(second.length).toBe(3)
+  expect(host.bounds.maxX).toBeGreaterThan(0)
+  expect(hasInk(canvas)).toBe(true)
+  expect((await host.render()).length).toBe(3)
+  return host
+}
+
+describe('a worker that does not start', () => {
+  it('draws in-process when the browser refuses it outright', () =>
+    withWorker(
+      () =>
+        class {
+          constructor() {
+            throw new DOMException('refused', 'SecurityError')
+          }
+        } as unknown as typeof Worker,
+      async () => {
+        const host = await draws(mount())
+        expect(host.usingWorker).toBe(false)
+        host.destroy()
+      },
+    ))
+
+  it('draws in-process when its script does not load, which is only known later', () =>
+    withWorker(
+      (native) =>
+        class extends native {
+          constructor() {
+            super(new URL('/there-is-no-such-worker.js?404', location.href), { type: 'module' })
+          }
+        },
+      async () => {
+        const host = await draws(mount())
+        expect(host.usingWorker).toBe(false)
+        host.destroy()
+      },
+    ))
+})

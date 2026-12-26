@@ -836,6 +836,93 @@ describe('createKlad', () => {
     chart.destroy()
   })
 
+  it('says in nodeClick what was pressed', async () => {
+    const chart = make({
+      renderNode: (el: HTMLElement) => {
+        if (el.childElementCount === 0) el.innerHTML = '<i>text</i><button><b>+</b></button>'
+      },
+    })
+    await new Promise<void>((resolve) => chart.on('ready', resolve))
+    await nextFrame()
+    const targets: (Element | null)[] = []
+    chart.on('nodeClick', (e) => targets.push(e.target))
+
+    const { x, y } = chart.api.getState().rootScreenCentre
+    const rect = document.querySelector('canvas')!.getBoundingClientRect()
+    const at = { clientX: rect.left + x, clientY: rect.top + y, bubbles: true }
+    const pressed = document.querySelector('.klad-overlay-node b')!
+    pressed.dispatchEvent(new PointerEvent('pointerdown', at))
+    window.dispatchEvent(new PointerEvent('pointerup', at))
+    await nextFrame()
+    expect(targets).toEqual([pressed])
+    chart.destroy()
+  })
+
+  for (const worker of [false, true]) {
+    describe(`ready, ${worker ? 'in a worker' : 'in-process'}`, () => {
+      const ready = (chart: ReturnType<typeof make>) =>
+        new Promise<void>((resolve) => chart.on('ready', resolve))
+
+      it('comes with the first layout, and a camera set there stands', async () => {
+        const chart = make({ worker, renderNode: (el: HTMLElement) => (el.textContent = 'card') })
+        const seen: number[] = []
+        chart.on('ready', () => {
+          const { bounds, camera } = chart.api.getState()
+          seen.push(bounds.maxX - bounds.minX, camera.k)
+          chart.api.setView({ ...chart.api.getView(), camera: { x: 11, y: 22, k: 0.9 } })
+        })
+        await ready(chart)
+        await settle()
+        expect(seen).toEqual([256, 1])
+        expect(chart.api.getState().camera).toEqual({ x: 11, y: 22, k: 0.9 })
+        chart.destroy()
+      })
+
+      it('takes branches opened there', async () => {
+        const chart = make({ worker, collapsedByDefault: true })
+        const before: number[] = []
+        chart.on('ready', () => {
+          before.push(chart.api.getState().visibleCount)
+          chart.api.expandAll()
+        })
+        await ready(chart)
+        await settleTransition()
+        expect(before).toEqual([1])
+        expect(chart.api.getState().visibleCount).toBe(4)
+        chart.destroy()
+      })
+
+      it('comes once, for a chart with no data too', async () => {
+        const chart = make({ worker, data: [] })
+        let times = 0
+        chart.on('ready', () => times++)
+        await ready(chart)
+        chart.update(DATA)
+        await settle()
+        expect(times).toBe(1)
+        expect(chart.api.getState().bounds.maxX).toBeGreaterThan(0)
+        chart.destroy()
+      })
+
+      it('lets the chart be destroyed there', async () => {
+        const chart = make({ worker })
+        chart.on('ready', () => chart.destroy())
+        await ready(chart)
+        await nextFrame()
+        expect(document.querySelector('.klad-overlay-node')).toBeNull()
+      })
+
+      it('keeps a view set before it', async () => {
+        const chart = make({ worker })
+        chart.api.setView({ ...chart.api.getView(), camera: { x: 11, y: 22, k: 0.9 } })
+        await ready(chart)
+        await settle()
+        expect(chart.api.getState().camera).toEqual({ x: 11, y: 22, k: 0.9 })
+        chart.destroy()
+      })
+    })
+  }
+
   it('renders overlay elements only when zoomed in', async () => {
     const chart = make({ renderNode: (el: HTMLElement, ctx: { id: string }) => (el.textContent = ctx.id) })
     chart.api.zoomTo(1)

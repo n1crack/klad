@@ -124,10 +124,14 @@ screen reader calls it "Tree" otherwise.
 ## Browser support
 
 Klad draws in a Web Worker through `OffscreenCanvas`. If that is not possible
-(a CSP that blocks worker scripts, no `OffscreenCanvas`, a canvas whose 2D
-context is already taken), it draws on the main thread instead and says why
+(a CSP that blocks worker scripts, a worker script that does not load, no
+`OffscreenCanvas`, a canvas whose 2D context is already taken), it draws on the main thread instead and says why
 with `console.warn`. Options, events and API stay the same. `worker: false`
 asks for the main thread.
+
+The worker also starts when the scripts come from another origin than the page,
+such as a Vite dev server beside your app server or a CDN, as long as they are
+served with CORS headers. A CSP then has to allow `blob:` in `worker-src`.
 
 It needs `Worker`, `OffscreenCanvas`, `ResizeObserver` and Canvas2D, which
 every current browser has. Published as ESM only.
