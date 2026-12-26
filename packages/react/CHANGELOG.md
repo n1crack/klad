@@ -1,5 +1,14 @@
 # @klad/react
 
+## 1.26.0
+
+### Patch Changes
+
+- Updated dependencies [8bc6add]
+- Updated dependencies [8bc6add]
+- Updated dependencies [8bc6add]
+  - @klad/core@1.26.0
+
 ## 1.25.0
 
 ### Minor Changes

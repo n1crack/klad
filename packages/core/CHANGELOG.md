@@ -1,5 +1,17 @@
 # @klad/core
 
+## 1.26.0
+
+### Minor Changes
+
+- 8bc6add: `cardPreview` (`'hover'`, `'click'` or `'both'`) shows a node's full card at a readable size while the chart is zoomed out past the point where it draws cards. It is your own card, with its buttons working. A finger's tap counts as a click, and keyboard focus opens it in every mode; `Escape`, a click elsewhere on the chart, a pan, a zoom or a drag closes it. `nodeClick` is unchanged.
+- 8bc6add: `api.dim(ids)`, or `api.dim((item) => boolean)`, draws those nodes faded at every zoom: the shape and name on the canvas, and your own card. `api.dim(null)` clears it.
+
+### Patch Changes
+
+- 8bc6add: Opening a branch zoomed out no longer shows its mark jump down before the children appear. The dot was the children's own marks, drawn before the children themselves.
+- @klad/engine@1.26.0
+
 ## 1.25.0
 
 ### Minor Changes
