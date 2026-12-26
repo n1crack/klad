@@ -101,6 +101,24 @@ describe('toWireTree / wireTreeToTree', () => {
 })
 
 describe('ChartEngine', () => {
+  it('draws dimmed nodes faded and reports it, with their connectors left alone', () => {
+    const renderer = fakeRenderer()
+    const { engine, tree } = seed(renderer)
+    engine.setCamera({ x: 0, y: 0, k: 1 })
+    engine.setDim(Uint32Array.of(tree.idToIndex.get('b')!))
+    const drawn = engine.render()
+    const slot = Array.from(drawn).indexOf(tree.idToIndex.get('b')!)
+    const alpha = Array.from(drawn, (_, s) => (s === slot ? 0.35 : 1))
+    const frame = renderer.frames.at(-1)!
+    Array.from(frame.revealAlpha!).forEach((a, s) => expect(a).toBeCloseTo(alpha[s]!, 5))
+    Array.from(engine.lastDrawnAlpha!).forEach((a, s) => expect(a).toBeCloseTo(alpha[s]!, 5))
+    expect(frame.edgeAlpha).toBeNull()
+
+    engine.setDim(null)
+    engine.render()
+    expect(renderer.frames.at(-1)!.revealAlpha).toBeNull()
+  })
+
   it('lays out and draws every node when all are open', () => {
     const renderer = fakeRenderer()
     const { engine } = seed(renderer)

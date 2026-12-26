@@ -1689,6 +1689,10 @@ export function createCanvas2DRenderer(
       for (let n = 0; n < visibleCount; n++) {
         const i = visible[n]!
         if (hidden[i] !== 1) continue
+        // With its node: during an opening's first phase the children are not
+        // drawn yet, and their marks alone read as the parent's own, moved.
+        const revealAlpha = frame.revealAlpha !== null ? frame.revealAlpha[n]! : 1
+        if (revealAlpha <= 0) continue
         if (sectors !== null) {
           // A second arc just inside the segment's outer edge, in its own
           // label ink: it reads as the beginning of the ring that would be
@@ -1710,7 +1714,7 @@ export function createCanvas2DRenderer(
             false,
           )
           ctx.strokeStyle = inkOn(fillFor(i), theme.labelColour, theme.labelColourInverse)
-          ctx.globalAlpha = 0.55
+          ctx.globalAlpha = 0.55 * revealAlpha
           ctx.stroke()
           ctx.globalAlpha = 1
         } else {
@@ -1769,7 +1773,7 @@ export function createCanvas2DRenderer(
           const ex = sx + stub.dx * len
           const ey = sy + stub.dy * len
           ctx.strokeStyle = theme.edgeStroke
-          ctx.globalAlpha = 0.75
+          ctx.globalAlpha = 0.75 * revealAlpha
           ctx.beginPath()
           ctx.moveTo(sx, sy)
           ctx.lineTo(ex, ey)

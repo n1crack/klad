@@ -123,6 +123,7 @@ function optionsOf(snapshot: ConfigSnapshot): [key: string, value: unknown][] {
     // reader with no way to find out why.
     'dragAndDrop',
     'dragHandle',
+    'cardPreview',
     'selection',
     // Both default to absent, and a snippet without them reproduces a chart
     // that has its whole tree already — which is the opposite of the example

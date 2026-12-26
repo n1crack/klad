@@ -68,6 +68,7 @@ import { createMinimap, type Minimap, type MinimapColours, type MinimapOptions }
 import { createScrollbar, type Scrollbar } from './scrollbar.js'
 import { createDragGhost } from './drag-ghost.js'
 import { createOverlay } from './overlay.js'
+import { createCardPreview, type CardPreview } from './card-preview.js'
 import { createGroupTitleLayer } from './group-titles.js'
 
 /**
@@ -764,6 +765,22 @@ export interface Options {
   worker?: boolean
   renderNode?: (element: HTMLElement, context: NodeContext) => void
   /**
+   * Shows a node's full card at a readable size while the chart is zoomed out
+   * past the point where it draws cards (`lodThresholds.overlay`). `'hover'`:
+   * the pointer resting on the node. `'click'`: a click on it. `'both'`: either,
+   * and a click keeps it open. A finger's tap is a click, so `'hover'` never opens
+   * by touch. Keyboard focus opens it in every mode. Off by default; needs
+   * `renderNode`, and a sunburst has no cards.
+   *
+   * One at a time. It goes on `Escape`, a click elsewhere on the chart, a pan,
+   * a zoom or a drag, and with its node.
+   *
+   * It changes nothing about a click: `nodeClick`, selection and
+   * `toggleOnNodeClick` do what they do without it, first click included. A
+   * press on the card is a press on its node.
+   */
+  cardPreview?: CardPreview | false
+  /**
    * Governs every camera *animation* this layer produces on its own initiative:
    * the 200ms ease tween behind `focus`/`fit`/`reset`/`zoomTo`/`zoomIn`/`zoomOut`
    * and the accessibility layer's focus-follows-camera, the auto-pan-into-view
@@ -1420,6 +1437,16 @@ export interface KladApi {
    */
   pathTo(id: string): string[] | null
   highlight(ids: string[] | null): void
+  /**
+   * Draws these nodes faded, at every zoom: the shape and label on the canvas,
+   * and your own card. Connectors keep their strength. For "these do not match"
+   * where `filter` would take them away.
+   *
+   * A predicate is asked again whenever the data changes, so nodes a
+   * `loadChildren` brings in later are judged too. `null` clears it. Not part
+   * of `getView()`, and not drawn in an export.
+   */
+  dim(which: string[] | ((item: NodeData) => boolean) | null): void
   /**
    * The SELECTED nodes — what the viewer picked, as opposed to what
    * `highlight` says the chart is pointing at. `null` or `[]` clears it.
@@ -2367,6 +2394,8 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       overflowHide,
     )
     a11y?.setSelection(selectedIds, currentOptions.selection === true)
+    // New data clears it in the engine: the indices are another tree's.
+    if (dimmed !== null) sendDim()
     syncKeyboardFocus()
   }
 
@@ -4388,6 +4417,23 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    * indices that a real data swap would invalidate.
    */
   let highlightedIds: string[] | null = null
+  let dimmed: string[] | ((item: NodeData) => boolean) | null = null
+  const sendDim = (): void => {
+    if (dimmed === null) {
+      chartHost.setDim(null)
+      return
+    }
+    const indices: number[] = []
+    if (typeof dimmed === 'function') {
+      for (let i = 0; i < tree.count; i++) if (dimmed(itemFor(i))) indices.push(i)
+    } else {
+      for (const id of dimmed) {
+        const index = tree.idToIndex.get(id)
+        if (index !== undefined) indices.push(index)
+      }
+    }
+    chartHost.setDim(Uint32Array.from(indices))
+  }
   /** Source index the chart is re-rooted at, or -1 — see `api.isolate`. */
   let isolatedIndex = -1
   /** The isolated node by ID, which is what survives a rebuild — see the
@@ -4750,6 +4796,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
           overlay.update([], interpolatedBoxOfSource, drawnCamera, alphaOfSource, boxOfSource)
         }
       }
+      preview.update(drawnCamera)
       // Group titles stuck over the HTML cards — `null` from the engine
       // whenever the canvas is drawing them itself.
       groupTitleLayer.update(
@@ -5111,9 +5158,13 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // that outranks the gesture now, not the other way round.
     cancelCameraAnimation(false)
     if (toggleHoldsCamera()) {
-      if (next.k !== camera.k) applyCamera({ x: camera.x, y: camera.y, k: next.k })
+      if (next.k !== camera.k) {
+        preview.close()
+        applyCamera({ x: camera.x, y: camera.y, k: next.k })
+      }
       return
     }
+    preview.close()
     applyCamera(next)
   }
 
@@ -5152,6 +5203,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
    */
   const animateTo = (target: Camera, onArrive?: () => void): void => {
     cancelCameraAnimation()
+    preview.cameraSent()
     if (!animationsEnabled()) {
       applyCamera(target)
       onArrive?.()
@@ -5390,6 +5442,41 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     })
   }
 
+  const preview = createCardPreview(overlayRoot, {
+    mode: () =>
+      currentOptions.renderNode === undefined ||
+      currentOptions.layout === 'sunburst' ||
+      overlayEnabled(camera.k, lod)
+        ? null
+        : currentOptions.cardPreview || null,
+    boxes: (id) => {
+      const index = tree.idToIndex.get(id)
+      const settled = index === undefined ? null : boxOfSource(index)
+      return settled === null ? null : { settled, now: interpolatedBoxOfSource(index!) ?? settled }
+    },
+    render: (element, id) => renderCard(element, id, tree.idToIndex.get(id)!),
+    view: hostSize,
+    theme: () => theme,
+    animated: () => animationsEnabled(),
+    scheduleFrame,
+    returnFocus: (id) => (id === null ? host.focus({ preventScroll: true }) : a11y?.focusNode(id)),
+  })
+  /** Raised when the pointer leaves or presses, so an answer about where it was
+   * before does not start a card opening. */
+  let hoverGeneration = 0
+
+  // On the host ahead of `attachKeys`, so one Escape closes the card and only
+  // the next clears the highlight. On the window for a chart that does not have
+  // the focus, where the key is left to whoever else wants it.
+  const onEscape = (event: KeyboardEvent): void => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !preview.dismiss()) return
+    if (event.currentTarget !== host) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  host.addEventListener('keydown', onEscape)
+  window.addEventListener('keydown', onEscape)
+
   const detachKeys =
     options.keyboard === false
       ? () => {}
@@ -5488,7 +5575,11 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     // anchor alone (see `cancelCameraAnimation`). Anything that actually
     // moves the camera reports through `setCamera` above, which is
     // `setCameraInstant` — and that drops the anchor.
-    cancelAnimation: () => cancelCameraAnimation(false),
+    cancelAnimation: () => {
+      cancelCameraAnimation(false)
+      hoverGeneration++
+      preview.cancelPending()
+    },
     // Only under `scroll`: the wheel moves the list instead of zooming it,
     // and a turn that would move nothing — the list is at its end — is
     // declined, so input.ts leaves it to the page.
@@ -5507,12 +5598,16 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // answer, still asks the engine. The resolved promise keeps the two
       // paths one piece of code: `.then` on it is a microtask, not a round
       // trip.
+      const previewed = tree.idToIndex.get(preview.idAt(screenX, screenY) ?? '')
       const answer =
-        currentOptions.layout === 'sunburst'
-          ? chartHost.hitTest(world.x, world.y)
-          : Promise.resolve(hitTestLocal(world.x, world.y))
+        previewed !== undefined
+          ? Promise.resolve(previewed)
+          : currentOptions.layout === 'sunburst'
+            ? chartHost.hitTest(world.x, world.y)
+            : Promise.resolve(hitTestLocal(world.x, world.y))
       void answer.then((index) => {
         if (destroyed) return
+        preview.tap(index === -1 ? null : tree.indexToId[index]!)
         if (index === -1) {
           lastTapId = null
           // Clicking the background clears the selection, unless the click was
@@ -5586,20 +5681,32 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // strobes for the length of the transition. The last answer stands until
       // the chart settles, which is also the honest one: the viewer is
       // pointing at what they were pointing at.
-      if (chartHost.transitioning) return
+      const previewed = preview.idAt(screenX, screenY)
+      if (chartHost.transitioning) {
+        if (previewed === null) preview.hover(null)
+        return
+      }
       if (destroyed) return
+      // The pointer is on the card, not on whatever node it happens to cover.
+      if (previewed !== null) {
+        preview.hover(previewed)
+        const index = tree.idToIndex.get(previewed)
+        if (index !== undefined) setHover(previewed, itemFor(index))
+        return
+      }
       const world = screenToWorld(camera, screenX, screenY)
+      const generation = hoverGeneration
       void chartHost.hitTest(world.x, world.y).then((index) => {
         if (destroyed) return
-        if (index === -1) {
-          setHover(null, null)
-          return
-        }
-        setHover(tree.indexToId[index]!, itemFor(index))
+        const id = index === -1 ? null : tree.indexToId[index]!
+        if (generation === hoverGeneration) preview.hover(id)
+        setHover(id, id === null ? null : itemFor(index))
       })
     },
     onLeave() {
       if (destroyed) return
+      hoverGeneration++
+      preview.hover(null)
       setHover(null, null)
     },
     onRelease(vx, vy) {
@@ -5623,7 +5730,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // promise in worker mode, and by the time it resolved the gesture would
       // already have been panning for a frame or two. `boxOfSource` and the
       // pruned index are both on this thread; see `hitTestLocal`.
-      const index = hitTestLocal(world.x, world.y)
+      const index = tree.idToIndex.get(preview.idAt(screenX, screenY) ?? '') ?? hitTestLocal(world.x, world.y)
       if (index === -1) return false
 
       // Dragging a node that is in the selection carries the whole selection;
@@ -5650,6 +5757,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       // see `subtreeMask`. The alternative walks the ancestor chain on every
       // move, at pointer frequency, on a tree of unbounded depth.
       dragMask = subtreeMask(tree, roots)
+      preview.close()
       chartHost.setDrag(index)
       // The card the pointer picked up, if the chart is drawing cards at this
       // zoom — see `createDragGhost` for the fallback when it is not.
@@ -6334,6 +6442,11 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     getSelection() {
       return [...selectedIds]
     },
+    dim(which) {
+      dimmed = which
+      sendDim()
+      scheduleFrame()
+    },
     highlight(ids) {
       highlightedIds = ids
       if (ids === null) {
@@ -6633,29 +6746,33 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
     },
   }
 
+  const renderCard = (element: HTMLElement, id: string, index: number): void => {
+    currentOptions.renderNode?.(element, {
+      id,
+      item: itemFor(index),
+      open: open[index] === 1,
+      hasChildren: canHaveChildren(index),
+      loading: loadingIds.has(id),
+      overflow: (() => {
+        const info = overflowInfo(itemFor(index))
+        if (info === null) return null
+        return {
+          ...info,
+          items: info.ids.map((each) => itemById.get(each) ?? { id: each }),
+          showMore: () => api.showMore(id),
+          reveal: (ids: string[]) => api.reveal(ids),
+        }
+      })(),
+      toggle: () => (open[index] === 1 ? api.collapse(id) : api.expand(id)),
+      ...statsOf(index),
+    })
+  }
+
   // Created here, after `api`, because both call back into it.
   overlay = createOverlay(overlayRoot, {
     render(element, item) {
       element.style.pointerEvents = 'auto'
-      currentOptions.renderNode?.(element, {
-        id: item.id,
-        item: itemFor(item.index),
-        open: open[item.index] === 1,
-        hasChildren: canHaveChildren(item.index),
-        loading: loadingIds.has(item.id),
-        overflow: (() => {
-          const info = overflowInfo(itemFor(item.index))
-          if (info === null) return null
-          return {
-            ...info,
-            items: info.ids.map((each) => itemById.get(each) ?? { id: each }),
-            showMore: () => api.showMore(item.id),
-            reveal: (ids: string[]) => api.reveal(ids),
-          }
-        })(),
-        toggle: () => (open[item.index] === 1 ? api.collapse(item.id) : api.expand(item.id)),
-        ...statsOf(item.index),
-      })
+      renderCard(element, item.id, item.index)
     },
   })
 
@@ -6672,10 +6789,12 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       keyboardId = id
       syncKeyboardFocus()
       api.focus(id)
+      preview.focus(id)
     },
-    onBlur() {
+    onBlur(to) {
       keyboardId = null
       syncKeyboardFocus()
+      preview.blur(to)
     },
     name: () => currentOptions.ariaLabel ?? 'Tree',
     // Either way of turning it on: `'hold'` is about the pointer.
@@ -6801,6 +6920,9 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
       stopEdgePan()
       cancelSpring()
       detachKeys()
+      host.removeEventListener('keydown', onEscape)
+      window.removeEventListener('keydown', onEscape)
+      preview.destroy()
       detachMarquee()
       overlay?.destroy()
       a11y?.destroy()
@@ -6864,6 +6986,7 @@ export function createKlad(host: HTMLElement, options: Options): KladInstance {
 
 export { createOverlay } from './overlay.js'
 export type { OverlayItem } from './overlay.js'
+export type { CardPreview } from './card-preview.js'
 export type { MinimapOptions, MinimapPosition } from './minimap.js'
 
 // Re-exported so a consumer never has to reach past this package into the core to

@@ -121,6 +121,30 @@ function recordArrows(canvas: HTMLCanvasElement) {
 }
 
 describe('createCanvas2DRenderer', () => {
+  it("fades a node's 'more inside' mark with the node, so one not revealed yet shows none", () => {
+    const canvas = makeCanvas()
+    const ctx = canvas.getContext('2d')!
+    const dots: number[] = []
+    const fill = ctx.fill.bind(ctx)
+    let arced = false
+    const arc = ctx.arc.bind(ctx)
+    ctx.arc = (...args: Parameters<typeof arc>) => {
+      arced = true
+      arc(...args)
+    }
+    ctx.fill = () => {
+      if (arced) dots.push(ctx.globalAlpha)
+      arced = false
+      fill()
+    }
+    const renderer = createCanvas2DRenderer(canvas, DEFAULT_THEME, measurerFor)
+    const hasHidden = Uint8Array.of(0, 1)
+    renderer.draw(frame({ hasHidden }))
+    renderer.draw(frame({ hasHidden, revealAlpha: Float32Array.of(1, 0.5) }))
+    renderer.draw(frame({ hasHidden, revealAlpha: Float32Array.of(1, 0) }))
+    expect(dots).toEqual([0.75, 0.375])
+  })
+
   it('turns an off-screen arrow to its new way over a few frames, not in one', () => {
     const canvas = makeCanvas()
     const ctx = canvas.getContext('2d')!

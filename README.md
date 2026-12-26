@@ -77,7 +77,9 @@ other item becomes a root and fires a `warning` event.
   or between siblings, by mouse, finger or keyboard, from anywhere on the card
   or by a `dragHandle`. `add`, `remove`, `move`, with
   undo and redo.
-- **Finding things:** `search`, `filter`, `highlight`, `pathTo`, `reveal`.
+- **Zoomed out:** `cardPreview` opens a node's full card on hover, click or tap
+  while the chart is too small to show them.
+- **Finding things:** `search`, `filter`, `highlight`, `dim`, `pathTo`, `reveal`.
 - **Getting around:** a minimap, keyboard navigation, and an arrow at the edge
   of the view wherever a line leads off it.
 - **Export:** `toSVG`, `toBlob` (PNG) and `print` draw the whole tree as it is

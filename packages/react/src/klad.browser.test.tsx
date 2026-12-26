@@ -176,4 +176,42 @@ describe('Klad (React)', () => {
     await unmount(root)
     expect(el.querySelector('canvas')).toBeNull()
   })
+
+  it('renders children into the card preview of a zoomed-out chart', async () => {
+    const chartRef: { current: KladHandle | null } = { current: null }
+    const { root, el } = await mount(
+      createElement(Klad, {
+        ref: (handle: KladHandle | null) => {
+          chartRef.current = handle
+        },
+        options: {
+          data: DATA,
+          nodeSize: { w: 120, h: 48 },
+          worker: false,
+          animate: false,
+          cardPreview: 'click',
+        },
+        children: (context: NodeContext) => createElement('span', { className: 'card' }, context.id),
+      }),
+    )
+    await nextFrame()
+    await act(async () => {
+      chartRef.current!.api!.zoomTo(0.3)
+    })
+    await nextFrame()
+    expect(el.querySelector('.card')).toBeNull()
+
+    const { x, y } = chartRef.current!.api!.getState().rootScreenCentre
+    const canvas = el.querySelector('canvas')!
+    const box = canvas.getBoundingClientRect()
+    const press = { clientX: box.left + x, clientY: box.top + y, button: 0, bubbles: true }
+    await act(async () => {
+      canvas.dispatchEvent(new PointerEvent('pointerdown', press))
+      canvas.dispatchEvent(new PointerEvent('pointerup', press))
+    })
+    await nextFrame()
+    await nextFrame()
+    expect(el.querySelector('.klad-card-preview .card')?.textContent).toBe('a')
+    await unmount(root)
+  })
 })
